@@ -5,7 +5,7 @@ import { api } from '../../lib/api'
 import type { WorkflowStudioState } from './useWorkflowStudio'
 import type { WorkflowRun } from './workflowTypes'
 import { WorkflowToolIcon } from './WorkflowToolIcon'
-import { uid } from './workflowUtils'
+import { defaultRetryLimit, uid } from './workflowUtils'
 import { getObject } from './editor/WorkflowNodeFields'
 import { WorkflowNodeDataPanel, WorkflowNodePanelDivider } from './editor/WorkflowNodeDataPanel'
 import { WorkflowNodeParameters } from './editor/WorkflowNodeParameters'
@@ -368,7 +368,7 @@ export function WorkflowNodeEditor({ studio, onClose, onExecuteStep, onManageCre
     const position = selected.position ?? {x: 150,y: 130}
     const newNode = {
       id, type, depends_on: [] as string[], when: 'always' as const,
-      retry_limit: 1, cache: true,
+      retry_limit: defaultRetryLimit(type), cache: true,
       settings: structuredClone(catalogItem.settings),
       position: {x: position.x + (port === 'chat_model' ? -250 : port === 'tool' ? 250 : 0),y:position.y + 300},
     }

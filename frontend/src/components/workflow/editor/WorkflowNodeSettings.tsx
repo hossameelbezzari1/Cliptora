@@ -499,6 +499,7 @@ export function WorkflowNodeSettings({
             value={Math.max(1, selected.retry_limit ?? 1)}
             min={1}
             max={5}
+            description="Temporary provider and network failures use exponential backoff before each retry."
             onChange={value => {
               updateNode(selected.id, {
                 retry_limit: value,

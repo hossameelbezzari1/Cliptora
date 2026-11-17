@@ -3,7 +3,7 @@ import { ArrowDownLeft, ArrowUpRight, ChevronDown, Link2, Plus, Search, X } from
 import type { WorkflowStudioState } from '../useWorkflowStudio'
 import type { WorkflowCatalogItem, WorkflowNode } from '../workflowTypes'
 import { WorkflowToolIcon } from '../WorkflowToolIcon'
-import { uid } from '../workflowUtils'
+import { defaultRetryLimit, uid } from '../workflowUtils'
 
 type Side = 'input' | 'output'
 type Branch = 'true' | 'false'
@@ -173,7 +173,7 @@ export function WorkflowNodeConnections({ studio, side, mode = 'inline', onClose
       const sourceId = input ? id : selected!.id
       const newNode: WorkflowNode = {
         id, type: item.type, depends_on: input ? [] : [selected!.id],
-        when: 'always', retry_limit: 1, cache: true,
+        when: 'always', retry_limit: defaultRetryLimit(item.type), cache: true,
         settings: !input && branch ? branchSettings(settings, selected!.id, branch) : settings,
         position,
       }

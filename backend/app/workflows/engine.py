@@ -14,6 +14,7 @@ import json
 import logging
 import math
 import os
+import re
 import time
 from datetime import datetime, timezone
 from pathlib import Path
@@ -23,6 +24,87 @@ from app.core.AppLogging import configure_logging
 
 
 logger = logging.getLogger("cliptora.workflows.engine")
+
+
+_TRANSIENT_STATUS_PATTERN = re.compile(
+    r"(?:http(?:\s+status)?|status|code)[\s:()#-]*"
+    r"(408|425|429|500|502|503|504)\b",
+    re.IGNORECASE,
+)
+_TRANSIENT_ERROR_MARKERS = (
+    "high demand",
+    "temporarily unavailable",
+    "temporary failure",
+    "too many requests",
+    "rate limit",
+    "request timeout",
+    "timed out",
+    "timeout",
+    "cannot reach",
+    "cannot connect",
+    "connection timed out",
+    "connection reset",
+    "connection refused",
+    "remote end closed connection",
+    "urlerror",
+    "dns failure",
+    "name resolution",
+    "service unavailable",
+    "bad gateway",
+    "gateway timeout",
+)
+_TRANSIENT_EXCEPTION_NAMES = {
+    "ConnectionError",
+    "ConnectionResetError",
+    "ConnectionRefusedError",
+    "RemoteDisconnected",
+    "TimeoutError",
+    "URLError",
+}
+
+
+def is_transient_service_error(exc: BaseException) -> bool:
+    """Recognize retryable provider/network failures through wrapped causes."""
+    current: BaseException | None = exc
+    visited: set[int] = set()
+
+    while current is not None and id(current) not in visited:
+        visited.add(id(current))
+        message = str(current).lower()
+
+        if (
+            type(current).__name__ in _TRANSIENT_EXCEPTION_NAMES
+            or _TRANSIENT_STATUS_PATTERN.search(message)
+            or any(marker in message for marker in _TRANSIENT_ERROR_MARKERS)
+        ):
+            return True
+
+        current = current.__cause__ or current.__context__
+
+    return False
+
+
+def retry_backoff_seconds(failed_attempt: int) -> float:
+    """Bounded exponential delay: 2s, 4s, 8s, 16s, then 30s."""
+    return float(min(30, 2 ** max(1, min(failed_attempt, 5))))
+
+
+def wait_for_retry(
+    delay_seconds: float,
+    cancelled: Callable[[], bool],
+) -> bool:
+    """Wait responsively so a workflow can still be cancelled during backoff."""
+    deadline = time.monotonic() + max(0.0, delay_seconds)
+
+    while True:
+        if cancelled():
+            return False
+
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            return True
+
+        time.sleep(min(0.25, remaining))
 
 
 def run_graph(
@@ -374,6 +456,9 @@ def run_graph(
                 }
 
                 for field in (
+                    "attempt",
+                    "max_attempts",
+                    "retry_in_seconds",
                     "processed",
                     "total",
                     "processed_seconds",
@@ -544,6 +629,43 @@ def run_graph(
                     type(exc).__name__,
                     str(exc),
                 )
+
+                retries_remaining = attempts <= effective_retry_limit
+                if (
+                    retries_remaining
+                    and is_transient_service_error(exc)
+                ):
+                    retry_delay = retry_backoff_seconds(attempts)
+
+                    if node_progress_callback:
+                        node_progress_callback({
+                            "stage": "waiting_retry",
+                            "message": (
+                                "Temporary service error. Retrying in "
+                                f"{int(retry_delay)}s "
+                                f"(attempt {attempts + 1} of "
+                                f"{effective_retry_limit + 1})"
+                            ),
+                            "attempt": attempts,
+                            "max_attempts": effective_retry_limit + 1,
+                            "retry_in_seconds": retry_delay,
+                            "eta_seconds": retry_delay,
+                            "force": True,
+                        })
+
+                    logger.warning(
+                        "Transient workflow node failure; waiting before retry | "
+                        "node_id=%s | node_type=%s | attempt=%s | "
+                        "max_attempts=%s | retry_in_seconds=%.0f",
+                        node_id,
+                        node_type,
+                        attempts,
+                        effective_retry_limit + 1,
+                        retry_delay,
+                    )
+
+                    if not wait_for_retry(retry_delay, cancelled):
+                        continue
 
         if result is None:
             error = (

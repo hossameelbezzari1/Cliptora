@@ -104,7 +104,7 @@ import {
   WorkflowContextMenu,
   type ContextMenuAction,
 } from './WorkflowContextMenu'
-import { clone, uid } from './workflowUtils'
+import { clone, defaultRetryLimit, uid } from './workflowUtils'
 import { CanvasStickyNotes, type CanvasStickyNotesHandle } from './CanvasStickyNotes'
 import {
   GHOST_PREFIX,
@@ -2463,7 +2463,7 @@ export function WorkflowCanvas({
       const anchor = source.position ?? { x: 100, y: 100 }
       const offset = port === 'chat_model' ? -280 : port === 'memory' ? 0 : 280
       const nodeToAdd: WorkflowNode = {
-        id, type, depends_on: [], when: 'always', retry_limit: 1, cache: true,
+        id, type, depends_on: [], when: 'always', retry_limit: defaultRetryLimit(type), cache: true,
         settings: structuredClone(template.settings),
         position: { x: anchor.x + offset, y: anchor.y + 300 },
       }
@@ -2524,7 +2524,7 @@ export function WorkflowCanvas({
         type,
         depends_on: [source.id],
         when: conditionalWhen,
-        retry_limit: 1,
+        retry_limit: defaultRetryLimit(type),
         cache: true,
         settings: {
           ...structuredClone(template.settings),
@@ -2679,7 +2679,7 @@ export function WorkflowCanvas({
           : quickAdd.sourceHandle === 'true'
             ? 'condition_true'
             : 'always',
-      retry_limit: 1,
+      retry_limit: defaultRetryLimit(type),
       cache: true,
       settings: {
         ...structuredClone(template.settings),

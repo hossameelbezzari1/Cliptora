@@ -7,6 +7,21 @@ export const uid = (type: string, used: string[]) => {
   while (used.includes(name)) name = `${base}_${n++}`
   return name
 }
+
+export const defaultRetryLimit = (type: string): number => {
+  if (
+    type === 'ai.agent' ||
+    type === 'ai.chat_model' ||
+    type === 'ai.window_memory' ||
+    type === 'items.loop' ||
+    type === 'items.repeat_until'
+  ) return 0
+
+  if (type.startsWith('ai.') || type.startsWith('audio.edge_tts')) return 5
+
+  return 1
+}
+
 export const clone = (nodes: WorkflowNode[]) => {
   const byId = new Map(nodes.map(node => [node.id, node]))
   const memo = new Map<string, number>()

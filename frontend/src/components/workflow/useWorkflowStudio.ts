@@ -12,7 +12,7 @@ import type {
   WorkflowSource, WorkflowTemplate, WorkflowVersion,
 } from './workflowTypes'
 import type { StudioFlowNode } from './WorkflowNodeCard'
-import { clone, errorMessage, preferredNode, uid } from './workflowUtils'
+import { clone, defaultRetryLimit, errorMessage, preferredNode, uid } from './workflowUtils'
 import type { DteSchema } from './types/dteContracts'
 import { previewTypedLink } from './types/workflowConnectionTypes'
 import {
@@ -932,7 +932,7 @@ export function useWorkflowStudio({
       id,
       type,
       when: 'always',
-      retry_limit: 1,
+      retry_limit: defaultRetryLimit(type),
       cache: true,
       settings: structuredClone(item.settings),
       depends_on: [],
