@@ -1,0 +1,56 @@
+import type { MediaAsset, Project } from './index'
+import type { WorkflowDefinition, WorkflowNode, WorkflowRun, WorkflowTemplate } from '../components/workflow/workflowTypes'
+
+export type HomeTab = 'dashboard' | 'projects' | 'workflows'
+export type SortDirection = 'recent' | 'oldest' | 'name'
+
+export type ProjectSummary = Project & {
+  media: MediaAsset[]
+  mediaCount: number
+  workflowCount: number
+  thumbnail: MediaAsset | null
+}
+
+export type WorkflowSummary = WorkflowDefinition & {
+  projectId: number
+  projectName: string
+  triggerType: string
+  lastRun: WorkflowRun | null
+  runCount: number
+}
+
+export type ExecutionSummary = WorkflowRun & {
+  projectId: number
+  projectName: string
+  workflowName: string
+}
+
+export type HomeStats = {
+  projects: number
+  workflows: number
+  executions: number
+  successRate: number
+  successfulExecutions: number
+}
+
+export type HomeData = {
+  projects: ProjectSummary[]
+  workflows: WorkflowSummary[]
+  executions: ExecutionSummary[]
+  templates: WorkflowTemplate[]
+  stats: HomeStats
+}
+
+export type ProjectDraft = Pick<Project, 'name' | 'width' | 'height' | 'fps'>
+
+export type WorkflowDraft = {
+  name: string
+  projectIds: number[]
+  nodes: WorkflowNode[]
+}
+
+export type Notice = {
+  id: number
+  message: string
+  variant: 'success' | 'error' | 'info'
+}
