@@ -288,6 +288,65 @@ def test_gemini_fixed_messages_remain_unchanged(monkeypatch):
     assert captured['messages'] == fixed
 
 
+def test_gemini_highlights_waits_between_chunks_and_retries(monkeypatch):
+    words = [
+        {
+            'id': index + 1,
+            'start': float(index),
+            'end': float(index + 1),
+            'text': 'word-' + ('x' * 700),
+        }
+        for index in range(6)
+    ]
+    calls = []
+    waits = []
+
+    def request(model, cfg, prompt, system, **kwargs):
+        calls.append(prompt)
+        if len(calls) == 1:
+            raise RuntimeError('Gemini API request failed (HTTP 503). high demand')
+        return {
+            'text': '{"highlights":[]}',
+            'usage': {},
+            'finish_reason': 'STOP',
+        }
+
+    monkeypatch.setattr(GeminiNode, '_request', staticmethod(request))
+    monkeypatch.setattr(
+        GeminiNode,
+        '_wait_for_api_delay',
+        staticmethod(lambda node, seconds: waits.append(seconds)),
+    )
+
+    result = GeminiNode().execute(
+        'ai.gemini',
+        {
+            'id': 'gemini',
+            'type': 'ai.gemini',
+            'depends_on': ['transcript'],
+            'retry_limit': 1,
+            'settings': {
+                'action': 'message_model',
+                'output_mode': 'highlights',
+                'chunk_chars': 2000,
+                'request_delay_seconds': 6,
+                'empty_highlights_policy': 'fallback',
+                'min_clip_seconds': 1,
+                'max_clip_seconds': 3,
+                'target_duration': 10,
+                'max_highlights': 2,
+            },
+        },
+        {'transcript': {'words': words}},
+        None,
+        Path('.'),
+    )
+
+    assert result['chunks_processed'] == 3
+    assert len(calls) == 4
+    assert waits == [6, 6, 6]
+
+
 def test_gemini_media_dispatch(monkeypatch):
     monkeypatch.setattr(GeminiNode, '_key', staticmethod(lambda: 'mock'))
     monkeypatch.setattr(GeminiNode, '_uploaded', staticmethod(lambda *a, **k: {

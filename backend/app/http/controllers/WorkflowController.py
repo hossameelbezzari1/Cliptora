@@ -107,8 +107,12 @@ class WorkflowController:
                              db: Session=Depends(wf_db), user: User=Depends(current_user)):
         return self.service.stream_browser_frame(project_id=project_id, run_id=run_id, frame_id=frame_id, db=db, user=user)
 
-    def rendered_video(self, project_id: int, run_id: int, db: Session=Depends(wf_db), user: User=Depends(current_user)):
-        return self.service.rendered_video(project_id=project_id, run_id=run_id, db=db, user=user)
+    def rendered_video(self, project_id: int, run_id: int, download: bool = False,
+                       db: Session=Depends(wf_db), user: User=Depends(current_user)):
+        return self.service.rendered_video(
+            project_id=project_id, run_id=run_id, download=download,
+            db=db, user=user,
+        )
 
 controller = WorkflowController()
 router = APIRouter(prefix='/workflows', tags=['Dynamic Workflows'])

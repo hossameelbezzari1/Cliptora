@@ -22,7 +22,7 @@ const object = (value: unknown): Record<string, unknown> =>
   value !== null && typeof value === 'object' && !Array.isArray(value)
     ? value as Record<string, unknown>
     : {}
-const seconds = (value: number) => Number.isFinite(value) ? value.toFixed(2) + 's' : 'â€”'
+const seconds = (value: number) => Number.isFinite(value) ? value.toFixed(2) + 's' : '—'
 
 export function WorkflowRemixOutput({ value, mediaUrl }: WorkflowNodeOutputProps) {
   const result = object(value)
@@ -122,7 +122,7 @@ export function WorkflowRemixOutput({ value, mediaUrl }: WorkflowNodeOutputProps
 
   return <div className="space-y-3 p-3 text-[#333] dark:text-[#f3f4f6]">
     <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-      <span className="font-semibold">{groups.length} Groups Â· {clips.length} Clips</span>
+      <span className="font-semibold">{groups.length} Groups · {clips.length} Clips</span>
       <span className="text-[#777] dark:text-[#b8bec7]">{seconds(total)} total</span>
     </div>
     <div className="relative overflow-hidden rounded-lg bg-black aspect-video">
@@ -196,13 +196,13 @@ export function WorkflowRemixOutput({ value, mediaUrl }: WorkflowNodeOutputProps
       {groups.map(group => {
         const indices = clips.map((clip, i) => ({ clip, i })).filter(({ clip }) => clip.group === (group.label || group.group_id))
         return <section key={group.group_id} className="space-y-1.5">
-          <p className="text-xs font-semibold">Group {group.label || group.group_id} Â· {group.title ?? ''}</p>
+          <p className="text-xs font-semibold">Group {group.label || group.group_id} · {group.title ?? ''}</p>
           <div className="flex flex-wrap gap-1.5">
             {indices.map(({ clip, i }) => <button key={clip.instance_id} type="button" onClick={() => go(i, false)}
               className={`min-w-[68px] rounded-md border px-2 py-1.5 text-left text-[11px] ${i === selectedIndex ? 'border-violet-600 bg-violet-50 text-violet-700 dark:bg-violet-950/30 dark:text-violet-200' : 'border-[#ddd] dark:border-[#4b5563]'}`}>
-              <span className="block font-semibold">{clip.name}{clip.duplicate_of ? ' â†»' : ''}</span>
+              <span className="block font-semibold">{clip.name}{clip.duplicate_of ? ' ↻' : ''}</span>
               <span className="block opacity-70">{seconds(clip.source_end - clip.source_start)}</span>
-              <span className="block opacity-60">{seconds(clip.source_start)}â€“{seconds(clip.source_end)}</span>
+              <span className="block opacity-60">{seconds(clip.source_start)}–{seconds(clip.source_end)}</span>
               <span className={`mt-0.5 block text-[9px] ${clip.voiceover_status === 'generated' ? 'text-emerald-600 dark:text-emerald-400' : clip.voiceover_status === 'failed' ? 'text-red-600 dark:text-red-400' : 'opacity-55'}`}>
                 {clip.voiceover_status === 'generated' ? 'Voice ready' : clip.voiceover_status === 'failed' ? 'Voice failed' : clip.voiceover_status === 'skipped_no_text' ? 'No text' : 'No voice'}
               </span>

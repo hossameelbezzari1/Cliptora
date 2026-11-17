@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import json
 import math
+import time
 from dataclasses import dataclass
 from typing import Any, Callable
 
@@ -53,6 +54,7 @@ class BatchOptions:
 
     allow_partial: bool = False
     max_retries: int = 0
+    request_delay_seconds: int = 0
     max_chunks: int = 10000
     max_merged_items: int = 100000
 
@@ -92,6 +94,14 @@ class BatchOptions:
             or not 0 <= self.max_retries <= 5
         ):
             raise ValueError("max_retries must be between 0 and 5")
+
+        if (
+            type(self.request_delay_seconds) is not int
+            or not 0 <= self.request_delay_seconds <= 300
+        ):
+            raise ValueError(
+                "request_delay_seconds must be between 0 and 300"
+            )
 
         if (
             type(self.max_chunks) is not int
@@ -146,6 +156,25 @@ class AIBatchProcessor:
         estimator: TokenEstimator | None = None,
     ) -> None:
         self.estimator = estimator or TokenEstimator()
+
+    @staticmethod
+    def _wait_between_requests(
+        seconds: int,
+        cancelled: CancelCallback | None,
+    ) -> None:
+        """Throttle provider calls without making cancellation unresponsive."""
+        deadline = time.monotonic() + seconds
+
+        while True:
+            if cancelled is not None and cancelled():
+                raise BatchCancelled("Batch cancelled while waiting for provider")
+
+            remaining = deadline - time.monotonic()
+
+            if remaining <= 0:
+                return
+
+            time.sleep(min(0.25, remaining))
 
     @staticmethod
     def _validate_chunks(
@@ -654,6 +683,7 @@ class AIBatchProcessor:
         errors: list[dict[str, Any]] = []
         chunk_diagnostics: list[dict[str, Any]] = []
         processed = 0
+        provider_was_called = False
 
         self._emit(
             progress_callback,
@@ -714,7 +744,30 @@ class AIBatchProcessor:
 
                 attempts = attempt
 
+                if (
+                    provider_was_called
+                    and options.request_delay_seconds > 0
+                ):
+                    self._emit(
+                        progress_callback,
+                        stage="waiting_provider",
+                        message=(
+                            "Waiting "
+                            f"{options.request_delay_seconds}s before "
+                            "the next AI request"
+                        ),
+                        processed=processed,
+                        total=total,
+                        chunk_id=chunk_id,
+                        attempt=attempt,
+                    )
+                    self._wait_between_requests(
+                        options.request_delay_seconds,
+                        cancelled,
+                    )
+
                 try:
+                    provider_was_called = True
                     result = self._json_result(
                         processor(
                             request_chunk,

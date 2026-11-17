@@ -90,6 +90,15 @@ class GeminiNode(Node):
             'max_output_tokens': {'type': 'integer', 'default': 2048, 'minimum': 128, 'maximum': 32768, 'group': 'Advanced'},
             'temperature': {'type': 'number', 'default': 0.2, 'minimum': 0, 'maximum': 2, 'group': 'Advanced'},
             'timeout_seconds': {'type': 'integer', 'default': 120, 'minimum': 15, 'maximum': 300, 'group': 'Advanced'},
+            'request_delay_seconds': {
+                'type': 'integer',
+                'title': 'Delay Between API Calls (seconds)',
+                'description': 'Wait between transcript chunks and retry attempts to reduce Gemini rate-limit and high-demand failures.',
+                'default': 6,
+                'minimum': 0,
+                'maximum': 300,
+                'group': 'Advanced',
+            },
         },
         'analyze_audio': {}, 'transcribe_recording': {}, 'analyze_document': {}, 'analyze_image': {}, 'analyze_video': {},
         'upload_media_file': {}, 'upload_file_to_search_store': {}, 'edit_image': {},
@@ -808,6 +817,31 @@ class GeminiNode(Node):
         return n
 
     @staticmethod
+    def _wait_for_api_delay(node: dict[str, Any], seconds: int) -> None:
+        """Wait between provider calls while keeping workflow cancellation responsive."""
+        cancelled = node.get('_cancelled_callback')
+        deadline = time.monotonic() + seconds
+        while True:
+            if callable(cancelled) and cancelled():
+                raise RuntimeError('Gemini execution cancelled while waiting')
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                return
+            time.sleep(min(0.25, remaining))
+
+    @staticmethod
+    def _retryable_request_error(error: Exception) -> bool:
+        if isinstance(error, (TimeoutError, ConnectionError)):
+            return True
+        message = str(error).casefold()
+        return any(marker in message for marker in (
+            'http 408', 'http 425', 'http 429', 'http 500', 'http 502',
+            'http 503', 'http 504', 'high demand', 'rate limit', 'timeout',
+            'timed out', 'temporarily unavailable', 'cannot reach', 'urlerror',
+            'connection reset', 'connection aborted', 'dns',
+        ))
+
+    @staticmethod
     def _extract_input(outputs: dict[str, Any], path: str) -> Any:
         """Shared, validated upstream field resolver."""
         return resolve_input_path(outputs, path)
@@ -1317,6 +1351,10 @@ class GeminiNode(Node):
         target_seconds = GeminiNode._int_setting(cfg, 'target_duration', 120, 10, 7200)
         max_highlights = GeminiNode._int_setting(cfg, 'max_highlights', 12, 1, 100)
         chunk_chars = GeminiNode._int_setting(cfg, 'chunk_chars', 14000, 2000, 50000)
+        request_delay = GeminiNode._int_setting(cfg, 'request_delay_seconds', 6, 0, 300)
+        retry_limit = node.get('retry_limit', 1)
+        if type(retry_limit) is not int or not 0 <= retry_limit <= 5:
+            raise ValueError('retry_limit must be between 0 and 5')
         min_seconds = GeminiNode._float_setting(cfg, 'min_clip_seconds', 3, 0.1, 300)
         max_seconds = GeminiNode._float_setting(cfg, 'max_clip_seconds', 35, 1, 900)
         if max_seconds < min_seconds:
@@ -1355,6 +1393,7 @@ class GeminiNode(Node):
             })
 
         emit('chunks_ready', f'{len(chunks)} Gemini transcript chunks queued')
+        provider_calls = 0
         for i, chunk in enumerate(chunks):
             task = tasks[i]
             task['state'] = 'running'
@@ -1374,8 +1413,37 @@ class GeminiNode(Node):
                     'Return JSON with highlights array; score from 0 to 100 and a brief reason. '
                     f'\n\nTRANSCRIPT:\n{lines}'
                 )
-                response = GeminiNode._request(model, cfg, prompt, system, json_schema=_HIGHLIGHTS_SCHEMA)
-                parsed = GeminiNode._json_content(response['text'])
+                response = None
+                parsed = None
+                for attempt in range(1, retry_limit + 2):
+                    if provider_calls and request_delay:
+                        emit(
+                            'waiting_provider',
+                            f'Waiting {request_delay}s before Gemini API call '
+                            f'(chunk {i + 1}/{len(chunks)}, attempt {attempt})',
+                        )
+                        GeminiNode._wait_for_api_delay(node, request_delay)
+                    provider_calls += 1
+                    try:
+                        response = GeminiNode._request(
+                            model, cfg, prompt, system,
+                            json_schema=_HIGHLIGHTS_SCHEMA,
+                        )
+                        parsed = GeminiNode._json_content(response['text'])
+                        break
+                    except Exception as request_error:
+                        if (
+                            attempt > retry_limit
+                            or not GeminiNode._retryable_request_error(request_error)
+                        ):
+                            raise
+                        emit(
+                            'retrying_provider',
+                            f'Gemini chunk {i + 1}/{len(chunks)} failed; '
+                            f'retrying attempt {attempt + 1}/{retry_limit + 1}',
+                        )
+                if response is None or parsed is None:
+                    raise RuntimeError('Gemini request ended without a response')
                 if not isinstance(parsed, dict) or not isinstance(parsed.get('highlights'), list):
                     raise ValueError('Gemini Highlights returned JSON without a highlights array')
                 low, high = chunk[0]['id'], chunk[-1]['id']

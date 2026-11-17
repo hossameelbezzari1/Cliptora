@@ -51,6 +51,7 @@ class AIBatchNode(Node):
                 "conflict_policy": "last",
                 "allow_partial": False,
                 "max_retries": 0,
+                "request_delay_seconds": 6,
                 "use_memory": False,
                 "memory_token_budget": 500,
                 "memory_strategy": "recent",
@@ -155,6 +156,17 @@ class AIBatchNode(Node):
                 "title": "Retries per Chunk",
                 "minimum": 0,
                 "maximum": 5,
+                "group": "Advanced",
+            },
+            "request_delay_seconds": {
+                "type": "integer",
+                "title": "Delay Between API Calls (seconds)",
+                "description": (
+                    "Wait this many seconds between chunks and retry "
+                    "attempts to reduce provider rate-limit errors."
+                ),
+                "minimum": 0,
+                "maximum": 300,
                 "group": "Advanced",
             },
             "use_memory": {
@@ -431,6 +443,14 @@ class AIBatchNode(Node):
             5,
         )
 
+        request_delay_seconds = self._integer(
+            settings,
+            "request_delay_seconds",
+            6,
+            0,
+            300,
+        )
+
         memory_token_budget = self._integer(
             settings,
             "memory_token_budget",
@@ -570,6 +590,7 @@ class AIBatchNode(Node):
                 ),
                 allow_partial=allow_partial,
                 max_retries=max_retries,
+                request_delay_seconds=request_delay_seconds,
                 max_chunks=max_chunks,
                 use_memory=use_memory,
                 memory_token_budget=memory_token_budget,
@@ -581,6 +602,7 @@ class AIBatchNode(Node):
                 node,
                 event,
             ),
+            cancelled=node.get("_cancelled_callback"),
             should_retry=self._retryable,
             query=prompt,
             strategy=strategy,

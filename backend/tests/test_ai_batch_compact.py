@@ -96,3 +96,48 @@ def test_compact_highlights_keeps_stable_fields_when_alignment_is_missing():
         "score": 0.7,
         "reason": "Useful",
     }]
+
+
+def test_request_delay_is_applied_between_chunks_and_retries(monkeypatch):
+    chunks = [
+        {"id": "chunk-1", "text": "one", "references": []},
+        {"id": "chunk-2", "text": "two", "references": []},
+    ]
+    calls = []
+    waits = []
+
+    def provider(chunk, memory):
+        calls.append(chunk["id"])
+        if calls == ["chunk-1"]:
+            raise RuntimeError("Gemini API request failed (HTTP 503)")
+        return {"text": chunk["text"]}
+
+    monkeypatch.setattr(
+        AIBatchProcessor,
+        "_wait_between_requests",
+        staticmethod(lambda seconds, cancelled: waits.append(seconds)),
+    )
+
+    result = AIBatchProcessor().run(
+        chunks,
+        processor=provider,
+        options=BatchOptions(
+            max_retries=1,
+            request_delay_seconds=6,
+        ),
+        should_retry=lambda error: "503" in str(error),
+    )
+
+    assert calls == ["chunk-1", "chunk-1", "chunk-2"]
+    assert waits == [6, 6]
+    assert result["successful_chunks"] == 2
+
+
+def test_request_delay_validation():
+    for value in (-1, 301, 1.5, True):
+        try:
+            BatchOptions(request_delay_seconds=value)
+        except ValueError as exc:
+            assert "request_delay_seconds" in str(exc)
+        else:
+            raise AssertionError(f"Expected {value!r} to be rejected")

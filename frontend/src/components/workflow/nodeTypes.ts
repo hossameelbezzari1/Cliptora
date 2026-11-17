@@ -26,6 +26,8 @@ export type WorkflowNodeInputProps = {
 export type WorkflowNodeOutputProps = {
   value: unknown
   mediaUrl?: string
+  projectId?: number
+  runId?: number
 }
 
 export type WorkflowNodeUI = {

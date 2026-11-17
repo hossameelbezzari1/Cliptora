@@ -912,7 +912,8 @@ class WorkflowService:
                             content_disposition_type="inline",
                             headers={"Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff"})
 
-    def rendered_video(self, project_id: int, run_id: int, db: Session = Depends(wf_db), user: User = Depends(current_user)):
+    def rendered_video(self, project_id: int, run_id: int, download: bool = False,
+                       db: Session = Depends(wf_db), user: User = Depends(current_user)):
         authorize(db, project_id, user.id)
         owner(db, WorkflowRun, run_id, user.id, project_id)
         workspace = (
@@ -932,7 +933,16 @@ class WorkflowService:
 
         if not path.is_file():
             raise HTTPException(404, "Rendered video not available. Enable video.render in workflow")
-        return FileResponse(path, media_type="video/mp4", filename=f"cliptora_run_{run_id}.mp4")
+        return FileResponse(
+            path,
+            media_type="video/mp4",
+            filename=f"cliptora_run_{run_id}.mp4",
+            content_disposition_type="attachment" if download else "inline",
+            headers={
+                "Cache-Control": "private, no-store",
+                "X-Content-Type-Options": "nosniff",
+            },
+        )
 
 from app.http.resources.WorkflowResource import WorkflowResource
 

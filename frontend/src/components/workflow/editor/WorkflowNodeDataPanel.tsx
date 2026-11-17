@@ -310,7 +310,12 @@ export function WorkflowNodeDataPanel({ side, studio, mobilePanel, inputValue, o
         </div>}
         {loadingData && !known ? <div className="flex min-h-[180px] items-center justify-center gap-2 text-xs text-[#888] dark:text-[#b8bec7]"><LoaderCircle size={16} className="animate-spin" /> Loading data…</div>
           : known ? (CustomOutput && view === 'schema' && !query.trim()
-            ? <CustomOutput value={value} mediaUrl={sourceMediaUrl} />
+            ? <CustomOutput
+                value={value}
+                mediaUrl={sourceMediaUrl}
+                projectId={studio.projectId}
+                runId={studio.run?.id}
+              />
             : <DataInspector value={value} view={view} label={side} query={query} onCopy={() => void copyData(side, value)} />)
             : waitingForOutput ? <div className="px-5 py-8 text-center text-[12px] leading-6 text-[#777] dark:text-[#b8bec7]">The output JSON will appear automatically when this node finishes.</div>
             : <EmptyData
