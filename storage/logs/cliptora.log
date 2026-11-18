@@ -373,3 +373,2121 @@
 [2026-11-17 22:50:00] INFO     cliptora.http: [request:daa43831a497] GET /workflows/{project_id}/runs -> 200 (818.09 ms)
 [2026-11-17 22:50:00] INFO     cliptora.http: [request:fa27b7bc5436] GET /media/{media_id}/file -> 200 (697.59 ms)
 [2026-11-17 22:50:00] INFO     cliptora.http: [request:9fa1c624d41f] GET /media/{media_id}/file -> 200 (101.82 ms)
+[2026-11-17 22:55:18] INFO     cliptora.http: [request:771408bb3235] GET /media/{media_id}/file -> 200 (99.29 ms)
+[2026-11-17 23:03:46] INFO     cliptora.http: [request:827867e7c303] GET /projects/{project_id} -> 200 (47.07 ms)
+[2026-11-17 23:03:46] INFO     cliptora.http: [request:e979af7a37e4] GET /projects/{project_id}/timeline -> 200 (82.48 ms)
+[2026-11-17 23:03:46] INFO     cliptora.http: [request:74bb8343b13f] GET /projects/{project_id} -> 200 (52.81 ms)
+[2026-11-17 23:03:46] INFO     cliptora.http: [request:22750484b7fc] GET /projects/{project_id}/timeline -> 200 (64.67 ms)
+[2026-11-17 23:03:46] INFO     cliptora.http: [request:0a07479a0e2d] GET /api/v1/workflow-type-catalog -> 200 (41.74 ms)
+[2026-11-17 23:03:46] INFO     cliptora.http: [request:3cb6777fc2b3] GET /workflows/catalog -> 200 (168.24 ms)
+[2026-11-17 23:03:46] INFO     cliptora.http: [request:f3294045b66a] GET /api/v1/workflow-type-catalog -> 200 (65.84 ms)
+[2026-11-17 23:03:46] INFO     cliptora.http: [request:42bd79b20b79] GET /workflows/templates -> 200 (181.71 ms)
+[2026-11-17 23:03:46] INFO     cliptora.http: [request:d2ccbb708754] GET /workflows/{project_id}/sources -> 200 (194.54 ms)
+[2026-11-17 23:03:46] INFO     cliptora.http: [request:77e8b2cf6407] GET /workflows/{project_id}/definitions -> 200 (203.36 ms)
+[2026-11-17 23:03:47] INFO     cliptora.http: [request:7e878ef8f1c7] GET /workflows/templates -> 200 (176.39 ms)
+[2026-11-17 23:03:47] INFO     cliptora.http: [request:1edc052855b8] GET /workflows/catalog -> 200 (180.86 ms)
+[2026-11-17 23:03:47] INFO     cliptora.http: [request:262f408fd05e] GET /workflows/{project_id}/definitions -> 200 (522.16 ms)
+[2026-11-17 23:03:47] INFO     cliptora.http: [request:2be5a02492f9] GET /workflows/{project_id}/runs -> 200 (719.61 ms)
+[2026-11-17 23:03:47] INFO     cliptora.http: [request:6a4930d8f586] GET /workflows/{project_id}/sources -> 200 (521.03 ms)
+[2026-11-17 23:03:48] INFO     cliptora.http: [request:bc9fbd9354ac] GET /workflows/{project_id}/runs -> 200 (878.82 ms)
+[2026-11-17 23:03:48] INFO     cliptora.http: [request:46e18e2d00d3] GET /workflows/{project_id}/runs/{run_id}/artifacts/{node_id} -> 200 (799.93 ms)
+[2026-11-17 23:03:48] INFO     cliptora.http: [request:adfec14b7c0e] GET /workflows/{project_id}/runs/{run_id}/artifacts/{node_id} -> 200 (821.41 ms)
+[2026-11-17 23:03:48] INFO     cliptora.http: [request:76094ba0364b] GET /workflows/{project_id}/runs/{run_id}/artifacts/{node_id} -> 200 (815.82 ms)
+[2026-11-17 23:03:49] INFO     cliptora.http: [request:ae9a8fac4013] GET /workflows/{project_id}/definitions/{definition_id}/versions -> 200 (2292.39 ms)
+[2026-11-17 23:03:49] INFO     cliptora.http: [request:cf25280f3c93] GET /workflows/{project_id}/runs/{run_id}/artifacts/{node_id} -> 200 (190.08 ms)
+[2026-11-17 23:03:49] INFO     cliptora.http: [request:2c651e2bea5e] GET /workflows/{project_id}/runs/{run_id}/artifacts/{node_id} -> 200 (195.15 ms)
+[2026-11-17 23:03:49] INFO     cliptora.http: [request:e128cb243a58] GET /workflows/{project_id}/runs/{run_id}/artifacts/{node_id} -> 200 (204.62 ms)
+[2026-11-17 23:03:49] INFO     cliptora.http: [request:12e84d98bf18] GET /workflows/{project_id}/runs/{run_id}/artifacts/{node_id} -> 200 (198.96 ms)
+[2026-11-17 23:03:49] INFO     cliptora.http: [request:5fd2960b1eb9] GET /workflows/{project_id}/runs/{run_id}/artifacts/{node_id} -> 200 (201.71 ms)
+[2026-11-17 23:03:50] INFO     cliptora.http: [request:1c83718fadad] GET /workflows/{project_id}/runs/{run_id}/artifacts/{node_id} -> 200 (225.48 ms)
+[2026-11-17 23:03:51] INFO     cliptora.http: [request:54cb69158e36] GET /workflows/{project_id}/definitions/{definition_id}/versions -> 200 (1620.48 ms)
+[2026-11-17 23:03:51] INFO     cliptora.http: [request:e2a93d3d5aa1] GET /workflows/{project_id}/runs/{run_id}/artifacts/{node_id} -> 200 (77.89 ms)
+[2026-11-17 23:03:51] INFO     cliptora.http: [request:68839a994d3f] GET /workflows/{project_id}/runs/{run_id}/artifacts/{node_id} -> 200 (82.00 ms)
+[2026-11-17 23:03:52] INFO     cliptora.http: [request:ca98ff064e4f] GET /projects/{project_id} -> 200 (73.16 ms)
+[2026-11-17 23:03:52] INFO     cliptora.http: [request:70d431fffa8a] GET /projects/{project_id}/media -> 200 (116.22 ms)
+[2026-11-17 23:03:52] INFO     cliptora.http: [request:54330d0dc4a9] GET /projects/{project_id}/timeline -> 200 (131.32 ms)
+[2026-11-17 23:03:52] INFO     cliptora.http: [request:325719578704] GET /projects/{project_id} -> 200 (81.81 ms)
+[2026-11-17 23:03:52] INFO     cliptora.http: [request:5ba48b71d9e1] GET /projects/{project_id}/media -> 200 (72.08 ms)
+[2026-11-17 23:03:52] INFO     cliptora.http: [request:9128041dbcca] GET /projects/{project_id}/timeline -> 200 (67.46 ms)
+[2026-11-17 23:03:53] INFO     cliptora.http: [request:f03a0b6508a6] GET /library -> 200 (265.86 ms)
+[2026-11-17 23:03:53] INFO     cliptora.http: [request:e2363f8177c1] GET /media/{media_id}/file -> 206 (626.75 ms)
+[2026-11-17 23:03:53] INFO     cliptora.http: [request:511f16c144db] GET /media/{media_id}/file -> 206 (621.35 ms)
+[2026-11-17 23:03:54] INFO     cliptora.http: [request:b86b3e038fc1] GET /library -> 200 (41.56 ms)
+[2026-11-17 23:03:54] INFO     cliptora.http: [request:2d5675026713] GET /media/{media_id}/file -> 206 (1422.88 ms)
+[2026-11-17 23:03:54] INFO     cliptora.http: [request:4f78ba946abb] GET /media/{media_id}/file -> 206 (1609.84 ms)
+[2026-11-17 23:03:54] INFO     cliptora.http: [request:106f5e79b481] GET /media/{media_id}/file -> 206 (1617.91 ms)
+[2026-11-17 23:03:54] INFO     cliptora.http: [request:ad0182e18df8] GET /media/{media_id}/file -> 206 (1391.38 ms)
+[2026-11-17 23:03:54] INFO     cliptora.http: [request:a92d2da92c6e] GET /media/{media_id}/file -> 206 (818.53 ms)
+[2026-11-17 23:03:55] INFO     cliptora.http: [request:8a94fe895b3d] GET /media/{media_id}/file -> 206 (1882.51 ms)
+[2026-11-17 23:03:55] INFO     cliptora.http: [request:4d3fa8ce310a] GET /media/{media_id}/file -> 206 (1297.16 ms)
+[2026-11-17 23:03:55] INFO     cliptora.http: [request:b94c40fa8e69] GET /media/{media_id}/file -> 206 (1261.70 ms)
+[2026-11-17 23:03:55] INFO     cliptora.http: [request:ab55f3a46be1] GET /media/{media_id}/file -> 206 (1340.97 ms)
+[2026-11-17 23:16:52] INFO     cliptora.http: [request:fee8718f2726] PUT /projects/{project_id}/timeline -> 200 (464.19 ms)
+[2026-11-17 23:16:54] INFO     cliptora.http: [request:ba55d8a09054] GET /auth/me -> 200 (41.53 ms)
+[2026-11-17 23:16:54] INFO     cliptora.http: [request:0c2d87a79f75] GET /auth/me -> 200 (40.39 ms)
+[2026-11-17 23:16:54] INFO     cliptora.http: [request:dc5123c4db63] GET /projects/{project_id} -> 200 (53.99 ms)
+[2026-11-17 23:16:54] INFO     cliptora.http: [request:69498fcc1f3a] GET /projects/{project_id}/timeline -> 200 (94.02 ms)
+[2026-11-17 23:16:54] INFO     cliptora.http: [request:f2e0a66ffc0a] GET /projects/{project_id} -> 200 (146.11 ms)
+[2026-11-17 23:16:54] INFO     cliptora.http: [request:0d9c271d6ccd] GET /projects/{project_id}/timeline -> 200 (172.07 ms)
+[2026-11-17 23:16:55] INFO     cliptora.http: [request:b8886744c91b] GET /api/v1/workflow-type-catalog -> 200 (109.62 ms)
+[2026-11-17 23:16:55] INFO     cliptora.http: [request:02ff25e3d26a] GET /api/v1/workflow-type-catalog -> 200 (48.09 ms)
+[2026-11-17 23:16:55] INFO     cliptora.http: [request:46f6ac77b762] GET /workflows/templates -> 200 (194.05 ms)
+[2026-11-17 23:16:55] INFO     cliptora.http: [request:a148c98f47fa] GET /workflows/catalog -> 200 (237.04 ms)
+[2026-11-17 23:16:55] INFO     cliptora.http: [request:1b8bf507432f] GET /workflows/{project_id}/sources -> 200 (246.26 ms)
+[2026-11-17 23:16:55] INFO     cliptora.http: [request:119e1bde9c1b] GET /workflows/{project_id}/definitions -> 200 (260.08 ms)
+[2026-11-17 23:16:55] INFO     cliptora.http: [request:b52ce7dd51b1] GET /workflows/templates -> 200 (183.26 ms)
+[2026-11-17 23:16:55] INFO     cliptora.http: [request:389344b6b546] GET /workflows/catalog -> 200 (165.36 ms)
+[2026-11-17 23:16:55] INFO     cliptora.http: [request:50115b801a52] GET /workflows/{project_id}/sources -> 200 (251.27 ms)
+[2026-11-17 23:16:55] INFO     cliptora.http: [request:ce3799944db9] GET /workflows/{project_id}/definitions -> 200 (247.52 ms)
+[2026-11-17 23:16:56] INFO     cliptora.http: [request:a9b5d5d0e255] GET /workflows/{project_id}/runs -> 200 (1078.72 ms)
+[2026-11-17 23:16:57] INFO     cliptora.http: [request:66b3c197b973] GET /workflows/{project_id}/runs -> 200 (689.97 ms)
+[2026-11-17 23:16:59] INFO     cliptora.http: [request:32956a5f6997] GET /workflows/{project_id}/definitions/{definition_id}/versions -> 200 (2595.08 ms)
+[2026-11-17 23:17:01] INFO     cliptora.http: [request:4d3309f3c041] GET /workflows/{project_id}/definitions/{definition_id}/versions -> 200 (2189.17 ms)
+[2026-11-17 23:17:05] INFO     cliptora.http: [request:e72df629b219] GET /projects/{project_id} -> 200 (72.76 ms)
+[2026-11-17 23:17:05] INFO     cliptora.http: [request:92b6dc56dd56] GET /projects/{project_id}/media -> 200 (81.04 ms)
+[2026-11-17 23:17:05] INFO     cliptora.http: [request:9bd060f358a2] GET /projects/{project_id}/timeline -> 200 (88.91 ms)
+[2026-11-17 23:17:05] INFO     cliptora.http: [request:b157b9360f96] GET /projects/{project_id} -> 200 (60.31 ms)
+[2026-11-17 23:17:05] INFO     cliptora.http: [request:55d142d89474] GET /projects/{project_id}/media -> 200 (65.73 ms)
+[2026-11-17 23:17:05] INFO     cliptora.http: [request:d00f5319b757] GET /projects/{project_id}/timeline -> 200 (66.06 ms)
+[2026-11-17 23:17:06] INFO     cliptora.http: [request:8c079c7b0cb9] GET /library -> 200 (113.51 ms)
+[2026-11-17 23:17:07] INFO     cliptora.http: [request:4b4ad7b91884] GET /library -> 200 (36.59 ms)
+[2026-11-17 23:17:07] INFO     cliptora.http: [request:2b8a8f290a58] GET /media/{media_id}/file -> 206 (744.37 ms)
+[2026-11-17 23:17:08] INFO     cliptora.http: [request:602f8f03517b] GET /media/{media_id}/file -> 206 (1342.36 ms)
+[2026-11-17 23:17:08] INFO     cliptora.http: [request:a136908fa904] GET /media/{media_id}/file -> 206 (1402.99 ms)
+[2026-11-17 23:17:08] INFO     cliptora.http: [request:a8bf3d61de2e] GET /media/{media_id}/file -> 206 (1572.02 ms)
+[2026-11-17 23:17:08] INFO     cliptora.http: [request:b8ba1bf901f0] GET /media/{media_id}/file -> 206 (888.35 ms)
+[2026-11-17 23:17:09] INFO     cliptora.http: [request:45eeaa7de78c] GET /media/{media_id}/file -> 206 (2013.50 ms)
+[2026-11-17 23:17:13] INFO     cliptora.http: [request:ba9d42e85540] GET /auth/csrf -> 200 (3.04 ms)
+[2026-11-17 23:17:14] INFO     cliptora.http: [request:277b5d41fcb8] PUT /projects/{project_id}/timeline -> 200 (371.14 ms)
+[2026-11-17 23:17:15] INFO     cliptora.http: [request:4d703f795e5e] GET /auth/me -> 200 (40.58 ms)
+[2026-11-17 23:17:15] INFO     cliptora.http: [request:49f48a72ead4] GET /auth/me -> 200 (43.57 ms)
+[2026-11-17 23:17:16] INFO     cliptora.http: [request:d66bd532f956] GET /projects/{project_id} -> 200 (87.72 ms)
+[2026-11-17 23:17:16] INFO     cliptora.http: [request:f379c7035cc3] GET /projects/{project_id}/timeline -> 200 (150.90 ms)
+[2026-11-17 23:17:16] INFO     cliptora.http: [request:604194c7c196] GET /projects/{project_id} -> 200 (191.15 ms)
+[2026-11-17 23:17:16] INFO     cliptora.http: [request:dfed60c1a644] GET /projects/{project_id}/timeline -> 200 (181.17 ms)
+[2026-11-17 23:17:16] INFO     cliptora.http: [request:4a1ed8e2a661] GET /api/v1/workflow-type-catalog -> 200 (89.71 ms)
+[2026-11-17 23:17:16] INFO     cliptora.http: [request:895145c984da] GET /api/v1/workflow-type-catalog -> 200 (56.09 ms)
+[2026-11-17 23:17:16] INFO     cliptora.http: [request:d50ada776263] GET /workflows/catalog -> 200 (255.02 ms)
+[2026-11-17 23:17:16] INFO     cliptora.http: [request:ce1cff4b667d] GET /workflows/templates -> 200 (262.44 ms)
+[2026-11-17 23:17:16] INFO     cliptora.http: [request:39b7b4ede285] GET /workflows/{project_id}/sources -> 200 (261.43 ms)
+[2026-11-17 23:17:16] INFO     cliptora.http: [request:f79e8df26238] GET /workflows/{project_id}/definitions -> 200 (273.89 ms)
+[2026-11-17 23:17:17] INFO     cliptora.http: [request:86b2ccdb2361] GET /workflows/catalog -> 200 (246.31 ms)
+[2026-11-17 23:17:17] INFO     cliptora.http: [request:117232693c59] GET /workflows/templates -> 200 (935.18 ms)
+[2026-11-17 23:17:17] INFO     cliptora.http: [request:8c40373032f2] GET /workflows/{project_id}/definitions -> 200 (934.71 ms)
+[2026-11-17 23:17:17] INFO     cliptora.http: [request:33d26cf0d0e0] GET /workflows/{project_id}/sources -> 200 (941.73 ms)
+[2026-11-17 23:17:17] INFO     cliptora.http: [request:bcfcc5f444d9] GET /workflows/{project_id}/runs -> 200 (1205.40 ms)
+[2026-11-17 23:17:18] INFO     cliptora.http: [request:ab5b01fe8518] GET /workflows/{project_id}/runs -> 200 (931.91 ms)
+[2026-11-17 23:17:18] INFO     cliptora.http: [request:f8e26f55ab7e] GET /workflows/{project_id}/definitions/{definition_id}/versions -> 200 (901.82 ms)
+[2026-11-17 23:17:18] INFO     cliptora.http: [request:1ccdc1217fd1] GET /workflows/{project_id}/definitions/{definition_id}/versions -> 200 (120.38 ms)
+[2026-11-17 23:17:18] INFO     cliptora.http: [request:d0d8a4d0d7cb] GET /workflows/{project_id}/runs/{run_id}/artifacts/{node_id} -> 200 (226.28 ms)
+[2026-11-17 23:17:18] INFO     cliptora.http: [request:bfc5616c7edc] GET /workflows/{project_id}/runs/{run_id}/artifacts/{node_id} -> 200 (230.50 ms)
+[2026-11-17 23:17:18] INFO     cliptora.http: [request:bafb38b33a73] GET /workflows/{project_id}/runs/{run_id}/artifacts/{node_id} -> 200 (236.39 ms)
+[2026-11-17 23:17:18] INFO     cliptora.http: [request:370583352954] GET /workflows/{project_id}/runs/{run_id}/artifacts/{node_id} -> 200 (80.83 ms)
+[2026-11-17 23:17:18] INFO     cliptora.http: [request:1da0ea1d9f29] GET /workflows/{project_id}/runs/{run_id}/artifacts/{node_id} -> 200 (85.21 ms)
+[2026-11-17 23:17:18] INFO     cliptora.http: [request:302b59f31b71] GET /workflows/{project_id}/runs/{run_id}/artifacts/{node_id} -> 200 (48.47 ms)
+[2026-11-17 23:17:19] INFO     cliptora.http: [request:26898cddba40] GET /workflows/{project_id}/runs/{run_id}/artifacts/{node_id} -> 200 (81.71 ms)
+[2026-11-17 23:17:19] INFO     cliptora.http: [request:a14e1c8eb812] GET /workflows/{project_id}/runs/{run_id}/artifacts/{node_id} -> 200 (87.96 ms)
+[2026-11-17 23:17:19] INFO     cliptora.http: [request:f29054999cab] GET /workflows/{project_id}/runs/{run_id}/artifacts/{node_id} -> 200 (81.83 ms)
+[2026-11-17 23:17:19] INFO     cliptora.http: [request:5eef6d606b06] GET /workflows/{project_id}/runs/{run_id}/artifacts/{node_id} -> 200 (62.81 ms)
+[2026-11-17 23:17:19] INFO     cliptora.http: [request:f8df75e3cc48] GET /workflows/{project_id}/runs/{run_id}/artifacts/{node_id} -> 200 (65.32 ms)
+[2026-11-17 23:17:19] INFO     cliptora.http: [request:9f26a4c7ede8] GET /workflows/{project_id}/runs/{run_id}/artifacts/{node_id} -> 200 (60.67 ms)
+[2026-11-17 23:17:20] INFO     cliptora.http: [request:a080537d55ac] GET /workflows/{project_id}/runs/{run_id}/artifacts/{node_id} -> 200 (92.05 ms)
+[2026-11-17 23:17:20] INFO     cliptora.http: [request:00c92f40a8e6] GET /workflows/{project_id}/runs/{run_id}/artifacts/{node_id} -> 200 (108.53 ms)
+[2026-11-17 23:17:20] INFO     cliptora.http: [request:7fa38c0d4ca3] GET /workflows/{project_id}/runs/{run_id}/artifacts/{node_id} -> 200 (104.65 ms)
+[2026-11-17 23:17:20] INFO     cliptora.http: [request:d5c09acb1b89] GET /workflows/{project_id}/runs/{run_id}/artifacts/{node_id} -> 200 (82.03 ms)
+[2026-11-17 23:17:20] INFO     cliptora.http: [request:4389bba37ec6] GET /workflows/{project_id}/runs/{run_id}/artifacts/{node_id} -> 200 (78.67 ms)
+[2026-11-17 23:17:20] INFO     cliptora.http: [request:8babb5617b7a] GET /workflows/{project_id}/runs/{run_id}/artifacts/{node_id} -> 200 (79.38 ms)
+[2026-11-17 23:17:21] INFO     cliptora.http: [request:5e5b235c9c5d] GET /workflows/{project_id}/runs/{run_id}/artifacts/{node_id} -> 200 (45.68 ms)
+[2026-11-17 23:17:31] INFO     cliptora.http: [request:54aaa50add88] GET /workflows/{project_id}/runs -> 200 (954.05 ms)
+[2026-11-17 23:17:32] INFO     cliptora.http: [request:37cf70545c30] GET /workflows/{project_id}/runs -> 200 (949.60 ms)
+[2026-11-17 23:17:43] INFO     cliptora.http: [request:0c5ff8a5478f] GET /workflows/{project_id}/runs -> 200 (1431.15 ms)
+[2026-11-17 23:17:43] INFO     cliptora.http: [request:ec44a8e940f4] GET /workflows/{project_id}/runs/{run_id}/video -> 206 (1698.54 ms)
+[2026-11-17 23:17:44] INFO     cliptora.http: [request:0e9f4e809904] GET /workflows/{project_id}/runs -> 200 (991.17 ms)
+[2026-11-17 23:17:46] INFO     cliptora.http: [request:6729f6eb9580] GET /workflows/{project_id}/runs -> 200 (611.42 ms)
+[2026-11-17 23:17:47] INFO     cliptora.http: [request:fadb0aec3478] GET /workflows/{project_id}/runs -> 200 (924.04 ms)
+[2026-11-17 23:17:48] INFO     cliptora.http: [request:c1badd8b8f9a] GET /workflows/{project_id}/runs -> 200 (754.29 ms)
+[2026-11-17 23:17:49] INFO     cliptora.http: [request:7c44170fcd9b] GET /workflows/{project_id}/runs -> 200 (822.02 ms)
+[2026-11-17 23:17:51] INFO     cliptora.http: [request:0331053f220d] GET /workflows/{project_id}/runs -> 200 (1127.03 ms)
+[2026-11-17 23:17:52] INFO     cliptora.http: [request:d5fc86cb3ce6] GET /workflows/{project_id}/runs -> 200 (618.85 ms)
+[2026-11-17 23:17:53] INFO     cliptora.http: [request:8af3c2295ba0] GET /workflows/{project_id}/runs -> 200 (530.08 ms)
+[2026-11-17 23:17:54] INFO     cliptora.http: [request:2322d259254c] GET /workflows/{project_id}/runs -> 200 (856.53 ms)
+[2026-11-17 23:17:55] INFO     cliptora.http: [request:e234c8fb6d73] GET /workflows/{project_id}/runs -> 200 (748.72 ms)
+[2026-11-17 23:17:56] INFO     cliptora.http: [request:f22d37853098] GET /workflows/{project_id}/runs -> 200 (620.79 ms)
+[2026-11-17 23:17:57] INFO     cliptora.http: [request:6a6d79f560f0] GET /workflows/{project_id}/runs -> 200 (811.19 ms)
+[2026-11-17 23:17:58] INFO     cliptora.http: [request:da8a58a38662] GET /workflows/{project_id}/runs -> 200 (629.02 ms)
+[2026-11-17 23:17:59] INFO     cliptora.http: [request:1f5eee07824d] GET /workflows/{project_id}/runs -> 200 (718.62 ms)
+[2026-11-17 23:18:00] INFO     cliptora.http: [request:2bd0fe6dd985] GET /workflows/{project_id}/runs -> 200 (796.47 ms)
+[2026-11-17 23:18:01] INFO     cliptora.http: [request:562a12dbd3ad] GET /workflows/{project_id}/runs -> 200 (674.83 ms)
+[2026-11-17 23:18:02] INFO     cliptora.http: [request:5029b8bd04fb] GET /workflows/{project_id}/runs -> 200 (435.40 ms)
+[2026-11-17 23:18:03] INFO     cliptora.http: [request:1608c7d36231] GET /workflows/{project_id}/runs -> 200 (792.85 ms)
+[2026-11-17 23:18:04] INFO     cliptora.http: [request:45502809d76c] GET /workflows/{project_id}/runs -> 200 (861.90 ms)
+[2026-11-17 23:18:05] INFO     cliptora.http: [request:f50c046ec11d] GET /workflows/{project_id}/runs -> 200 (915.03 ms)
+[2026-11-17 23:18:06] INFO     cliptora.http: [request:5a4e578a689b] GET /workflows/{project_id}/runs -> 200 (643.65 ms)
+[2026-11-17 23:18:07] INFO     cliptora.http: [request:16c53f03073b] GET /workflows/{project_id}/runs -> 200 (680.30 ms)
+[2026-11-17 23:18:08] INFO     cliptora.http: [request:a28511424f75] GET /workflows/{project_id}/runs -> 200 (935.75 ms)
+[2026-11-17 23:18:09] INFO     cliptora.http: [request:aa3e743a8478] GET /workflows/{project_id}/runs -> 200 (891.22 ms)
+[2026-11-17 23:18:10] INFO     cliptora.http: [request:544f0d38e107] GET /workflows/{project_id}/runs -> 200 (583.31 ms)
+[2026-11-17 23:18:11] INFO     cliptora.http: [request:cc1817b6dccb] GET /workflows/{project_id}/runs -> 200 (691.77 ms)
+[2026-11-17 23:18:12] INFO     cliptora.http: [request:b797d64c4a9b] GET /workflows/{project_id}/runs -> 200 (668.45 ms)
+[2026-11-17 23:18:13] INFO     cliptora.http: [request:bfdc29eb9325] GET /workflows/{project_id}/runs -> 200 (859.18 ms)
+[2026-11-17 23:18:15] INFO     cliptora.http: [request:119d54738849] GET /workflows/{project_id}/runs -> 200 (1056.53 ms)
+[2026-11-17 23:18:23] INFO     cliptora.http: [request:9c7ab1ccc212] GET /workflows/{project_id}/runs -> 200 (542.64 ms)
+[2026-11-17 23:18:23] INFO     cliptora.http: [request:54eaec4c4ca8] GET /workflows/{project_id}/runs -> 200 (512.56 ms)
+[2026-11-17 23:18:32] INFO     cliptora.http: [request:50bb554426f5] GET /workflows/{project_id}/runs -> 200 (687.67 ms)
+[2026-11-17 23:18:33] INFO     cliptora.http: [request:64a6393fd169] GET /workflows/{project_id}/runs -> 200 (695.26 ms)
+[2026-11-17 23:18:34] INFO     cliptora.http: [request:b88c8f99835c] GET /workflows/{project_id}/runs -> 200 (868.94 ms)
+[2026-11-17 23:18:35] INFO     cliptora.http: [request:eabb58c786df] GET /workflows/{project_id}/runs -> 200 (753.65 ms)
+[2026-11-17 23:18:36] INFO     cliptora.http: [request:a09b16c49a7c] GET /workflows/{project_id}/runs -> 200 (714.58 ms)
+[2026-11-17 23:18:37] INFO     cliptora.http: [request:2982589c4151] GET /workflows/{project_id}/runs -> 200 (937.06 ms)
+[2026-11-17 23:18:38] INFO     cliptora.http: [request:173639925ff1] GET /workflows/{project_id}/runs -> 200 (790.65 ms)
+[2026-11-17 23:18:39] INFO     cliptora.http: [request:4e77d1a5da6b] GET /workflows/{project_id}/runs -> 200 (941.16 ms)
+[2026-11-17 23:18:40] INFO     cliptora.http: [request:52d8ea7215ac] GET /workflows/{project_id}/runs -> 200 (580.93 ms)
+[2026-11-17 23:18:41] INFO     cliptora.http: [request:4c3c9f96cb09] GET /workflows/{project_id}/runs -> 200 (601.80 ms)
+[2026-11-17 23:18:42] INFO     cliptora.http: [request:49f25323d0e5] GET /workflows/{project_id}/runs -> 200 (461.70 ms)
+[2026-11-17 23:18:43] INFO     cliptora.http: [request:f2d83525caa3] GET /workflows/{project_id}/runs -> 200 (1004.10 ms)
+[2026-11-17 23:18:45] INFO     cliptora.http: [request:6986032b10a5] GET /workflows/{project_id}/runs -> 200 (830.69 ms)
+[2026-11-17 23:18:46] INFO     cliptora.http: [request:82fe826fb2ae] GET /workflows/{project_id}/runs -> 200 (836.87 ms)
+[2026-11-17 23:18:47] INFO     cliptora.http: [request:f7747e16d2ba] GET /workflows/{project_id}/runs -> 200 (841.07 ms)
+[2026-11-17 23:18:48] INFO     cliptora.http: [request:467dfe59fbb8] GET /workflows/{project_id}/runs -> 200 (807.69 ms)
+[2026-11-17 23:18:49] INFO     cliptora.http: [request:2dbc0b417dfa] GET /workflows/{project_id}/runs -> 200 (823.49 ms)
+[2026-11-17 23:18:50] INFO     cliptora.http: [request:5df4fc2f6a0c] GET /workflows/{project_id}/runs -> 200 (625.34 ms)
+[2026-11-17 23:18:52] INFO     cliptora.http: [request:a669f1a7b3a7] GET /workflows/{project_id}/runs -> 200 (1068.50 ms)
+[2026-11-17 23:18:53] INFO     cliptora.http: [request:0958b6ca94ec] GET /workflows/{project_id}/runs -> 200 (770.86 ms)
+[2026-11-17 23:18:55] INFO     cliptora.http: [request:30050fe048e5] GET /workflows/{project_id}/runs -> 200 (669.77 ms)
+[2026-11-17 23:18:56] INFO     cliptora.http: [request:ea2a83684c79] GET /workflows/{project_id}/runs -> 200 (865.30 ms)
+[2026-11-17 23:18:57] INFO     cliptora.http: [request:5e9343ac4e9e] GET /workflows/{project_id}/runs -> 200 (754.97 ms)
+[2026-11-17 23:18:58] INFO     cliptora.http: [request:9e0f45e3edde] GET /workflows/{project_id}/runs -> 200 (965.41 ms)
+[2026-11-17 23:18:59] INFO     cliptora.http: [request:862bb10c0eb6] GET /workflows/{project_id}/runs -> 200 (909.93 ms)
+[2026-11-17 23:19:00] INFO     cliptora.http: [request:d392d9e6949e] GET /workflows/{project_id}/runs -> 200 (748.58 ms)
+[2026-11-17 23:19:01] INFO     cliptora.http: [request:52b9ce17286c] GET /workflows/{project_id}/runs -> 200 (775.89 ms)
+[2026-11-17 23:19:02] INFO     cliptora.http: [request:60009a5e85d0] GET /workflows/{project_id}/runs -> 200 (628.12 ms)
+[2026-11-17 23:19:03] INFO     cliptora.http: [request:cb17f513b4d3] GET /workflows/{project_id}/runs -> 200 (741.60 ms)
+[2026-11-17 23:19:04] INFO     cliptora.http: [request:654459d93f7d] GET /workflows/{project_id}/runs -> 200 (825.39 ms)
+[2026-11-17 23:19:05] INFO     cliptora.http: [request:1d2a60172026] GET /workflows/{project_id}/runs -> 200 (645.85 ms)
+[2026-11-17 23:19:06] INFO     cliptora.http: [request:084cb4e4a5fb] GET /workflows/{project_id}/runs -> 200 (711.81 ms)
+[2026-11-17 23:19:08] INFO     cliptora.http: [request:4a1952a7d3d5] GET /workflows/{project_id}/runs -> 200 (762.79 ms)
+[2026-11-17 23:19:11] INFO     cliptora.http: [request:81c80d6c34f0] GET /auth/csrf -> 200 (4.19 ms)
+[2026-11-17 23:19:14] INFO     cliptora.http: [request:97430e9468f7] PUT /workflows/{project_id}/definitions/{definition_id} -> 200 (1008.80 ms)
+[2026-11-17 23:19:14] INFO     cliptora.http: [request:d7539a326a54] GET /workflows/{project_id}/runs -> 200 (1035.69 ms)
+[2026-11-17 23:19:18] INFO     cliptora.http: [request:f95b712b7a4f] GET /workflows/{project_id}/runs -> 200 (648.29 ms)
+[2026-11-17 23:19:19] INFO     cliptora.http: [request:f0311c60a09d] GET /workflows/{project_id}/runs -> 200 (714.08 ms)
+[2026-11-17 23:19:25] INFO     cliptora.http: [request:24d560af1df5] GET /workflows/{project_id}/runs -> 200 (1013.00 ms)
+[2026-11-17 23:19:25] INFO     cliptora.http: [request:1e8c0cd0b132] PUT /workflows/{project_id}/definitions/{definition_id} -> 200 (86.53 ms)
+[2026-11-17 23:19:30] INFO     cliptora.http: [request:77a28ede8411] GET /workflows/{project_id}/runs -> 200 (719.96 ms)
+[2026-11-17 23:19:32] INFO     cliptora.http: [request:042f95368f83] GET /workflows/{project_id}/runs -> 200 (1131.52 ms)
+[2026-11-17 23:19:35] INFO     cliptora.http: [request:f8405b530b7e] GET /workflows/{project_id}/runs -> 200 (588.07 ms)
+[2026-11-17 23:19:36] INFO     cliptora.http: [request:130dc458c897] GET /workflows/{project_id}/runs -> 200 (696.65 ms)
+[2026-11-17 23:19:37] INFO     cliptora.http: [request:f018031da48d] GET /workflows/{project_id}/runs -> 200 (751.77 ms)
+[2026-11-17 23:19:38] INFO     cliptora.http: [request:99e0a9133de9] GET /workflows/{project_id}/runs -> 200 (674.34 ms)
+[2026-11-17 23:19:39] INFO     cliptora.http: [request:7d9b8424f544] GET /workflows/{project_id}/runs -> 200 (589.23 ms)
+[2026-11-17 23:19:40] INFO     cliptora.http: [request:fc1119886781] GET /workflows/{project_id}/runs -> 200 (1040.19 ms)
+[2026-11-17 23:19:42] INFO     cliptora.http: [request:054af8d16703] GET /workflows/{project_id}/runs -> 200 (1033.77 ms)
+[2026-11-17 23:19:44] INFO     cliptora.http: [request:e0ba9081438a] GET /workflows/{project_id}/runs -> 200 (778.51 ms)
+[2026-11-17 23:19:45] INFO     cliptora.http: [request:672293dc9042] GET /workflows/{project_id}/runs -> 200 (791.71 ms)
+[2026-11-17 23:19:46] INFO     cliptora.http: [request:2eca48f0f783] GET /workflows/{project_id}/runs -> 200 (860.64 ms)
+[2026-11-17 23:19:47] INFO     cliptora.http: [request:6c2c18556706] GET /workflows/{project_id}/runs -> 200 (906.41 ms)
+[2026-11-17 23:19:48] INFO     cliptora.http: [request:925a28be7bb8] GET /workflows/{project_id}/runs -> 200 (841.31 ms)
+[2026-11-17 23:19:49] INFO     cliptora.http: [request:7b6328a56bfb] GET /workflows/{project_id}/runs -> 200 (823.20 ms)
+[2026-11-17 23:19:50] INFO     cliptora.http: [request:4b0428d1d746] GET /workflows/{project_id}/runs -> 200 (843.58 ms)
+[2026-11-17 23:19:51] INFO     cliptora.http: [request:dbb748f4e4c0] GET /workflows/{project_id}/runs -> 200 (923.03 ms)
+[2026-11-18 00:00:01] INFO     cliptora: Centralized logging enabled: C:\xampp\htdocs\CLIPTORA\storage\logs\cliptora.log
+[2026-11-18 00:00:01] INFO     cliptora.workflows.engine: Reused completed upstream output | node_id=core_schedule_trigger | previous_run_id=244
+[2026-11-18 00:00:01] INFO     cliptora.workflows.engine: Reused completed upstream output | node_id=media_probe | previous_run_id=244
+[2026-11-18 00:00:01] INFO     cliptora.workflows.engine: Reused completed upstream output | node_id=audio_extract | previous_run_id=244
+[2026-11-18 00:00:01] INFO     cliptora.workflows.engine: Reused completed upstream output | node_id=core_schedule_trigger | previous_run_id=243
+[2026-11-18 00:00:01] INFO     cliptora.workflows.engine: Reused completed upstream output | node_id=audio_transcribe | previous_run_id=244
+[2026-11-18 00:00:01] INFO     cliptora.workflows.engine: Reused completed upstream output | node_id=media_probe | previous_run_id=243
+[2026-11-18 00:00:01] INFO     cliptora.workflows.engine: Reused completed upstream output | node_id=audio_extract | previous_run_id=243
+[2026-11-18 00:00:01] INFO     cliptora.workflows.engine: Reused completed upstream output | node_id=audio_transcribe | previous_run_id=243
+[2026-11-18 00:00:17] ERROR    cliptora.workflows.engine: Workflow node attempt failed | node_id=ai_batch | node_type=ai.batch | attempt=1 | retry_limit=5 | error_type=RuntimeError | error=Batch stopped at chunk chunk_000001 after 1 attempt(s)
+Traceback (most recent call last):
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\services\context\AIBatchProcessor.py", line 772, in run
+    processor(
+    ~~~~~~~~~^
+        request_chunk,
+        ^^^^^^^^^^^^^^
+        context,
+        ^^^^^^^^
+    )
+    ^
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\services\context\ProviderAdapter.py", line 324, in process
+    result = executor(node_type)(
+        node,
+    ...<2 lines>...
+        self.workdir,
+    )
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\Node.py", line 410, in execute
+    return cls().execute(
+           ~~~~~~~~~~~~~^
+        operation, node, outputs, source, workdir
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\Node.py", line 74, in execute
+    return self._execute_once(
+           ~~~~~~~~~~~~~~~~~~^
+        operation, node, outputs, source, workdir
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\Node.py", line 162, in _execute_once
+    result = self.execute_operation(
+        operation, node, data_view, source, workdir
+    )
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\nodes\Gemini.py", line 156, in execute_operation
+    return self.message_model(node, outputs)
+           ~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\nodes\Gemini.py", line 1558, in message_model
+    response = GeminiNode._request(model, cfg, prompt, system)
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\nodes\Gemini.py", line 1068, in _request
+    raise GeminiNode._sanitize_api_error(exc.code, exc.read(4096), api_key) from None
+RuntimeError: Gemini API request failed (HTTP 503). This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later.
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\Engine.py", line 592, in run_graph
+    candidate = node_executor(node_type)(
+        execution_node, deps, source, workspace,
+    )
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\Node.py", line 410, in execute
+    return cls().execute(
+           ~~~~~~~~~~~~~^
+        operation, node, outputs, source, workdir
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\Node.py", line 74, in execute
+    return self._execute_once(
+           ~~~~~~~~~~~~~~~~~~^
+        operation, node, outputs, source, workdir
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\Node.py", line 162, in _execute_once
+    result = self.execute_operation(
+        operation, node, data_view, source, workdir
+    )
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\nodes\AIBatch.py", line 580, in execute_operation
+    result = processor.run(
+        copy.deepcopy(chunks),
+    ...<26 lines>...
+        strategy=strategy,
+    )
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\services\context\AIBatchProcessor.py", line 833, in run
+    raise RuntimeError(
+    ...<2 lines>...
+    ) from failure
+RuntimeError: Batch stopped at chunk chunk_000001 after 1 attempt(s)
+[2026-11-18 00:00:17] ERROR    cliptora.workflows.engine: Workflow node attempt failed | node_id=ai_batch | node_type=ai.batch | attempt=1 | retry_limit=1 | error_type=RuntimeError | error=Batch stopped at chunk chunk_000001 after 1 attempt(s)
+Traceback (most recent call last):
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\services\context\AIBatchProcessor.py", line 772, in run
+    processor(
+    ~~~~~~~~~^
+        request_chunk,
+        ^^^^^^^^^^^^^^
+        context,
+        ^^^^^^^^
+    )
+    ^
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\services\context\ProviderAdapter.py", line 324, in process
+    result = executor(node_type)(
+        node,
+    ...<2 lines>...
+        self.workdir,
+    )
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\Node.py", line 410, in execute
+    return cls().execute(
+           ~~~~~~~~~~~~~^
+        operation, node, outputs, source, workdir
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\Node.py", line 74, in execute
+    return self._execute_once(
+           ~~~~~~~~~~~~~~~~~~^
+        operation, node, outputs, source, workdir
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\Node.py", line 162, in _execute_once
+    result = self.execute_operation(
+        operation, node, data_view, source, workdir
+    )
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\nodes\Gemini.py", line 156, in execute_operation
+    return self.message_model(node, outputs)
+           ~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\nodes\Gemini.py", line 1558, in message_model
+    response = GeminiNode._request(model, cfg, prompt, system)
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\nodes\Gemini.py", line 1068, in _request
+    raise GeminiNode._sanitize_api_error(exc.code, exc.read(4096), api_key) from None
+RuntimeError: Gemini API request failed (HTTP 503). This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later.
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\Engine.py", line 592, in run_graph
+    candidate = node_executor(node_type)(
+        execution_node, deps, source, workspace,
+    )
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\Node.py", line 410, in execute
+    return cls().execute(
+           ~~~~~~~~~~~~~^
+        operation, node, outputs, source, workdir
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\Node.py", line 74, in execute
+    return self._execute_once(
+           ~~~~~~~~~~~~~~~~~~^
+        operation, node, outputs, source, workdir
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\Node.py", line 162, in _execute_once
+    result = self.execute_operation(
+        operation, node, data_view, source, workdir
+    )
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\nodes\AIBatch.py", line 580, in execute_operation
+    result = processor.run(
+        copy.deepcopy(chunks),
+    ...<26 lines>...
+        strategy=strategy,
+    )
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\services\context\AIBatchProcessor.py", line 833, in run
+    raise RuntimeError(
+    ...<2 lines>...
+    ) from failure
+RuntimeError: Batch stopped at chunk chunk_000001 after 1 attempt(s)
+[2026-11-18 00:00:17] WARNING  cliptora.workflows.engine: Transient workflow node failure; waiting before retry | node_id=ai_batch | node_type=ai.batch | attempt=1 | max_attempts=6 | retry_in_seconds=2
+[2026-11-18 00:00:17] WARNING  cliptora.workflows.engine: Transient workflow node failure; waiting before retry | node_id=ai_batch | node_type=ai.batch | attempt=1 | max_attempts=2 | retry_in_seconds=2
+[2026-11-18 00:00:25] ERROR    cliptora.workflows.engine: Workflow node attempt failed | node_id=ai_batch | node_type=ai.batch | attempt=2 | retry_limit=1 | error_type=RuntimeError | error=Batch stopped at chunk chunk_000001 after 1 attempt(s)
+Traceback (most recent call last):
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\services\context\AIBatchProcessor.py", line 772, in run
+    processor(
+    ~~~~~~~~~^
+        request_chunk,
+        ^^^^^^^^^^^^^^
+        context,
+        ^^^^^^^^
+    )
+    ^
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\services\context\ProviderAdapter.py", line 324, in process
+    result = executor(node_type)(
+        node,
+    ...<2 lines>...
+        self.workdir,
+    )
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\Node.py", line 410, in execute
+    return cls().execute(
+           ~~~~~~~~~~~~~^
+        operation, node, outputs, source, workdir
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\Node.py", line 74, in execute
+    return self._execute_once(
+           ~~~~~~~~~~~~~~~~~~^
+        operation, node, outputs, source, workdir
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\Node.py", line 162, in _execute_once
+    result = self.execute_operation(
+        operation, node, data_view, source, workdir
+    )
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\nodes\Gemini.py", line 156, in execute_operation
+    return self.message_model(node, outputs)
+           ~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\nodes\Gemini.py", line 1558, in message_model
+    response = GeminiNode._request(model, cfg, prompt, system)
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\nodes\Gemini.py", line 1068, in _request
+    raise GeminiNode._sanitize_api_error(exc.code, exc.read(4096), api_key) from None
+RuntimeError: Gemini API request failed (HTTP 503). This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later.
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\Engine.py", line 592, in run_graph
+    candidate = node_executor(node_type)(
+        execution_node, deps, source, workspace,
+    )
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\Node.py", line 410, in execute
+    return cls().execute(
+           ~~~~~~~~~~~~~^
+        operation, node, outputs, source, workdir
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\Node.py", line 74, in execute
+    return self._execute_once(
+           ~~~~~~~~~~~~~~~~~~^
+        operation, node, outputs, source, workdir
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\Node.py", line 162, in _execute_once
+    result = self.execute_operation(
+        operation, node, data_view, source, workdir
+    )
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\nodes\AIBatch.py", line 580, in execute_operation
+    result = processor.run(
+        copy.deepcopy(chunks),
+    ...<26 lines>...
+        strategy=strategy,
+    )
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\services\context\AIBatchProcessor.py", line 833, in run
+    raise RuntimeError(
+    ...<2 lines>...
+    ) from failure
+RuntimeError: Batch stopped at chunk chunk_000001 after 1 attempt(s)
+[2026-11-18 00:00:25] ERROR    cliptora.workflows.engine: Workflow node permanently failed | node_id=ai_batch | node_type=ai.batch | attempts=2 | elapsed_seconds=10.64 | error=Node ai_batch failed after 2 attempt(s): Batch stopped at chunk chunk_000001 after 1 attempt(s)
+[2026-11-18 11:47:03] INFO     cliptora.http: [request:38ead4e0c961] GET /auth/me -> 200 (391.90 ms)
+[2026-11-18 11:47:03] INFO     cliptora.http: [request:5e82d7be0db9] GET /auth/me -> 200 (204.20 ms)
+[2026-11-18 11:47:04] INFO     cliptora.http: [request:87210bce4fce] GET /workflows/templates -> 200 (359.21 ms)
+[2026-11-18 11:47:04] INFO     cliptora.http: [request:64ced7714ec0] GET /projects -> 200 (571.27 ms)
+[2026-11-18 11:47:04] INFO     cliptora.http: [request:f8cb7b1cb1a6] GET /projects -> 200 (111.77 ms)
+[2026-11-18 11:47:05] INFO     cliptora.http: [request:115c68a4cd3e] GET /workflows/{project_id}/definitions -> 200 (375.62 ms)
+[2026-11-18 11:47:05] INFO     cliptora.http: [request:a7a6ba4cd84f] GET /workflows/templates -> 200 (606.61 ms)
+[2026-11-18 11:47:05] INFO     cliptora.http: [request:66ff68e2079a] GET /workflows/{project_id}/definitions -> 200 (522.02 ms)
+[2026-11-18 11:47:09] INFO     cliptora.http: [request:9c0112eb43c7] GET /projects/{project_id}/media -> 200 (4572.57 ms)
+[2026-11-18 11:47:09] INFO     cliptora.http: [request:834a04025689] GET /workflows/{project_id}/runs -> 200 (4882.74 ms)
+[2026-11-18 11:47:09] INFO     cliptora.http: [request:f1c8fe91e655] GET /workflows/{project_id}/definitions -> 200 (4927.47 ms)
+[2026-11-18 11:47:09] INFO     cliptora.http: [request:6263993e0239] GET /workflows/{project_id}/runs -> 200 (4768.49 ms)
+[2026-11-18 11:47:09] INFO     cliptora.http: [request:9a5522c02a2b] GET /workflows/{project_id}/runs -> 200 (5185.61 ms)
+[2026-11-18 11:47:10] INFO     cliptora.http: [request:102b37172c94] GET /projects/{project_id}/media -> 200 (5322.03 ms)
+[2026-11-18 11:47:10] INFO     cliptora.http: [request:893c66154f2c] GET /projects/{project_id}/media -> 200 (1042.94 ms)
+[2026-11-18 11:47:10] INFO     cliptora.http: [request:599473167106] GET /workflows/{project_id}/runs -> 200 (621.11 ms)
+[2026-11-18 11:47:12] INFO     cliptora.http: [request:733de6275ec9] GET /workflows/{project_id}/runs -> 200 (198.88 ms)
+[2026-11-18 11:47:12] INFO     cliptora.http: [request:61e3b03d2058] GET /projects/{project_id}/media -> 200 (216.38 ms)
+[2026-11-18 11:47:12] INFO     cliptora.http: [request:71b584374612] GET /projects/{project_id}/media -> 200 (194.05 ms)
+[2026-11-18 11:47:12] INFO     cliptora.http: [request:7e45227ed574] GET /workflows/{project_id}/runs -> 200 (184.01 ms)
+[2026-11-18 11:47:28] ERROR    cliptora.workflows.engine: Workflow node attempt failed | node_id=ai_narration_groups | node_type=ai.gemini | attempt=1 | retry_limit=5 | error_type=ValueError | error=Gemini response is not valid JSON. Enable JSON response or simplify the prompt.
+Traceback (most recent call last):
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\nodes\Gemini.py", line 1232, in _json_content
+    return json.loads(value)
+           ~~~~~~~~~~^^^^^^^
+  File "C:\Python314\Lib\json\__init__.py", line 352, in loads
+    return _default_decoder.decode(s)
+           ~~~~~~~~~~~~~~~~~~~~~~~^^^
+  File "C:\Python314\Lib\json\decoder.py", line 345, in decode
+    obj, end = self.raw_decode(s, idx=_w(s, 0).end())
+               ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Python314\Lib\json\decoder.py", line 361, in raw_decode
+    obj, end = self.scan_once(s, idx)
+               ~~~~~~~~~~~~~~^^^^^^^^
+json.decoder.JSONDecodeError: Expecting ':' delimiter: line 8 column 19 (char 184)
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\Engine.py", line 592, in run_graph
+    candidate = node_executor(node_type)(
+        execution_node, deps, source, workspace,
+    )
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\Node.py", line 410, in execute
+    return cls().execute(
+           ~~~~~~~~~~~~~^
+        operation, node, outputs, source, workdir
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\Node.py", line 74, in execute
+    return self._execute_once(
+           ~~~~~~~~~~~~~~~~~~^
+        operation, node, outputs, source, workdir
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\Node.py", line 162, in _execute_once
+    result = self.execute_operation(
+        operation, node, data_view, source, workdir
+    )
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\nodes\Gemini.py", line 156, in execute_operation
+    return self.message_model(node, outputs)
+           ~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\nodes\Gemini.py", line 1565, in message_model
+    parsed = GeminiNode._json_content(response['text'])
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\nodes\Gemini.py", line 1234, in _json_content
+    raise ValueError('Gemini response is not valid JSON. Enable JSON response or simplify the prompt.') from exc
+ValueError: Gemini response is not valid JSON. Enable JSON response or simplify the prompt.
+[2026-11-18 11:47:33] ERROR    cliptora.workflows.engine: Workflow node attempt failed | node_id=ai_narration_groups | node_type=ai.gemini | attempt=2 | retry_limit=5 | error_type=ValueError | error=Gemini response is not valid JSON. Enable JSON response or simplify the prompt.
+Traceback (most recent call last):
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\nodes\Gemini.py", line 1232, in _json_content
+    return json.loads(value)
+           ~~~~~~~~~~^^^^^^^
+  File "C:\Python314\Lib\json\__init__.py", line 352, in loads
+    return _default_decoder.decode(s)
+           ~~~~~~~~~~~~~~~~~~~~~~~^^^
+  File "C:\Python314\Lib\json\decoder.py", line 345, in decode
+    obj, end = self.raw_decode(s, idx=_w(s, 0).end())
+               ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Python314\Lib\json\decoder.py", line 361, in raw_decode
+    obj, end = self.scan_once(s, idx)
+               ~~~~~~~~~~~~~~^^^^^^^^
+json.decoder.JSONDecodeError: Expecting ':' delimiter: line 8 column 19 (char 184)
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\Engine.py", line 592, in run_graph
+    candidate = node_executor(node_type)(
+        execution_node, deps, source, workspace,
+    )
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\Node.py", line 410, in execute
+    return cls().execute(
+           ~~~~~~~~~~~~~^
+        operation, node, outputs, source, workdir
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\Node.py", line 74, in execute
+    return self._execute_once(
+           ~~~~~~~~~~~~~~~~~~^
+        operation, node, outputs, source, workdir
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\Node.py", line 162, in _execute_once
+    result = self.execute_operation(
+        operation, node, data_view, source, workdir
+    )
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\nodes\Gemini.py", line 156, in execute_operation
+    return self.message_model(node, outputs)
+           ~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\nodes\Gemini.py", line 1565, in message_model
+    parsed = GeminiNode._json_content(response['text'])
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\nodes\Gemini.py", line 1234, in _json_content
+    raise ValueError('Gemini response is not valid JSON. Enable JSON response or simplify the prompt.') from exc
+ValueError: Gemini response is not valid JSON. Enable JSON response or simplify the prompt.
+[2026-11-18 11:47:38] ERROR    cliptora.workflows.engine: Workflow node attempt failed | node_id=ai_narration_groups | node_type=ai.gemini | attempt=3 | retry_limit=5 | error_type=ValueError | error=Gemini response is not valid JSON. Enable JSON response or simplify the prompt.
+Traceback (most recent call last):
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\nodes\Gemini.py", line 1232, in _json_content
+    return json.loads(value)
+           ~~~~~~~~~~^^^^^^^
+  File "C:\Python314\Lib\json\__init__.py", line 352, in loads
+    return _default_decoder.decode(s)
+           ~~~~~~~~~~~~~~~~~~~~~~~^^^
+  File "C:\Python314\Lib\json\decoder.py", line 345, in decode
+    obj, end = self.raw_decode(s, idx=_w(s, 0).end())
+               ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Python314\Lib\json\decoder.py", line 361, in raw_decode
+    obj, end = self.scan_once(s, idx)
+               ~~~~~~~~~~~~~~^^^^^^^^
+json.decoder.JSONDecodeError: Expecting ':' delimiter: line 8 column 19 (char 190)
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\Engine.py", line 592, in run_graph
+    candidate = node_executor(node_type)(
+        execution_node, deps, source, workspace,
+    )
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\Node.py", line 410, in execute
+    return cls().execute(
+           ~~~~~~~~~~~~~^
+        operation, node, outputs, source, workdir
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\Node.py", line 74, in execute
+    return self._execute_once(
+           ~~~~~~~~~~~~~~~~~~^
+        operation, node, outputs, source, workdir
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\Node.py", line 162, in _execute_once
+    result = self.execute_operation(
+        operation, node, data_view, source, workdir
+    )
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\nodes\Gemini.py", line 156, in execute_operation
+    return self.message_model(node, outputs)
+           ~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\nodes\Gemini.py", line 1565, in message_model
+    parsed = GeminiNode._json_content(response['text'])
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\nodes\Gemini.py", line 1234, in _json_content
+    raise ValueError('Gemini response is not valid JSON. Enable JSON response or simplify the prompt.') from exc
+ValueError: Gemini response is not valid JSON. Enable JSON response or simplify the prompt.
+[2026-11-18 11:47:42] ERROR    cliptora.workflows.engine: Workflow node attempt failed | node_id=ai_narration_groups | node_type=ai.gemini | attempt=4 | retry_limit=5 | error_type=ValueError | error=Gemini response is not valid JSON. Enable JSON response or simplify the prompt.
+Traceback (most recent call last):
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\nodes\Gemini.py", line 1232, in _json_content
+    return json.loads(value)
+           ~~~~~~~~~~^^^^^^^
+  File "C:\Python314\Lib\json\__init__.py", line 352, in loads
+    return _default_decoder.decode(s)
+           ~~~~~~~~~~~~~~~~~~~~~~~^^^
+  File "C:\Python314\Lib\json\decoder.py", line 345, in decode
+    obj, end = self.raw_decode(s, idx=_w(s, 0).end())
+               ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Python314\Lib\json\decoder.py", line 361, in raw_decode
+    obj, end = self.scan_once(s, idx)
+               ~~~~~~~~~~~~~~^^^^^^^^
+json.decoder.JSONDecodeError: Expecting ':' delimiter: line 8 column 19 (char 181)
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\Engine.py", line 592, in run_graph
+    candidate = node_executor(node_type)(
+        execution_node, deps, source, workspace,
+    )
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\Node.py", line 410, in execute
+    return cls().execute(
+           ~~~~~~~~~~~~~^
+        operation, node, outputs, source, workdir
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\Node.py", line 74, in execute
+    return self._execute_once(
+           ~~~~~~~~~~~~~~~~~~^
+        operation, node, outputs, source, workdir
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\Node.py", line 162, in _execute_once
+    result = self.execute_operation(
+        operation, node, data_view, source, workdir
+    )
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\nodes\Gemini.py", line 156, in execute_operation
+    return self.message_model(node, outputs)
+           ~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\nodes\Gemini.py", line 1565, in message_model
+    parsed = GeminiNode._json_content(response['text'])
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\nodes\Gemini.py", line 1234, in _json_content
+    raise ValueError('Gemini response is not valid JSON. Enable JSON response or simplify the prompt.') from exc
+ValueError: Gemini response is not valid JSON. Enable JSON response or simplify the prompt.
+[2026-11-18 11:47:44] ERROR    cliptora.workflows.engine: Workflow node attempt failed | node_id=ai_narration_groups | node_type=ai.gemini | attempt=5 | retry_limit=5 | error_type=ValueError | error=Gemini response is not valid JSON. Enable JSON response or simplify the prompt.
+Traceback (most recent call last):
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\nodes\Gemini.py", line 1232, in _json_content
+    return json.loads(value)
+           ~~~~~~~~~~^^^^^^^
+  File "C:\Python314\Lib\json\__init__.py", line 352, in loads
+    return _default_decoder.decode(s)
+           ~~~~~~~~~~~~~~~~~~~~~~~^^^
+  File "C:\Python314\Lib\json\decoder.py", line 345, in decode
+    obj, end = self.raw_decode(s, idx=_w(s, 0).end())
+               ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Python314\Lib\json\decoder.py", line 361, in raw_decode
+    obj, end = self.scan_once(s, idx)
+               ~~~~~~~~~~~~~~^^^^^^^^
+json.decoder.JSONDecodeError: Expecting ':' delimiter: line 8 column 19 (char 190)
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\Engine.py", line 592, in run_graph
+    candidate = node_executor(node_type)(
+        execution_node, deps, source, workspace,
+    )
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\Node.py", line 410, in execute
+    return cls().execute(
+           ~~~~~~~~~~~~~^
+        operation, node, outputs, source, workdir
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\Node.py", line 74, in execute
+    return self._execute_once(
+           ~~~~~~~~~~~~~~~~~~^
+        operation, node, outputs, source, workdir
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\Node.py", line 162, in _execute_once
+    result = self.execute_operation(
+        operation, node, data_view, source, workdir
+    )
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\nodes\Gemini.py", line 156, in execute_operation
+    return self.message_model(node, outputs)
+           ~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\nodes\Gemini.py", line 1565, in message_model
+    parsed = GeminiNode._json_content(response['text'])
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\nodes\Gemini.py", line 1234, in _json_content
+    raise ValueError('Gemini response is not valid JSON. Enable JSON response or simplify the prompt.') from exc
+ValueError: Gemini response is not valid JSON. Enable JSON response or simplify the prompt.
+[2026-11-18 11:47:47] ERROR    cliptora.workflows.engine: Workflow node attempt failed | node_id=ai_narration_groups | node_type=ai.gemini | attempt=6 | retry_limit=5 | error_type=ValueError | error=Gemini response is not valid JSON. Enable JSON response or simplify the prompt.
+Traceback (most recent call last):
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\nodes\Gemini.py", line 1232, in _json_content
+    return json.loads(value)
+           ~~~~~~~~~~^^^^^^^
+  File "C:\Python314\Lib\json\__init__.py", line 352, in loads
+    return _default_decoder.decode(s)
+           ~~~~~~~~~~~~~~~~~~~~~~~^^^
+  File "C:\Python314\Lib\json\decoder.py", line 345, in decode
+    obj, end = self.raw_decode(s, idx=_w(s, 0).end())
+               ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Python314\Lib\json\decoder.py", line 361, in raw_decode
+    obj, end = self.scan_once(s, idx)
+               ~~~~~~~~~~~~~~^^^^^^^^
+json.decoder.JSONDecodeError: Expecting ':' delimiter: line 8 column 19 (char 191)
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\Engine.py", line 592, in run_graph
+    candidate = node_executor(node_type)(
+        execution_node, deps, source, workspace,
+    )
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\Node.py", line 410, in execute
+    return cls().execute(
+           ~~~~~~~~~~~~~^
+        operation, node, outputs, source, workdir
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\Node.py", line 74, in execute
+    return self._execute_once(
+           ~~~~~~~~~~~~~~~~~~^
+        operation, node, outputs, source, workdir
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\Node.py", line 162, in _execute_once
+    result = self.execute_operation(
+        operation, node, data_view, source, workdir
+    )
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\nodes\Gemini.py", line 156, in execute_operation
+    return self.message_model(node, outputs)
+           ~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\nodes\Gemini.py", line 1565, in message_model
+    parsed = GeminiNode._json_content(response['text'])
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\nodes\Gemini.py", line 1234, in _json_content
+    raise ValueError('Gemini response is not valid JSON. Enable JSON response or simplify the prompt.') from exc
+ValueError: Gemini response is not valid JSON. Enable JSON response or simplify the prompt.
+[2026-11-18 11:47:47] ERROR    cliptora.workflows.engine: Workflow node permanently failed | node_id=ai_narration_groups | node_type=ai.gemini | attempts=6 | elapsed_seconds=23.88 | error=Node ai_narration_groups failed after 6 attempt(s): Gemini response is not valid JSON. Enable JSON response or simplify the prompt.
+[2026-11-18 12:12:07] INFO     cliptora.http: [request:b9967edfd04b] GET /workflows/{project_id}/runs/{run_id}/artifacts/{node_id} -> 200 (201.45 ms)
+[2026-11-18 12:12:07] INFO     cliptora.http: [request:3d8a544bdcd2] GET /workflows/{project_id}/runs/{run_id}/artifacts/{node_id} -> 200 (218.12 ms)
+[2026-11-18 12:12:07] INFO     cliptora.http: [request:764610f47a48] GET /workflows/{project_id}/runs/{run_id}/artifacts/{node_id} -> 200 (227.41 ms)
+[2026-11-18 12:12:07] INFO     cliptora.http: [request:a1b4ff72f963] GET /workflows/{project_id}/runs/{run_id}/artifacts/{node_id} -> 200 (239.28 ms)
+[2026-11-18 12:12:07] INFO     cliptora.http: [request:124f33ad54b6] GET /workflows/{project_id}/runs/{run_id}/artifacts/{node_id} -> 200 (236.52 ms)
+[2026-11-18 12:12:07] INFO     cliptora.http: [request:1586b56612a9] GET /workflows/{project_id}/runs/{run_id}/artifacts/{node_id} -> 200 (253.94 ms)
+[2026-11-18 12:12:07] INFO     cliptora.http: [request:d62af4db9e54] GET /workflows/{project_id}/runs/{run_id}/artifacts/{node_id} -> 200 (167.21 ms)
+[2026-11-18 12:12:07] INFO     cliptora.http: [request:9fee9108a900] GET /workflows/{project_id}/runs/{run_id}/artifacts/{node_id} -> 200 (156.45 ms)
+[2026-11-18 12:12:07] INFO     cliptora.http: [request:69a8b9f6ef9b] GET /workflows/{project_id}/runs/{run_id}/artifacts/{node_id} -> 200 (165.14 ms)
+[2026-11-18 12:12:07] INFO     cliptora.http: [request:0d0b6eef5c79] GET /workflows/{project_id}/runs/{run_id}/artifacts/{node_id} -> 200 (164.03 ms)
+[2026-11-18 12:12:07] INFO     cliptora.http: [request:63d29075050c] GET /workflows/{project_id}/runs/{run_id}/artifacts/{node_id} -> 200 (160.37 ms)
+[2026-11-18 12:12:07] INFO     cliptora.http: [request:c604ca96f8c3] GET /workflows/{project_id}/runs/{run_id}/artifacts/{node_id} -> 200 (204.38 ms)
+[2026-11-18 12:12:07] INFO     cliptora.http: [request:0ac470a3cc04] GET /workflows/{project_id}/runs/{run_id}/artifacts/{node_id} -> 200 (138.59 ms)
+[2026-11-18 12:12:07] INFO     cliptora.http: [request:3840fa1feeaf] GET /workflows/{project_id}/runs/{run_id}/artifacts/{node_id} -> 200 (105.86 ms)
+[2026-11-18 12:12:07] INFO     cliptora.http: [request:79cc37ead5ef] GET /workflows/{project_id}/runs/{run_id}/artifacts/{node_id} -> 200 (97.67 ms)
+[2026-11-18 12:12:07] INFO     cliptora.http: [request:5c453aadb8a6] GET /workflows/{project_id}/runs/{run_id}/artifacts/{node_id} -> 200 (103.83 ms)
+[2026-11-18 12:12:07] INFO     cliptora.http: [request:25817b758ff2] GET /workflows/{project_id}/runs/{run_id}/artifacts/{node_id} -> 200 (153.12 ms)
+[2026-11-18 12:12:07] INFO     cliptora.http: [request:0373261aa96f] GET /workflows/{project_id}/runs/{run_id}/artifacts/{node_id} -> 200 (72.29 ms)
+[2026-11-18 12:12:08] INFO     cliptora.http: [request:b717a142d86f] GET /workflows/{project_id}/runs -> 200 (500.04 ms)
+[2026-11-18 12:12:08] INFO     cliptora.http: [request:d184946a0e98] GET /workflows/{project_id}/runs/{run_id}/artifacts/{node_id} -> 200 (475.37 ms)
+[2026-11-18 12:12:08] INFO     cliptora.http: [request:4bb5404aa0f7] GET /workflows/{project_id}/runs -> 200 (475.04 ms)
+[2026-11-18 12:12:13] WARNING  cliptora.http: [request:db0709bd6763] GET /workflows/{project_id}/runs/{run_id}/video -> 404 (131.35 ms)
+[2026-11-18 12:12:13] INFO     cliptora.http: [request:60518a12531a] GET /workflows/{project_id}/runs/{run_id}/artifacts/{node_id} -> 200 (129.44 ms)
+[2026-11-18 12:12:13] INFO     cliptora.http: [request:be8c8a892ce0] GET /workflows/{project_id}/runs/{run_id}/artifacts/{node_id} -> 200 (130.88 ms)
+[2026-11-18 12:12:13] INFO     cliptora.http: [request:f5a8d0526cee] GET /workflows/{project_id}/runs/{run_id}/artifacts/{node_id} -> 200 (154.90 ms)
+[2026-11-18 12:12:13] INFO     cliptora.http: [request:82685c879a52] GET /workflows/{project_id}/runs/{run_id}/artifacts/{node_id} -> 200 (164.41 ms)
+[2026-11-18 12:12:13] INFO     cliptora.http: [request:26986da469ac] GET /workflows/{project_id}/runs/{run_id}/artifacts/{node_id} -> 200 (189.92 ms)
+[2026-11-18 12:12:14] INFO     cliptora.http: [request:c2b48ae608c5] GET /workflows/{project_id}/runs -> 200 (423.66 ms)
+[2026-11-18 12:12:15] INFO     cliptora.http: [request:45975a4575ef] GET /workflows/{project_id}/runs -> 200 (703.44 ms)
+[2026-11-18 12:12:16] INFO     cliptora.http: [request:8a2d28addccc] GET /workflows/{project_id}/runs -> 200 (398.40 ms)
+[2026-11-18 12:12:17] INFO     cliptora.http: [request:ce73447079fa] GET /workflows/{project_id}/runs -> 200 (395.99 ms)
+[2026-11-18 12:12:18] INFO     cliptora.http: [request:a9d0d95a2c20] GET /workflows/{project_id}/runs -> 200 (354.87 ms)
+[2026-11-18 12:12:19] INFO     cliptora.http: [request:6ee0e10714f8] GET /workflows/{project_id}/runs -> 200 (310.43 ms)
+[2026-11-18 12:12:20] INFO     cliptora.http: [request:8f292972e5c2] GET /workflows/{project_id}/runs -> 200 (415.13 ms)
+[2026-11-18 12:12:21] INFO     cliptora.http: [request:14802de9270d] GET /workflows/{project_id}/runs -> 200 (280.20 ms)
+[2026-11-18 12:12:22] INFO     cliptora.http: [request:02d946e22ec5] GET /workflows/{project_id}/runs -> 200 (286.25 ms)
+[2026-11-18 12:12:23] INFO     cliptora.http: [request:5f41faf97b5c] GET /workflows/{project_id}/runs -> 200 (295.75 ms)
+[2026-11-18 12:12:24] INFO     cliptora.http: [request:d8366d032743] GET /workflows/{project_id}/runs -> 200 (295.41 ms)
+[2026-11-18 12:12:25] INFO     cliptora.http: [request:07f4715b9328] GET /workflows/{project_id}/runs -> 200 (349.56 ms)
+[2026-11-18 12:12:26] INFO     cliptora.http: [request:00cf208971f6] GET /workflows/{project_id}/runs -> 200 (286.66 ms)
+[2026-11-18 12:12:27] INFO     cliptora.http: [request:30b740523fb9] GET /workflows/{project_id}/runs -> 200 (323.27 ms)
+[2026-11-18 12:12:28] INFO     cliptora.http: [request:ec490b22454f] GET /workflows/{project_id}/runs -> 200 (426.60 ms)
+[2026-11-18 12:12:29] INFO     cliptora.http: [request:88cf4f4e0690] GET /workflows/{project_id}/runs -> 200 (268.72 ms)
+[2026-11-18 12:12:30] INFO     cliptora.http: [request:90fdf92e58a2] GET /workflows/{project_id}/runs -> 200 (353.75 ms)
+[2026-11-18 12:12:31] INFO     cliptora.http: [request:e27fc82807d4] GET /workflows/{project_id}/runs -> 200 (292.45 ms)
+[2026-11-18 12:12:32] INFO     cliptora.http: [request:0368215738f6] GET /workflows/{project_id}/runs -> 200 (285.71 ms)
+[2026-11-18 12:12:33] INFO     cliptora.http: [request:ea9af597266f] GET /workflows/{project_id}/runs -> 200 (297.90 ms)
+[2026-11-18 12:12:34] INFO     cliptora.http: [request:843a731452ea] GET /workflows/{project_id}/runs -> 200 (312.74 ms)
+[2026-11-18 12:12:35] INFO     cliptora.http: [request:80a0fa6f36e9] GET /workflows/{project_id}/runs -> 200 (344.82 ms)
+[2026-11-18 12:12:36] INFO     cliptora.http: [request:40c27142eeb3] GET /workflows/{project_id}/runs -> 200 (348.54 ms)
+[2026-11-18 12:12:37] INFO     cliptora.http: [request:e1761728699a] GET /workflows/{project_id}/runs -> 200 (313.70 ms)
+[2026-11-18 12:12:38] INFO     cliptora.http: [request:4c1e5a97a345] GET /workflows/{project_id}/runs -> 200 (507.20 ms)
+[2026-11-18 12:12:39] INFO     cliptora.http: [request:579bf361ff6c] GET /workflows/{project_id}/runs -> 200 (388.39 ms)
+[2026-11-18 12:12:40] INFO     cliptora.http: [request:b700515de7d4] GET /workflows/{project_id}/runs -> 200 (549.40 ms)
+[2026-11-18 12:12:41] INFO     cliptora.http: [request:c22792b47d5d] GET /workflows/{project_id}/runs -> 200 (623.71 ms)
+[2026-11-18 12:12:42] INFO     cliptora.http: [request:a7294701ccb2] GET /workflows/{project_id}/runs -> 200 (587.27 ms)
+[2026-11-18 12:12:43] INFO     cliptora.http: [request:e6cecfb61179] GET /workflows/{project_id}/runs -> 200 (428.04 ms)
+[2026-11-18 12:12:44] INFO     cliptora.http: [request:26c39dfe5022] GET /workflows/{project_id}/runs -> 200 (334.71 ms)
+[2026-11-18 12:12:45] INFO     cliptora.http: [request:a66d4267429f] GET /workflows/{project_id}/runs -> 200 (399.64 ms)
+[2026-11-18 12:12:46] INFO     cliptora.http: [request:25d205a757e5] GET /workflows/{project_id}/runs -> 200 (319.92 ms)
+[2026-11-18 12:12:47] INFO     cliptora.http: [request:1fb7d703e43a] GET /workflows/{project_id}/runs -> 200 (314.81 ms)
+[2026-11-18 12:12:48] INFO     cliptora.http: [request:7ba33030e02a] GET /workflows/{project_id}/runs -> 200 (301.35 ms)
+[2026-11-18 12:12:49] INFO     cliptora.http: [request:c2c5b33ac4d0] GET /workflows/{project_id}/runs -> 200 (306.78 ms)
+[2026-11-18 12:12:50] INFO     cliptora.http: [request:33652933d023] GET /workflows/{project_id}/runs -> 200 (369.87 ms)
+[2026-11-18 12:12:51] INFO     cliptora.http: [request:66aab9df8a68] GET /workflows/{project_id}/runs -> 200 (328.68 ms)
+[2026-11-18 12:12:52] INFO     cliptora.http: [request:a9db40532b3a] GET /workflows/{project_id}/runs -> 200 (315.51 ms)
+[2026-11-18 12:12:53] INFO     cliptora.http: [request:ad31da4d7d10] GET /workflows/{project_id}/runs -> 200 (289.08 ms)
+[2026-11-18 12:12:54] INFO     cliptora.http: [request:4347d22237e0] GET /workflows/{project_id}/runs -> 200 (301.63 ms)
+[2026-11-18 12:12:55] INFO     cliptora.http: [request:7927e78d4e55] GET /workflows/{project_id}/runs -> 200 (364.78 ms)
+[2026-11-18 12:12:56] INFO     cliptora.http: [request:fea26d0783b8] GET /workflows/{project_id}/runs -> 200 (263.24 ms)
+[2026-11-18 12:12:57] INFO     cliptora.http: [request:bba7eba6eaaa] GET /workflows/{project_id}/runs -> 200 (346.53 ms)
+[2026-11-18 12:12:58] INFO     cliptora.http: [request:5c3488127ccb] GET /workflows/{project_id}/runs -> 200 (289.33 ms)
+[2026-11-18 12:12:59] INFO     cliptora.http: [request:7ed066e2b401] GET /workflows/{project_id}/runs -> 200 (316.89 ms)
+[2026-11-18 12:13:00] INFO     cliptora.http: [request:76eccc0dbfa1] GET /workflows/{project_id}/runs -> 200 (417.17 ms)
+[2026-11-18 12:13:01] INFO     cliptora.http: [request:4f6f65140060] GET /workflows/{project_id}/runs -> 200 (287.32 ms)
+[2026-11-18 12:13:02] INFO     cliptora.http: [request:9298caaafd3b] GET /workflows/{project_id}/runs -> 200 (296.84 ms)
+[2026-11-18 12:13:03] INFO     cliptora.http: [request:d2369d4bfb88] GET /workflows/{project_id}/runs -> 200 (292.00 ms)
+[2026-11-18 12:13:04] INFO     cliptora.http: [request:ff6bfb6e10bf] GET /workflows/{project_id}/runs -> 200 (317.63 ms)
+[2026-11-18 12:13:05] INFO     cliptora.http: [request:322a0d724801] GET /workflows/{project_id}/runs -> 200 (337.98 ms)
+[2026-11-18 12:13:06] INFO     cliptora.http: [request:6144f210196d] GET /workflows/{project_id}/runs -> 200 (294.14 ms)
+[2026-11-18 12:13:07] INFO     cliptora.http: [request:1fb79ec51950] GET /workflows/{project_id}/runs -> 200 (301.51 ms)
+[2026-11-18 12:13:08] INFO     cliptora.http: [request:a231ee3bfd9a] GET /workflows/{project_id}/runs -> 200 (291.47 ms)
+[2026-11-18 12:13:09] INFO     cliptora.http: [request:51876d8ea6a1] GET /workflows/{project_id}/runs -> 200 (386.83 ms)
+[2026-11-18 12:13:10] INFO     cliptora.http: [request:e34aa743ac2b] GET /workflows/{project_id}/runs -> 200 (314.39 ms)
+[2026-11-18 12:13:11] INFO     cliptora.http: [request:1073aa5846cf] GET /workflows/{project_id}/runs -> 200 (355.83 ms)
+[2026-11-18 12:13:12] INFO     cliptora.http: [request:d89bfec391e8] GET /workflows/{project_id}/runs -> 200 (300.03 ms)
+[2026-11-18 12:13:13] INFO     cliptora.http: [request:7af319aeaf35] GET /workflows/{project_id}/runs -> 200 (291.43 ms)
+[2026-11-18 12:13:14] INFO     cliptora.http: [request:2e3f63110473] GET /workflows/{project_id}/runs -> 200 (366.83 ms)
+[2026-11-18 12:13:15] INFO     cliptora.http: [request:f3c20023ea47] GET /workflows/{project_id}/runs -> 200 (295.14 ms)
+[2026-11-18 12:13:16] INFO     cliptora.http: [request:491b91aaf4d1] GET /workflows/{project_id}/runs -> 200 (292.60 ms)
+[2026-11-18 12:13:17] INFO     cliptora.http: [request:7eb3c23272e4] GET /workflows/{project_id}/runs -> 200 (348.14 ms)
+[2026-11-18 12:13:18] INFO     cliptora.http: [request:a2f3aa997dd0] GET /workflows/{project_id}/runs -> 200 (279.56 ms)
+[2026-11-18 12:13:19] INFO     cliptora.http: [request:87d7f5c37265] GET /workflows/{project_id}/runs -> 200 (363.62 ms)
+[2026-11-18 12:13:20] INFO     cliptora.http: [request:7d36fef0c3d7] GET /workflows/{project_id}/runs -> 200 (305.74 ms)
+[2026-11-18 12:13:21] INFO     cliptora.http: [request:50e59a53895f] GET /workflows/{project_id}/runs -> 200 (310.19 ms)
+[2026-11-18 12:13:22] INFO     cliptora.http: [request:f9e730c65f5f] GET /workflows/{project_id}/runs -> 200 (331.03 ms)
+[2026-11-18 12:13:23] INFO     cliptora.http: [request:aeef1c88ff18] GET /workflows/{project_id}/runs -> 200 (312.14 ms)
+[2026-11-18 12:13:24] INFO     cliptora.http: [request:16ac10feb125] GET /workflows/{project_id}/runs -> 200 (370.88 ms)
+[2026-11-18 12:13:25] INFO     cliptora.http: [request:eb2227829553] GET /workflows/{project_id}/runs -> 200 (326.76 ms)
+[2026-11-18 12:13:26] INFO     cliptora.http: [request:f59b6ab915cc] GET /workflows/{project_id}/runs -> 200 (322.31 ms)
+[2026-11-18 12:13:27] INFO     cliptora.http: [request:62e859022dfb] GET /workflows/{project_id}/runs -> 200 (309.73 ms)
+[2026-11-18 12:13:28] INFO     cliptora.http: [request:305162d23f05] GET /workflows/{project_id}/runs -> 200 (298.99 ms)
+[2026-11-18 12:13:29] INFO     cliptora.http: [request:bccdcb67b3af] GET /workflows/{project_id}/runs -> 200 (357.76 ms)
+[2026-11-18 12:13:30] INFO     cliptora.http: [request:9b4fd95d0a2d] GET /workflows/{project_id}/runs -> 200 (294.49 ms)
+[2026-11-18 12:13:31] INFO     cliptora.http: [request:5fda6a61c30b] GET /workflows/{project_id}/runs -> 200 (313.36 ms)
+[2026-11-18 12:13:32] INFO     cliptora.http: [request:570bf6104510] GET /workflows/{project_id}/runs -> 200 (298.93 ms)
+[2026-11-18 12:13:33] INFO     cliptora.http: [request:9d4f0f42493c] GET /workflows/{project_id}/runs -> 200 (295.46 ms)
+[2026-11-18 12:13:34] INFO     cliptora.http: [request:2fb95b44d33a] GET /workflows/{project_id}/runs -> 200 (381.01 ms)
+[2026-11-18 12:13:35] INFO     cliptora.http: [request:6ad9b6ed997c] GET /workflows/{project_id}/runs -> 200 (305.04 ms)
+[2026-11-18 12:13:36] INFO     cliptora.http: [request:0a76de73e8ab] GET /workflows/{project_id}/runs -> 200 (306.55 ms)
+[2026-11-18 12:13:37] INFO     cliptora.http: [request:04871fad592f] GET /workflows/{project_id}/runs -> 200 (312.15 ms)
+[2026-11-18 12:13:38] INFO     cliptora.http: [request:b542754656e9] GET /workflows/{project_id}/runs -> 200 (282.95 ms)
+[2026-11-18 12:13:39] INFO     cliptora.http: [request:9c99c8b30c73] GET /workflows/{project_id}/runs -> 200 (359.40 ms)
+[2026-11-18 12:13:40] INFO     cliptora.http: [request:3380358490fc] GET /workflows/{project_id}/runs -> 200 (311.73 ms)
+[2026-11-18 12:13:41] INFO     cliptora.http: [request:29ffa1c0f2cc] GET /workflows/{project_id}/runs -> 200 (419.31 ms)
+[2026-11-18 12:13:42] INFO     cliptora.http: [request:cf4358db7d0f] GET /workflows/{project_id}/runs -> 200 (450.85 ms)
+[2026-11-18 12:13:43] INFO     cliptora.http: [request:6a350a13aa09] GET /workflows/{project_id}/runs -> 200 (329.50 ms)
+[2026-11-18 12:13:44] INFO     cliptora.http: [request:2bd23bb7ef7f] GET /workflows/{project_id}/runs -> 200 (367.85 ms)
+[2026-11-18 12:13:45] INFO     cliptora.http: [request:6537ebdeada9] GET /workflows/{project_id}/runs -> 200 (314.02 ms)
+[2026-11-18 12:13:46] INFO     cliptora.http: [request:42e328e67700] GET /workflows/{project_id}/runs -> 200 (284.52 ms)
+[2026-11-18 12:13:47] INFO     cliptora.http: [request:4bb53e09ba10] GET /workflows/{project_id}/runs -> 200 (315.76 ms)
+[2026-11-18 12:13:48] INFO     cliptora.http: [request:f45cc5aeda76] GET /workflows/{project_id}/runs -> 200 (284.92 ms)
+[2026-11-18 12:13:49] INFO     cliptora.http: [request:ef6c69c7acbe] GET /workflows/{project_id}/runs -> 200 (369.50 ms)
+[2026-11-18 12:13:50] INFO     cliptora.http: [request:4f29d22b557f] GET /workflows/{project_id}/runs -> 200 (334.26 ms)
+[2026-11-18 12:13:51] INFO     cliptora.http: [request:66065af0be7a] GET /workflows/{project_id}/runs -> 200 (289.11 ms)
+[2026-11-18 12:13:52] INFO     cliptora.http: [request:9f8863bc3b2d] GET /workflows/{project_id}/runs -> 200 (269.80 ms)
+[2026-11-18 12:13:53] INFO     cliptora.http: [request:0ab77176dd4f] GET /workflows/{project_id}/runs -> 200 (301.45 ms)
+[2026-11-18 12:13:54] INFO     cliptora.http: [request:6e1c1a9d8302] GET /workflows/{project_id}/runs -> 200 (430.71 ms)
+[2026-11-18 12:13:55] INFO     cliptora.http: [request:e6cf53ff3c4d] GET /workflows/{project_id}/runs -> 200 (415.79 ms)
+[2026-11-18 12:13:56] INFO     cliptora.http: [request:a606a46cf52d] GET /workflows/{project_id}/runs -> 200 (383.08 ms)
+[2026-11-18 12:13:57] INFO     cliptora.http: [request:c5a1294f5e58] GET /workflows/{project_id}/runs -> 200 (387.82 ms)
+[2026-11-18 12:13:58] INFO     cliptora.http: [request:c1474fc85bb8] GET /workflows/{project_id}/runs -> 200 (384.55 ms)
+[2026-11-18 12:13:59] INFO     cliptora.http: [request:fa43521bb2f1] GET /workflows/{project_id}/runs -> 200 (333.57 ms)
+[2026-11-18 12:14:00] INFO     cliptora.http: [request:b554c8f26231] GET /workflows/{project_id}/runs -> 200 (328.40 ms)
+[2026-11-18 12:14:01] INFO     cliptora.http: [request:754e860bd37a] GET /workflows/{project_id}/runs -> 200 (284.25 ms)
+[2026-11-18 12:14:02] INFO     cliptora.http: [request:2c2eda7c0246] GET /workflows/{project_id}/runs -> 200 (300.81 ms)
+[2026-11-18 12:14:03] INFO     cliptora.http: [request:b508c25eac05] GET /workflows/{project_id}/runs -> 200 (313.55 ms)
+[2026-11-18 12:14:04] INFO     cliptora.http: [request:712be9a1fd71] GET /workflows/{project_id}/runs -> 200 (376.33 ms)
+[2026-11-18 12:14:05] INFO     cliptora.http: [request:3caabe0f1c15] GET /workflows/{project_id}/runs -> 200 (287.81 ms)
+[2026-11-18 12:14:06] INFO     cliptora.http: [request:97f2e1f5941e] GET /workflows/{project_id}/runs -> 200 (326.44 ms)
+[2026-11-18 12:14:07] INFO     cliptora.http: [request:b77743de6de6] GET /workflows/{project_id}/runs -> 200 (321.15 ms)
+[2026-11-18 12:14:08] INFO     cliptora.http: [request:c05b4edb73a2] GET /workflows/{project_id}/runs -> 200 (311.51 ms)
+[2026-11-18 12:14:09] INFO     cliptora.http: [request:2efa5de736ac] GET /workflows/{project_id}/runs -> 200 (354.53 ms)
+[2026-11-18 12:14:10] INFO     cliptora.http: [request:9aac69937aeb] GET /workflows/{project_id}/runs -> 200 (319.64 ms)
+[2026-11-18 12:14:11] INFO     cliptora.http: [request:4e66d94f2e01] GET /workflows/{project_id}/runs -> 200 (293.77 ms)
+[2026-11-18 12:14:12] INFO     cliptora.http: [request:03bacb2be4c7] GET /workflows/{project_id}/runs -> 200 (323.71 ms)
+[2026-11-18 12:14:13] INFO     cliptora.http: [request:db7383771443] GET /workflows/{project_id}/runs -> 200 (386.81 ms)
+[2026-11-18 12:14:14] INFO     cliptora.http: [request:6db9e4265cb8] GET /workflows/{project_id}/runs -> 200 (298.10 ms)
+[2026-11-18 12:14:15] INFO     cliptora.http: [request:93f83f9e37e8] GET /workflows/{project_id}/runs -> 200 (309.48 ms)
+[2026-11-18 12:14:16] INFO     cliptora.http: [request:dae636e73bff] GET /workflows/{project_id}/runs -> 200 (308.36 ms)
+[2026-11-18 12:14:17] INFO     cliptora.http: [request:4fc8564000f3] GET /workflows/{project_id}/runs -> 200 (296.32 ms)
+[2026-11-18 12:14:18] INFO     cliptora.http: [request:36f275846e8a] GET /workflows/{project_id}/runs -> 200 (360.59 ms)
+[2026-11-18 12:14:19] INFO     cliptora.http: [request:1098ddd051f0] GET /workflows/{project_id}/runs -> 200 (292.86 ms)
+[2026-11-18 12:14:20] INFO     cliptora.http: [request:c4be0020ba5f] GET /workflows/{project_id}/runs -> 200 (261.47 ms)
+[2026-11-18 12:14:21] INFO     cliptora.http: [request:9ae234da1b36] GET /workflows/{project_id}/runs -> 200 (355.80 ms)
+[2026-11-18 12:14:22] INFO     cliptora.http: [request:d1a04452ac72] GET /workflows/{project_id}/runs -> 200 (290.50 ms)
+[2026-11-18 12:14:23] INFO     cliptora.http: [request:b7510790d321] GET /workflows/{project_id}/runs -> 200 (404.05 ms)
+[2026-11-18 12:14:24] INFO     cliptora.http: [request:e0057415bbc0] GET /workflows/{project_id}/runs -> 200 (316.91 ms)
+[2026-11-18 12:14:25] INFO     cliptora.http: [request:91cb8d586d4c] GET /workflows/{project_id}/runs -> 200 (311.28 ms)
+[2026-11-18 12:14:26] INFO     cliptora.http: [request:ee48bc3a7e7c] GET /workflows/{project_id}/runs -> 200 (263.95 ms)
+[2026-11-18 12:14:27] INFO     cliptora.http: [request:fa4072c62ecd] GET /workflows/{project_id}/runs -> 200 (298.92 ms)
+[2026-11-18 12:14:28] INFO     cliptora.http: [request:fcf16119b808] GET /workflows/{project_id}/runs -> 200 (386.07 ms)
+[2026-11-18 12:14:29] INFO     cliptora.http: [request:7105a8b51da8] GET /workflows/{project_id}/runs -> 200 (302.85 ms)
+[2026-11-18 12:14:30] INFO     cliptora.http: [request:fc92e0a112ee] GET /workflows/{project_id}/runs -> 200 (289.90 ms)
+[2026-11-18 12:14:31] INFO     cliptora.http: [request:9d81c695e431] GET /workflows/{project_id}/runs -> 200 (291.86 ms)
+[2026-11-18 12:14:32] INFO     cliptora.http: [request:48131dad8026] GET /workflows/{project_id}/runs -> 200 (286.28 ms)
+[2026-11-18 12:14:33] INFO     cliptora.http: [request:b91fc66a82d8] GET /workflows/{project_id}/runs -> 200 (403.64 ms)
+[2026-11-18 12:14:34] INFO     cliptora.http: [request:8c42a82b898d] GET /workflows/{project_id}/runs -> 200 (300.32 ms)
+[2026-11-18 12:14:35] INFO     cliptora.http: [request:3a0b59b35c7e] GET /workflows/{project_id}/runs -> 200 (299.75 ms)
+[2026-11-18 12:14:36] INFO     cliptora.http: [request:0067e12ad253] GET /workflows/{project_id}/runs -> 200 (300.86 ms)
+[2026-11-18 12:14:37] INFO     cliptora.http: [request:c7bdb91b6d24] GET /workflows/{project_id}/runs -> 200 (445.00 ms)
+[2026-11-18 12:14:38] INFO     cliptora.http: [request:9994cbdbca1c] GET /workflows/{project_id}/runs -> 200 (357.30 ms)
+[2026-11-18 12:14:39] INFO     cliptora.http: [request:6752443e6629] GET /workflows/{project_id}/runs -> 200 (320.97 ms)
+[2026-11-18 12:14:40] INFO     cliptora.http: [request:fb979685194f] GET /workflows/{project_id}/runs -> 200 (312.20 ms)
+[2026-11-18 12:14:41] INFO     cliptora.http: [request:89130ad7d07c] GET /workflows/{project_id}/runs -> 200 (427.14 ms)
+[2026-11-18 12:14:42] INFO     cliptora.http: [request:94603b9967ae] GET /workflows/{project_id}/runs -> 200 (399.76 ms)
+[2026-11-18 12:14:43] INFO     cliptora.http: [request:45c765a5ecd3] GET /workflows/{project_id}/runs -> 200 (479.23 ms)
+[2026-11-18 12:14:44] INFO     cliptora.http: [request:9c5832d66480] GET /workflows/{project_id}/runs -> 200 (508.26 ms)
+[2026-11-18 12:14:45] INFO     cliptora.http: [request:e4bd053f1208] GET /workflows/{project_id}/runs -> 200 (452.30 ms)
+[2026-11-18 12:14:46] INFO     cliptora.http: [request:728c74258482] GET /workflows/{project_id}/runs -> 200 (305.02 ms)
+[2026-11-18 12:14:47] INFO     cliptora.http: [request:4fa36beb0a8a] GET /workflows/{project_id}/runs -> 200 (458.55 ms)
+[2026-11-18 12:14:48] INFO     cliptora.http: [request:ef05fe41c68b] GET /workflows/{project_id}/runs -> 200 (325.75 ms)
+[2026-11-18 12:14:49] INFO     cliptora.http: [request:dce03edc8953] GET /workflows/{project_id}/runs -> 200 (312.77 ms)
+[2026-11-18 12:14:50] INFO     cliptora.http: [request:b5250e7195b9] GET /workflows/{project_id}/runs -> 200 (322.15 ms)
+[2026-11-18 12:14:51] INFO     cliptora.http: [request:13f86e5d771e] GET /workflows/{project_id}/runs -> 200 (346.19 ms)
+[2026-11-18 12:14:52] INFO     cliptora.http: [request:bdd4ad8b4efb] GET /workflows/{project_id}/runs -> 200 (350.44 ms)
+[2026-11-18 12:14:53] INFO     cliptora.http: [request:964fb80967aa] GET /workflows/{project_id}/runs -> 200 (477.04 ms)
+[2026-11-18 12:14:54] INFO     cliptora.http: [request:34c1dffce7d6] GET /workflows/{project_id}/runs -> 200 (404.45 ms)
+[2026-11-18 12:14:55] INFO     cliptora.http: [request:79dbcea15d58] GET /workflows/{project_id}/runs -> 200 (306.00 ms)
+[2026-11-18 12:14:56] INFO     cliptora.http: [request:e055f2ac89e5] GET /workflows/{project_id}/runs -> 200 (315.13 ms)
+[2026-11-18 12:14:57] INFO     cliptora.http: [request:a6254674f443] GET /workflows/{project_id}/runs -> 200 (384.07 ms)
+[2026-11-18 12:14:58] INFO     cliptora.http: [request:e9b9fd0ab6fe] GET /workflows/{project_id}/runs -> 200 (412.23 ms)
+[2026-11-18 12:14:59] INFO     cliptora.http: [request:0a2f8505e025] GET /workflows/{project_id}/runs -> 200 (354.00 ms)
+[2026-11-18 12:15:00] INFO     cliptora.http: [request:8b0ca5402df4] GET /workflows/{project_id}/runs -> 200 (399.46 ms)
+[2026-11-18 12:15:02] INFO     cliptora.http: [request:6ff4d2813770] GET /workflows/{project_id}/runs -> 200 (624.52 ms)
+[2026-11-18 12:15:02] INFO     cliptora.http: [request:a5340e526ff0] GET /workflows/{project_id}/runs -> 200 (415.02 ms)
+[2026-11-18 12:15:04] INFO     cliptora.http: [request:1bfe48c7bfe4] GET /workflows/{project_id}/runs -> 200 (514.54 ms)
+[2026-11-18 12:15:04] INFO     cliptora.http: [request:1fb62bbfd0a1] GET /workflows/{project_id}/runs -> 200 (461.84 ms)
+[2026-11-18 12:15:05] INFO     cliptora.http: [request:89fe5ebcc600] GET /workflows/{project_id}/runs -> 200 (388.43 ms)
+[2026-11-18 12:15:07] INFO     cliptora.http: [request:19959cf772c8] GET /workflows/{project_id}/runs -> 200 (480.09 ms)
+[2026-11-18 12:15:07] INFO     cliptora.http: [request:50f98841b672] GET /workflows/{project_id}/runs -> 200 (343.87 ms)
+[2026-11-18 12:15:09] INFO     cliptora.http: [request:851b4b448d51] GET /workflows/{project_id}/runs -> 200 (544.23 ms)
+[2026-11-18 12:15:10] INFO     cliptora.http: [request:6a01bb41ca3c] GET /workflows/{project_id}/runs -> 200 (686.98 ms)
+[2026-11-18 12:15:11] INFO     cliptora.http: [request:d26ef96e29a2] GET /workflows/{project_id}/runs -> 200 (643.71 ms)
+[2026-11-18 12:15:12] INFO     cliptora.http: [request:8d8cdee8cee5] GET /workflows/{project_id}/runs -> 200 (702.07 ms)
+[2026-11-18 12:15:13] INFO     cliptora.http: [request:f8ff9467063a] GET /workflows/{project_id}/runs -> 200 (710.83 ms)
+[2026-11-18 12:15:14] INFO     cliptora.http: [request:7418d81aa5dd] GET /workflows/{project_id}/runs -> 200 (546.46 ms)
+[2026-11-18 12:15:15] INFO     cliptora.http: [request:01523930c774] GET /workflows/{project_id}/runs -> 200 (593.21 ms)
+[2026-11-18 12:15:15] INFO     cliptora.http: [request:c212f6981d58] GET /workflows/{project_id}/runs -> 200 (328.13 ms)
+[2026-11-18 12:15:17] INFO     cliptora.http: [request:a5a560339cd8] GET /workflows/{project_id}/runs -> 200 (490.14 ms)
+[2026-11-18 12:15:17] INFO     cliptora.http: [request:b4f5119324d2] GET /workflows/{project_id}/runs -> 200 (305.50 ms)
+[2026-11-18 12:15:19] INFO     cliptora.http: [request:4480d5a6cce2] GET /workflows/{project_id}/runs -> 200 (925.18 ms)
+[2026-11-18 12:15:20] INFO     cliptora.http: [request:0a2c1942b99d] GET /workflows/{project_id}/runs -> 200 (528.17 ms)
+[2026-11-18 12:15:21] INFO     cliptora.http: [request:3f3a78ce9fba] GET /workflows/{project_id}/runs -> 200 (559.33 ms)
+[2026-11-18 12:15:21] INFO     cliptora.http: [request:e20899c7cd51] GET /workflows/{project_id}/runs -> 200 (354.33 ms)
+[2026-11-18 12:15:23] INFO     cliptora.http: [request:b21d499bae5d] GET /workflows/{project_id}/runs -> 200 (460.98 ms)
+[2026-11-18 12:15:23] INFO     cliptora.http: [request:57a4207da02a] GET /workflows/{project_id}/runs -> 200 (360.12 ms)
+[2026-11-18 12:15:25] INFO     cliptora.http: [request:489cd9883eb6] GET /workflows/{project_id}/runs -> 200 (727.00 ms)
+[2026-11-18 12:15:26] INFO     cliptora.http: [request:b8a807148d52] GET /workflows/{project_id}/runs -> 200 (593.62 ms)
+[2026-11-18 12:15:26] INFO     cliptora.http: [request:98e2c43b2c20] GET /workflows/{project_id}/runs -> 200 (423.19 ms)
+[2026-11-18 12:15:28] INFO     cliptora.http: [request:271af6006b4f] GET /workflows/{project_id}/runs -> 200 (650.25 ms)
+[2026-11-18 12:15:28] INFO     cliptora.http: [request:801a7ab33f6d] GET /workflows/{project_id}/runs -> 200 (411.37 ms)
+[2026-11-18 12:15:29] INFO     cliptora.http: [request:48bd3dc5bc66] GET /workflows/{project_id}/runs -> 200 (419.42 ms)
+[2026-11-18 12:15:30] INFO     cliptora.http: [request:17f58937b468] GET /workflows/{project_id}/runs -> 200 (400.63 ms)
+[2026-11-18 12:15:32] INFO     cliptora.http: [request:fe12512f2142] GET /workflows/{project_id}/runs -> 200 (584.65 ms)
+[2026-11-18 12:15:33] INFO     cliptora.http: [request:838bee5b4380] GET /workflows/{project_id}/runs -> 200 (543.19 ms)
+[2026-11-18 12:15:34] INFO     cliptora.http: [request:26cbddc36d3d] GET /workflows/{project_id}/runs -> 200 (518.58 ms)
+[2026-11-18 12:15:34] INFO     cliptora.http: [request:40d4ff86eaa6] GET /workflows/{project_id}/runs -> 200 (418.50 ms)
+[2026-11-18 12:15:36] INFO     cliptora.http: [request:3f41a426bcb4] GET /workflows/{project_id}/runs -> 200 (666.25 ms)
+[2026-11-18 12:15:36] INFO     cliptora.http: [request:9afc8903e7ba] GET /workflows/{project_id}/runs -> 200 (373.97 ms)
+[2026-11-18 12:15:38] INFO     cliptora.http: [request:8a4f9c8bb2d4] GET /workflows/{project_id}/runs -> 200 (515.57 ms)
+[2026-11-18 12:15:39] INFO     cliptora.http: [request:c9e78d18ee92] GET /workflows/{project_id}/runs -> 200 (621.53 ms)
+[2026-11-18 12:15:39] INFO     cliptora.http: [request:2da4dde940ba] GET /workflows/{project_id}/runs -> 200 (416.05 ms)
+[2026-11-18 12:15:41] INFO     cliptora.http: [request:18f278804d24] GET /workflows/{project_id}/runs -> 200 (469.07 ms)
+[2026-11-18 12:15:41] INFO     cliptora.http: [request:11ab83fe4dcd] GET /workflows/{project_id}/runs -> 200 (326.09 ms)
+[2026-11-18 12:15:42] INFO     cliptora.http: [request:0ad2f2082898] GET /workflows/{project_id}/runs -> 200 (398.17 ms)
+[2026-11-18 12:15:43] INFO     cliptora.http: [request:7354c6385619] GET /workflows/{project_id}/runs -> 200 (367.24 ms)
+[2026-11-18 12:15:44] INFO     cliptora.http: [request:9dd624f8c58f] GET /workflows/{project_id}/runs -> 200 (301.33 ms)
+[2026-11-18 12:15:45] INFO     cliptora.http: [request:3e32d5228afc] GET /workflows/{project_id}/runs -> 200 (285.70 ms)
+[2026-11-18 12:15:46] INFO     cliptora.http: [request:e514a92125d1] GET /workflows/{project_id}/runs -> 200 (446.92 ms)
+[2026-11-18 12:15:47] INFO     cliptora.http: [request:d537f11964c5] GET /workflows/{project_id}/runs -> 200 (391.42 ms)
+[2026-11-18 12:15:48] INFO     cliptora.http: [request:ae2fb40eb4e7] GET /workflows/{project_id}/runs -> 200 (457.91 ms)
+[2026-11-18 12:15:50] INFO     cliptora.http: [request:43927b378246] GET /workflows/{project_id}/runs -> 200 (485.48 ms)
+[2026-11-18 12:15:51] INFO     cliptora.http: [request:36354f8f8ac0] GET /workflows/{project_id}/runs -> 200 (506.59 ms)
+[2026-11-18 12:15:52] INFO     cliptora.http: [request:c50d5c3b9ebc] GET /workflows/{project_id}/runs -> 200 (469.05 ms)
+[2026-11-18 12:15:52] INFO     cliptora.http: [request:9d5133c89f04] GET /workflows/{project_id}/runs -> 200 (384.26 ms)
+[2026-11-18 12:15:53] INFO     cliptora.http: [request:b9d32666bc3d] GET /workflows/{project_id}/runs -> 200 (376.39 ms)
+[2026-11-18 12:15:54] INFO     cliptora.http: [request:64f367deaa90] GET /workflows/{project_id}/runs -> 200 (430.91 ms)
+[2026-11-18 12:15:55] INFO     cliptora.http: [request:44c6ed4c125d] GET /workflows/{project_id}/runs -> 200 (403.47 ms)
+[2026-11-18 12:15:57] INFO     cliptora.http: [request:2f298c478860] GET /workflows/{project_id}/runs -> 200 (506.87 ms)
+[2026-11-18 12:15:58] INFO     cliptora.http: [request:b45e20d2519f] GET /workflows/{project_id}/runs -> 200 (597.58 ms)
+[2026-11-18 12:16:44] INFO     cliptora.http: [request:3a4120034ef5] GET /workflows/{project_id}/runs -> 200 (484.69 ms)
+[2026-11-18 12:17:43] INFO     cliptora.http: [request:2535c6fbd60d] GET /workflows/{project_id}/runs -> 200 (288.14 ms)
+[2026-11-18 12:18:43] INFO     cliptora.http: [request:abb5e0e2e9a4] GET /workflows/{project_id}/runs -> 200 (332.17 ms)
+[2026-11-18 12:19:43] INFO     cliptora.http: [request:303bebd61959] GET /workflows/{project_id}/runs -> 200 (438.96 ms)
+[2026-11-18 12:20:44] INFO     cliptora.http: [request:42cf55e4a00b] GET /workflows/{project_id}/runs -> 200 (446.33 ms)
+[2026-11-18 12:21:43] INFO     cliptora.http: [request:6f012c3a0370] GET /workflows/{project_id}/runs -> 200 (319.76 ms)
+[2026-11-18 12:22:43] INFO     cliptora.http: [request:c24745cdbaeb] GET /workflows/{project_id}/runs -> 200 (346.04 ms)
+[2026-11-18 12:23:43] INFO     cliptora.http: [request:5ed38011b31b] GET /workflows/{project_id}/runs -> 200 (447.10 ms)
+[2026-11-18 12:24:43] INFO     cliptora.http: [request:8754b6d79fc3] GET /workflows/{project_id}/runs -> 200 (281.62 ms)
+[2026-11-18 12:25:43] INFO     cliptora.http: [request:2f66d68fbc1e] GET /workflows/{project_id}/runs -> 200 (344.89 ms)
+[2026-11-18 12:26:44] INFO     cliptora.http: [request:cee8d5930101] GET /workflows/{project_id}/runs -> 200 (482.68 ms)
+[2026-11-18 12:27:44] INFO     cliptora.http: [request:370201cac3fd] GET /workflows/{project_id}/runs -> 200 (488.77 ms)
+[2026-11-18 12:28:44] INFO     cliptora.http: [request:f6be2d507bcd] GET /workflows/{project_id}/runs -> 200 (1324.50 ms)
+[2026-11-18 12:29:43] INFO     cliptora.http: [request:6777e1209ed5] GET /workflows/{project_id}/runs -> 200 (396.93 ms)
+[2026-11-18 12:30:32] INFO     cliptora.http: [request:0a769991f254] GET /workflows/{project_id}/runs -> 200 (553.47 ms)
+[2026-11-18 12:30:33] INFO     cliptora.http: [request:72b7df2269c5] GET /workflows/{project_id}/runs -> 200 (460.43 ms)
+[2026-11-18 12:30:34] INFO     cliptora.http: [request:d2e76e902d09] GET /workflows/{project_id}/runs -> 200 (498.49 ms)
+[2026-11-18 12:30:35] INFO     cliptora.http: [request:ad81227b8c35] GET /workflows/{project_id}/runs -> 200 (478.50 ms)
+[2026-11-18 12:30:36] INFO     cliptora.http: [request:18feceaa283d] GET /workflows/{project_id}/runs -> 200 (405.99 ms)
+[2026-11-18 12:30:37] INFO     cliptora.http: [request:a62c813d414e] GET /workflows/{project_id}/runs -> 200 (408.89 ms)
+[2026-11-18 12:30:38] INFO     cliptora.http: [request:ed70ef8ede0e] GET /workflows/{project_id}/runs -> 200 (318.35 ms)
+[2026-11-18 12:30:39] INFO     cliptora.http: [request:8b3fca1c9e37] GET /workflows/{project_id}/runs -> 200 (347.37 ms)
+[2026-11-18 12:30:40] INFO     cliptora.http: [request:7bd5888a0586] GET /workflows/{project_id}/runs -> 200 (283.72 ms)
+[2026-11-18 12:30:41] INFO     cliptora.http: [request:d0e0e5fa5501] GET /workflows/{project_id}/runs -> 200 (410.57 ms)
+[2026-11-18 12:30:42] INFO     cliptora.http: [request:ed63c386a19c] GET /workflows/{project_id}/runs -> 200 (584.10 ms)
+[2026-11-18 12:30:43] INFO     cliptora.http: [request:64593ebf06a4] GET /workflows/{project_id}/runs -> 200 (504.43 ms)
+[2026-11-18 12:30:44] INFO     cliptora.http: [request:893988af94f4] GET /workflows/{project_id}/runs -> 200 (452.04 ms)
+[2026-11-18 12:30:45] INFO     cliptora.http: [request:9d8b76ad5b93] GET /workflows/{project_id}/runs -> 200 (445.40 ms)
+[2026-11-18 12:30:46] INFO     cliptora.http: [request:6ba0c3c0ba71] GET /workflows/{project_id}/runs -> 200 (505.09 ms)
+[2026-11-18 12:30:47] INFO     cliptora.http: [request:a4334043c615] GET /workflows/{project_id}/runs -> 200 (415.65 ms)
+[2026-11-18 12:30:48] INFO     cliptora.http: [request:2ed10a3b566e] GET /workflows/{project_id}/runs -> 200 (386.15 ms)
+[2026-11-18 12:30:49] INFO     cliptora.http: [request:8c68d493ba6c] GET /workflows/{project_id}/runs -> 200 (380.69 ms)
+[2026-11-18 12:30:50] INFO     cliptora.http: [request:f0f025bec121] GET /workflows/{project_id}/runs -> 200 (374.50 ms)
+[2026-11-18 12:30:51] INFO     cliptora.http: [request:d309fa4f0b5e] GET /workflows/{project_id}/runs -> 200 (363.36 ms)
+[2026-11-18 12:30:52] INFO     cliptora.http: [request:d6bd25e14819] GET /workflows/{project_id}/runs -> 200 (296.97 ms)
+[2026-11-18 12:30:53] INFO     cliptora.http: [request:1af431a32c0c] GET /workflows/{project_id}/runs -> 200 (277.97 ms)
+[2026-11-18 12:30:54] INFO     cliptora.http: [request:64cce5f5b878] GET /workflows/{project_id}/runs -> 200 (350.85 ms)
+[2026-11-18 12:30:55] INFO     cliptora.http: [request:d43622d7faf3] GET /workflows/{project_id}/runs -> 200 (364.74 ms)
+[2026-11-18 12:30:56] INFO     cliptora.http: [request:ee6c7a215e91] GET /workflows/{project_id}/runs -> 200 (420.64 ms)
+[2026-11-18 12:30:57] INFO     cliptora.http: [request:9d0ef7932e51] GET /workflows/{project_id}/runs -> 200 (353.12 ms)
+[2026-11-18 12:30:58] INFO     cliptora.http: [request:9caf890618f4] GET /workflows/{project_id}/runs -> 200 (353.40 ms)
+[2026-11-18 12:30:59] INFO     cliptora.http: [request:ae1da266ad89] GET /workflows/{project_id}/runs -> 200 (297.45 ms)
+[2026-11-18 12:31:00] INFO     cliptora.http: [request:def6b2ec2678] GET /workflows/{project_id}/runs -> 200 (304.96 ms)
+[2026-11-18 12:31:01] INFO     cliptora.http: [request:5bcff6dbc511] GET /workflows/{project_id}/runs -> 200 (348.83 ms)
+[2026-11-18 12:31:02] INFO     cliptora.http: [request:495b14ac0964] GET /workflows/{project_id}/runs -> 200 (375.06 ms)
+[2026-11-18 12:31:03] INFO     cliptora.http: [request:861a9a7baa82] GET /workflows/{project_id}/runs -> 200 (331.27 ms)
+[2026-11-18 12:31:04] INFO     cliptora.http: [request:4a0262ec3f78] GET /workflows/{project_id}/runs -> 200 (375.47 ms)
+[2026-11-18 12:31:05] INFO     cliptora.http: [request:c67ee5c7ac03] GET /workflows/{project_id}/runs -> 200 (407.71 ms)
+[2026-11-18 12:31:06] INFO     cliptora.http: [request:352fca41793e] GET /workflows/{project_id}/runs -> 200 (473.98 ms)
+[2026-11-18 12:31:07] INFO     cliptora.http: [request:582c0d313171] GET /workflows/{project_id}/runs -> 200 (306.39 ms)
+[2026-11-18 12:31:08] INFO     cliptora.http: [request:115364e38dc9] GET /workflows/{project_id}/runs -> 200 (298.60 ms)
+[2026-11-18 12:31:09] INFO     cliptora.http: [request:4362b73a30c3] GET /workflows/{project_id}/runs -> 200 (328.28 ms)
+[2026-11-18 12:31:10] INFO     cliptora.http: [request:f777dfbce66f] GET /workflows/{project_id}/runs -> 200 (328.29 ms)
+[2026-11-18 12:31:11] INFO     cliptora.http: [request:7e7c5118a529] GET /workflows/{project_id}/runs -> 200 (373.44 ms)
+[2026-11-18 12:31:12] INFO     cliptora.http: [request:953ee2833aad] GET /workflows/{project_id}/runs -> 200 (313.42 ms)
+[2026-11-18 12:31:13] INFO     cliptora.http: [request:586821dcbdc7] GET /workflows/{project_id}/runs -> 200 (298.82 ms)
+[2026-11-18 12:31:14] INFO     cliptora.http: [request:911a5d487105] GET /workflows/{project_id}/runs -> 200 (416.96 ms)
+[2026-11-18 12:31:15] INFO     cliptora.http: [request:e7bae95b6fa8] GET /workflows/{project_id}/runs -> 200 (344.98 ms)
+[2026-11-18 12:31:16] INFO     cliptora.http: [request:3c6f67efc17c] GET /workflows/{project_id}/runs -> 200 (376.34 ms)
+[2026-11-18 12:31:17] INFO     cliptora.http: [request:3fd4eddb3814] GET /workflows/{project_id}/runs -> 200 (310.22 ms)
+[2026-11-18 12:31:18] INFO     cliptora.http: [request:2d26f5f56834] GET /workflows/{project_id}/runs -> 200 (438.91 ms)
+[2026-11-18 12:31:19] INFO     cliptora.http: [request:51df2e6da13e] GET /workflows/{project_id}/runs -> 200 (383.52 ms)
+[2026-11-18 12:31:20] INFO     cliptora.http: [request:b519194b453a] GET /workflows/{project_id}/runs -> 200 (537.64 ms)
+[2026-11-18 12:31:22] INFO     cliptora.http: [request:13c0d210255f] GET /workflows/{project_id}/runs -> 200 (486.83 ms)
+[2026-11-18 12:31:22] INFO     cliptora.http: [request:880519fbb41c] GET /workflows/{project_id}/runs -> 200 (470.15 ms)
+[2026-11-18 12:31:23] INFO     cliptora.http: [request:67a1be314fc3] GET /workflows/{project_id}/runs -> 200 (278.15 ms)
+[2026-11-18 12:31:24] INFO     cliptora.http: [request:c374499c2418] GET /workflows/{project_id}/runs -> 200 (344.36 ms)
+[2026-11-18 12:31:25] INFO     cliptora.http: [request:19212b1f1a39] GET /workflows/{project_id}/runs -> 200 (350.50 ms)
+[2026-11-18 12:31:26] INFO     cliptora.http: [request:3ad4c9baed2b] GET /workflows/{project_id}/runs -> 200 (346.46 ms)
+[2026-11-18 12:31:27] INFO     cliptora.http: [request:77ba4602c4f1] GET /workflows/{project_id}/runs -> 200 (368.89 ms)
+[2026-11-18 12:31:29] INFO     cliptora.http: [request:300eab199ab5] GET /workflows/{project_id}/runs -> 200 (500.79 ms)
+[2026-11-18 12:31:29] INFO     cliptora.http: [request:bb63249973b3] GET /workflows/{project_id}/runs -> 200 (440.42 ms)
+[2026-11-18 12:31:31] INFO     cliptora.http: [request:901caee07c8c] GET /workflows/{project_id}/runs -> 200 (521.02 ms)
+[2026-11-18 12:31:31] INFO     cliptora.http: [request:d2917a860f2a] GET /workflows/{project_id}/runs -> 200 (442.16 ms)
+[2026-11-18 12:31:32] INFO     cliptora.http: [request:2ffb461c0265] GET /workflows/{project_id}/runs -> 200 (310.03 ms)
+[2026-11-18 12:31:33] INFO     cliptora.http: [request:75fa66dc078d] GET /workflows/{project_id}/runs -> 200 (245.76 ms)
+[2026-11-18 12:31:34] INFO     cliptora.http: [request:f9a95995c6d7] GET /workflows/{project_id}/runs -> 200 (247.25 ms)
+[2026-11-18 12:31:35] INFO     cliptora.http: [request:ec71c20729aa] GET /workflows/{project_id}/runs -> 200 (321.06 ms)
+[2026-11-18 12:31:36] INFO     cliptora.http: [request:36c09937ccea] GET /workflows/{project_id}/runs -> 200 (361.54 ms)
+[2026-11-18 12:31:37] INFO     cliptora.http: [request:265873f9bc2b] GET /workflows/{project_id}/runs -> 200 (352.84 ms)
+[2026-11-18 12:31:38] INFO     cliptora.http: [request:f38ae6f9776a] GET /workflows/{project_id}/runs -> 200 (401.32 ms)
+[2026-11-18 12:31:39] INFO     cliptora.http: [request:be9f08755584] GET /workflows/{project_id}/runs -> 200 (253.07 ms)
+[2026-11-18 12:31:40] INFO     cliptora.http: [request:932e1b5c7e37] GET /workflows/{project_id}/runs -> 200 (332.77 ms)
+[2026-11-18 12:31:41] INFO     cliptora.http: [request:a724d978013f] GET /workflows/{project_id}/runs -> 200 (371.41 ms)
+[2026-11-18 12:31:42] INFO     cliptora.http: [request:ed1580d04781] GET /workflows/{project_id}/runs -> 200 (256.00 ms)
+[2026-11-18 12:31:43] INFO     cliptora.http: [request:9f134d6d0cb6] GET /workflows/{project_id}/runs -> 200 (395.03 ms)
+[2026-11-18 12:31:44] INFO     cliptora.http: [request:0570a0dcb097] GET /workflows/{project_id}/runs -> 200 (285.70 ms)
+[2026-11-18 12:31:45] INFO     cliptora.http: [request:ec6fffa60718] GET /workflows/{project_id}/runs -> 200 (331.08 ms)
+[2026-11-18 12:31:46] INFO     cliptora.http: [request:32afc1eb4ca9] GET /workflows/{project_id}/runs -> 200 (324.30 ms)
+[2026-11-18 12:31:47] INFO     cliptora.http: [request:cc76568a64c1] GET /workflows/{project_id}/runs -> 200 (265.84 ms)
+[2026-11-18 12:31:48] INFO     cliptora.http: [request:8390cf948f99] GET /workflows/{project_id}/runs -> 200 (252.11 ms)
+[2026-11-18 12:31:49] INFO     cliptora.http: [request:0322909d4694] GET /workflows/{project_id}/runs -> 200 (268.11 ms)
+[2026-11-18 12:31:50] INFO     cliptora.http: [request:0531d79558b4] GET /workflows/{project_id}/runs -> 200 (267.74 ms)
+[2026-11-18 12:31:51] INFO     cliptora.http: [request:a265fbdeb2a5] GET /workflows/{project_id}/runs -> 200 (297.40 ms)
+[2026-11-18 12:31:52] INFO     cliptora.http: [request:e3d7a020ac56] GET /workflows/{project_id}/runs -> 200 (396.03 ms)
+[2026-11-18 12:31:53] INFO     cliptora.http: [request:8f982bad7330] GET /workflows/{project_id}/runs -> 200 (390.83 ms)
+[2026-11-18 12:31:54] INFO     cliptora.http: [request:3388c6272c91] GET /workflows/{project_id}/runs -> 200 (337.39 ms)
+[2026-11-18 12:31:56] INFO     cliptora.http: [request:3be9af4be39e] GET /workflows/{project_id}/runs -> 200 (492.78 ms)
+[2026-11-18 12:31:57] INFO     cliptora.http: [request:b83f979987c4] GET /workflows/{project_id}/runs -> 200 (549.98 ms)
+[2026-11-18 12:31:58] INFO     cliptora.http: [request:8bd42a512ddf] GET /workflows/{project_id}/runs -> 200 (553.22 ms)
+[2026-11-18 12:31:58] INFO     cliptora.http: [request:98fac1f01b88] GET /workflows/{project_id}/runs -> 200 (272.74 ms)
+[2026-11-18 12:31:59] INFO     cliptora.http: [request:b765302a3816] GET /workflows/{project_id}/runs -> 200 (286.98 ms)
+[2026-11-18 12:32:00] INFO     cliptora.http: [request:7d7894369182] GET /workflows/{project_id}/runs -> 200 (435.85 ms)
+[2026-11-18 12:32:02] INFO     cliptora.http: [request:fec5d7890cee] GET /workflows/{project_id}/runs -> 200 (476.51 ms)
+[2026-11-18 12:32:02] INFO     cliptora.http: [request:5379af608c61] GET /workflows/{project_id}/runs -> 200 (349.59 ms)
+[2026-11-18 12:32:03] INFO     cliptora.http: [request:d797cc3a88cb] GET /workflows/{project_id}/runs -> 200 (363.48 ms)
+[2026-11-18 12:32:04] INFO     cliptora.http: [request:48f3c2fb3d55] GET /workflows/{project_id}/runs -> 200 (322.53 ms)
+[2026-11-18 12:32:06] INFO     cliptora.http: [request:8ad3b96a0cf5] GET /workflows/{project_id}/runs -> 200 (538.86 ms)
+[2026-11-18 12:32:06] INFO     cliptora.http: [request:3595a1e557c0] GET /workflows/{project_id}/runs -> 200 (313.14 ms)
+[2026-11-18 12:32:08] INFO     cliptora.http: [request:e137891f264d] GET /workflows/{project_id}/runs -> 200 (686.14 ms)
+[2026-11-18 12:32:09] INFO     cliptora.http: [request:b76e9bf3809b] GET /workflows/{project_id}/runs -> 200 (475.96 ms)
+[2026-11-18 12:32:09] INFO     cliptora.http: [request:4e4206695352] GET /workflows/{project_id}/runs -> 200 (448.34 ms)
+[2026-11-18 12:32:11] INFO     cliptora.http: [request:5866cc24d38c] GET /workflows/{project_id}/runs -> 200 (576.39 ms)
+[2026-11-18 12:32:11] INFO     cliptora.http: [request:5146ccdb04b7] GET /workflows/{project_id}/runs -> 200 (453.07 ms)
+[2026-11-18 12:32:12] INFO     cliptora.http: [request:fa180ba41742] GET /workflows/{project_id}/runs -> 200 (458.64 ms)
+[2026-11-18 12:32:14] INFO     cliptora.http: [request:313df477f3f3] GET /workflows/{project_id}/runs -> 200 (468.53 ms)
+[2026-11-18 12:32:14] INFO     cliptora.http: [request:b90f55b38ed7] GET /workflows/{project_id}/runs -> 200 (472.98 ms)
+[2026-11-18 12:32:16] INFO     cliptora.http: [request:9901e48d41b7] GET /workflows/{project_id}/runs -> 200 (636.46 ms)
+[2026-11-18 12:32:16] INFO     cliptora.http: [request:99490bccb3f5] GET /workflows/{project_id}/runs -> 200 (356.02 ms)
+[2026-11-18 12:32:17] INFO     cliptora.http: [request:16615246a2e6] GET /workflows/{project_id}/runs -> 200 (403.37 ms)
+[2026-11-18 12:32:18] INFO     cliptora.http: [request:5c5fa7a36c3f] GET /workflows/{project_id}/runs -> 200 (280.29 ms)
+[2026-11-18 12:32:19] INFO     cliptora.http: [request:6a53824bc823] GET /workflows/{project_id}/runs -> 200 (261.11 ms)
+[2026-11-18 12:32:44] INFO     cliptora.http: [request:a5cece605eed] GET /workflows/{project_id}/runs -> 200 (460.46 ms)
+[2026-11-18 12:32:51] INFO     cliptora.http: [request:80be57537153] GET /workflows/{project_id}/runs -> 200 (544.21 ms)
+[2026-11-18 12:32:52] INFO     cliptora.http: [request:2f1f6e275568] GET /workflows/{project_id}/runs -> 200 (563.18 ms)
+[2026-11-18 12:32:53] INFO     cliptora.http: [request:630c34e5d20c] GET /workflows/{project_id}/runs -> 200 (403.63 ms)
+[2026-11-18 12:32:54] INFO     cliptora.http: [request:50599507d1e6] GET /workflows/{project_id}/runs -> 200 (281.76 ms)
+[2026-11-18 12:32:55] INFO     cliptora.http: [request:c29630f64dbb] GET /workflows/{project_id}/runs -> 200 (341.70 ms)
+[2026-11-18 12:32:56] INFO     cliptora.http: [request:47322902bb55] GET /workflows/{project_id}/runs -> 200 (327.19 ms)
+[2026-11-18 12:32:57] INFO     cliptora.http: [request:37181eec2830] GET /workflows/{project_id}/runs -> 200 (323.98 ms)
+[2026-11-18 12:32:58] INFO     cliptora.http: [request:951acf2111fe] GET /workflows/{project_id}/runs -> 200 (285.52 ms)
+[2026-11-18 12:32:59] INFO     cliptora.http: [request:95b6f623ccb7] GET /workflows/{project_id}/runs -> 200 (376.86 ms)
+[2026-11-18 12:33:01] INFO     cliptora.http: [request:8a11aad6c60c] GET /workflows/{project_id}/runs -> 200 (514.12 ms)
+[2026-11-18 12:33:01] INFO     cliptora.http: [request:ad1cb77af287] GET /workflows/{project_id}/runs -> 200 (418.55 ms)
+[2026-11-18 12:33:02] INFO     cliptora.http: [request:df1aae9be69d] GET /workflows/{project_id}/runs -> 200 (404.62 ms)
+[2026-11-18 12:33:03] INFO     cliptora.http: [request:94a73823dfe9] GET /workflows/{project_id}/runs -> 200 (374.67 ms)
+[2026-11-18 12:33:04] INFO     cliptora.http: [request:2bd7180c682f] GET /workflows/{project_id}/runs -> 200 (444.15 ms)
+[2026-11-18 12:33:06] INFO     cliptora.http: [request:39521bdd2baf] GET /workflows/{project_id}/runs -> 200 (527.41 ms)
+[2026-11-18 12:33:06] INFO     cliptora.http: [request:bc2b472b4a50] GET /workflows/{project_id}/runs -> 200 (416.10 ms)
+[2026-11-18 12:33:07] INFO     cliptora.http: [request:4b9d7a56ef5c] GET /workflows/{project_id}/runs -> 200 (464.70 ms)
+[2026-11-18 12:33:08] INFO     cliptora.http: [request:f85b50a71fe4] GET /workflows/{project_id}/runs -> 200 (389.98 ms)
+[2026-11-18 12:33:09] INFO     cliptora.http: [request:9656306e512c] GET /workflows/{project_id}/runs -> 200 (392.20 ms)
+[2026-11-18 12:33:10] INFO     cliptora.http: [request:1a680e78e861] GET /workflows/{project_id}/runs -> 200 (430.35 ms)
+[2026-11-18 12:33:11] INFO     cliptora.http: [request:8187aefacd15] GET /workflows/{project_id}/runs -> 200 (369.69 ms)
+[2026-11-18 12:33:12] INFO     cliptora.http: [request:67d999a42854] GET /workflows/{project_id}/runs -> 200 (378.65 ms)
+[2026-11-18 12:33:13] INFO     cliptora.http: [request:3a54dc7cf144] GET /workflows/{project_id}/runs -> 200 (328.85 ms)
+[2026-11-18 12:33:14] INFO     cliptora.http: [request:cdda20961a87] GET /workflows/{project_id}/runs -> 200 (273.33 ms)
+[2026-11-18 12:33:15] INFO     cliptora.http: [request:2985c9dab5a9] GET /workflows/{project_id}/runs -> 200 (399.28 ms)
+[2026-11-18 12:33:16] INFO     cliptora.http: [request:dabb2603f852] GET /workflows/{project_id}/runs -> 200 (243.73 ms)
+[2026-11-18 12:33:18] INFO     cliptora.http: [request:7bbf53086368] GET /workflows/{project_id}/runs -> 200 (502.42 ms)
+[2026-11-18 12:33:18] INFO     cliptora.http: [request:c5e006466aa1] GET /workflows/{project_id}/runs -> 200 (307.24 ms)
+[2026-11-18 12:33:19] INFO     cliptora.http: [request:aa9e1f56a8c7] GET /workflows/{project_id}/runs -> 200 (403.91 ms)
+[2026-11-18 12:33:20] INFO     cliptora.http: [request:b73ddb8856a1] GET /workflows/{project_id}/runs -> 200 (374.55 ms)
+[2026-11-18 12:33:21] INFO     cliptora.http: [request:1bfc54affc7b] GET /workflows/{project_id}/runs -> 200 (319.59 ms)
+[2026-11-18 12:33:22] INFO     cliptora.http: [request:b695b244867d] GET /workflows/{project_id}/runs -> 200 (282.55 ms)
+[2026-11-18 12:33:23] INFO     cliptora.http: [request:4bcfb3f38836] GET /workflows/{project_id}/runs -> 200 (255.94 ms)
+[2026-11-18 12:33:25] INFO     cliptora.http: [request:21fb5fda2383] GET /workflows/{project_id}/runs -> 200 (488.31 ms)
+[2026-11-18 12:33:26] INFO     cliptora.http: [request:2262412f5740] GET /workflows/{project_id}/runs -> 200 (476.88 ms)
+[2026-11-18 12:33:26] INFO     cliptora.http: [request:a1c0d67114b1] GET /workflows/{project_id}/runs -> 200 (278.18 ms)
+[2026-11-18 12:33:27] INFO     cliptora.http: [request:5dd7a91cd751] GET /workflows/{project_id}/runs -> 200 (262.89 ms)
+[2026-11-18 12:33:28] INFO     cliptora.http: [request:78a00ce3c306] GET /workflows/{project_id}/runs -> 200 (279.04 ms)
+[2026-11-18 12:33:29] INFO     cliptora.http: [request:4d950f980f77] GET /workflows/{project_id}/runs -> 200 (325.90 ms)
+[2026-11-18 12:33:30] INFO     cliptora.http: [request:74024575c41e] GET /workflows/{project_id}/runs -> 200 (268.09 ms)
+[2026-11-18 12:33:31] INFO     cliptora.http: [request:fb55716b68a4] GET /workflows/{project_id}/runs -> 200 (249.10 ms)
+[2026-11-18 12:33:32] INFO     cliptora.http: [request:44e12c0600cb] GET /workflows/{project_id}/runs -> 200 (263.21 ms)
+[2026-11-18 12:33:33] INFO     cliptora.http: [request:52e8c5853fc2] GET /workflows/{project_id}/runs -> 200 (321.61 ms)
+[2026-11-18 12:33:34] INFO     cliptora.http: [request:9e1127c26ebb] GET /workflows/{project_id}/runs -> 200 (394.96 ms)
+[2026-11-18 12:33:35] INFO     cliptora.http: [request:f3358563907d] GET /workflows/{project_id}/runs -> 200 (457.75 ms)
+[2026-11-18 12:33:36] INFO     cliptora.http: [request:73944c038767] GET /workflows/{project_id}/runs -> 200 (369.04 ms)
+[2026-11-18 12:33:37] INFO     cliptora.http: [request:a56631d7400a] GET /workflows/{project_id}/runs -> 200 (248.29 ms)
+[2026-11-18 12:33:38] INFO     cliptora.http: [request:4444cd62f924] GET /workflows/{project_id}/runs -> 200 (245.19 ms)
+[2026-11-18 12:33:39] INFO     cliptora.http: [request:3af7048a2e47] GET /workflows/{project_id}/runs -> 200 (322.13 ms)
+[2026-11-18 12:33:40] INFO     cliptora.http: [request:b46b033955b6] GET /workflows/{project_id}/runs -> 200 (283.19 ms)
+[2026-11-18 12:33:41] INFO     cliptora.http: [request:2fa336659148] GET /workflows/{project_id}/runs -> 200 (386.41 ms)
+[2026-11-18 12:33:43] INFO     cliptora.http: [request:39ce83cd7920] GET /workflows/{project_id}/runs -> 200 (571.60 ms)
+[2026-11-18 12:33:43] INFO     cliptora.http: [request:1cdb2393159e] GET /workflows/{project_id}/runs -> 200 (340.30 ms)
+[2026-11-18 12:33:44] INFO     cliptora.http: [request:0a9e31274344] GET /workflows/{project_id}/runs -> 200 (415.65 ms)
+[2026-11-18 12:33:46] INFO     cliptora.http: [request:c70803bb3676] GET /workflows/{project_id}/runs -> 200 (612.77 ms)
+[2026-11-18 12:33:46] INFO     cliptora.http: [request:d581fa9cca59] GET /workflows/{project_id}/runs -> 200 (313.52 ms)
+[2026-11-18 12:33:48] INFO     cliptora.http: [request:ecba9dd4cbff] GET /workflows/{project_id}/runs -> 200 (653.72 ms)
+[2026-11-18 12:33:49] INFO     cliptora.http: [request:4bf0c357339f] GET /workflows/{project_id}/runs -> 200 (607.88 ms)
+[2026-11-18 12:33:50] INFO     cliptora.http: [request:82e78858cb2c] GET /workflows/{project_id}/runs -> 200 (603.08 ms)
+[2026-11-18 12:33:50] INFO     cliptora.http: [request:623d77c778e6] GET /workflows/{project_id}/runs -> 200 (264.57 ms)
+[2026-11-18 12:33:51] INFO     cliptora.http: [request:b8589c7cc5ef] GET /workflows/{project_id}/runs -> 200 (392.15 ms)
+[2026-11-18 12:33:52] INFO     cliptora.http: [request:b3c43b552e96] GET /workflows/{project_id}/runs -> 200 (245.82 ms)
+[2026-11-18 12:34:43] INFO     cliptora.http: [request:8d5950bf3ae9] GET /workflows/{project_id}/runs -> 200 (409.49 ms)
+[2026-11-18 13:57:34] INFO     cliptora.http: [request:cc95cf68600d] GET /workflows/{project_id}/runs -> 200 (2494.30 ms)
+[2026-11-18 13:57:44] INFO     cliptora.http: [request:2fa893f15738] GET /workflows/{project_id}/runs -> 200 (1160.51 ms)
+[2026-11-18 13:58:12] INFO     cliptora.http: [request:143f20af7dc0] GET /workflows/{project_id}/runs -> 200 (1582.35 ms)
+[2026-11-18 13:58:13] INFO     cliptora.http: [request:ec21b75be3be] GET /workflows/{project_id}/runs -> 200 (544.89 ms)
+[2026-11-18 13:58:15] INFO     cliptora.http: [request:c48ca2c674af] GET /workflows/{project_id}/runs -> 200 (425.62 ms)
+[2026-11-18 13:58:16] INFO     cliptora.http: [request:b8b6f72a482b] GET /workflows/{project_id}/runs -> 200 (581.10 ms)
+[2026-11-18 13:58:17] INFO     cliptora.http: [request:9b3019b9a54c] GET /workflows/{project_id}/runs -> 200 (423.05 ms)
+[2026-11-18 13:58:18] INFO     cliptora.http: [request:85b036d948dd] GET /workflows/{project_id}/runs -> 200 (505.76 ms)
+[2026-11-18 13:58:19] INFO     cliptora.http: [request:597292adb9b4] GET /workflows/{project_id}/runs -> 200 (479.67 ms)
+[2026-11-18 13:58:20] INFO     cliptora.http: [request:58ba6931fbb1] GET /workflows/{project_id}/runs -> 200 (400.34 ms)
+[2026-11-18 13:58:21] INFO     cliptora.http: [request:f192150ed156] GET /workflows/{project_id}/runs -> 200 (328.88 ms)
+[2026-11-18 13:58:22] INFO     cliptora.http: [request:bb54b786cb73] GET /workflows/{project_id}/runs -> 200 (386.51 ms)
+[2026-11-18 13:58:23] INFO     cliptora.http: [request:8cea3313605f] GET /workflows/{project_id}/runs -> 200 (256.36 ms)
+[2026-11-18 13:58:24] INFO     cliptora.http: [request:24f73259c580] GET /workflows/{project_id}/runs -> 200 (221.84 ms)
+[2026-11-18 13:58:25] INFO     cliptora.http: [request:093d208b235c] GET /workflows/{project_id}/runs -> 200 (227.60 ms)
+[2026-11-18 13:58:28] INFO     cliptora.http: [request:41cbafc6c621] GET /workflows/{project_id}/runs -> 200 (735.10 ms)
+[2026-11-18 13:58:30] INFO     cliptora.http: [request:68cf7a0c9686] GET /workflows/{project_id}/runs -> 200 (604.91 ms)
+[2026-11-18 13:58:30] INFO     cliptora.http: [request:286ec8ee5439] GET /workflows/{project_id}/runs -> 200 (465.41 ms)
+[2026-11-18 13:58:31] INFO     cliptora.http: [request:851085834e89] GET /workflows/{project_id}/runs -> 200 (409.28 ms)
+[2026-11-18 13:58:32] INFO     cliptora.http: [request:2385fff7351b] GET /workflows/{project_id}/runs -> 200 (579.93 ms)
+[2026-11-18 13:58:33] INFO     cliptora.http: [request:0ebf90a078d9] GET /workflows/{project_id}/runs -> 200 (461.69 ms)
+[2026-11-18 13:58:34] INFO     cliptora.http: [request:80d118a07074] GET /workflows/{project_id}/runs -> 200 (469.11 ms)
+[2026-11-18 13:58:35] INFO     cliptora.http: [request:f070ca9f87d6] GET /workflows/{project_id}/runs -> 200 (836.65 ms)
+[2026-11-18 13:58:37] INFO     cliptora.http: [request:67311d64ad99] GET /workflows/{project_id}/runs -> 200 (490.47 ms)
+[2026-11-18 13:58:41] INFO     cliptora.http: [request:4a1b265dc9ce] GET /workflows/{project_id}/runs -> 200 (647.97 ms)
+[2026-11-18 13:58:42] INFO     cliptora.http: [request:eac296262a2b] GET /workflows/{project_id}/runs -> 200 (833.17 ms)
+[2026-11-18 13:58:43] INFO     cliptora.http: [request:3c7ab5e515fd] GET /workflows/{project_id}/runs -> 200 (718.84 ms)
+[2026-11-18 13:58:44] INFO     cliptora.http: [request:3bc883dda90f] GET /workflows/{project_id}/runs -> 200 (684.91 ms)
+[2026-11-18 13:58:45] INFO     cliptora.http: [request:e1c6e4171c1a] GET /workflows/{project_id}/runs -> 200 (585.23 ms)
+[2026-11-18 13:58:48] INFO     cliptora.http: [request:7a2dfb8cb3d3] GET /workflows/{project_id}/runs -> 200 (509.52 ms)
+[2026-11-18 13:58:49] INFO     cliptora.http: [request:0195b6efc97b] GET /workflows/{project_id}/runs -> 200 (676.08 ms)
+[2026-11-18 13:58:53] INFO     cliptora.http: [request:93a6c9104ce4] GET /workflows/{project_id}/runs -> 200 (1068.47 ms)
+[2026-11-18 13:58:55] INFO     cliptora.http: [request:1333893ba7e8] GET /workflows/{project_id}/runs -> 200 (911.52 ms)
+[2026-11-18 13:58:56] INFO     cliptora.http: [request:b20bcc415e99] GET /workflows/{project_id}/runs -> 200 (686.06 ms)
+[2026-11-18 13:58:57] INFO     cliptora.http: [request:f6ba840a01bd] GET /workflows/{project_id}/runs -> 200 (652.61 ms)
+[2026-11-18 13:58:58] INFO     cliptora.http: [request:d533cee35da1] GET /workflows/{project_id}/runs -> 200 (793.47 ms)
+[2026-11-18 13:58:59] INFO     cliptora.http: [request:749366b5dab4] GET /workflows/{project_id}/runs -> 200 (722.68 ms)
+[2026-11-18 13:59:00] INFO     cliptora.http: [request:db3209fb2d9d] GET /workflows/{project_id}/runs -> 200 (562.93 ms)
+[2026-11-18 13:59:01] INFO     cliptora.http: [request:470a0af59fad] GET /workflows/{project_id}/runs -> 200 (582.31 ms)
+[2026-11-18 13:59:02] INFO     cliptora.http: [request:25aad4f74a71] GET /workflows/{project_id}/runs -> 200 (693.36 ms)
+[2026-11-18 13:59:03] INFO     cliptora.http: [request:13774fed4e3f] GET /workflows/{project_id}/runs -> 200 (721.83 ms)
+[2026-11-18 13:59:04] INFO     cliptora.http: [request:c745d8fa969a] GET /workflows/{project_id}/runs -> 200 (648.66 ms)
+[2026-11-18 13:59:05] INFO     cliptora.http: [request:4985502df813] GET /workflows/{project_id}/runs -> 200 (629.11 ms)
+[2026-11-18 13:59:06] INFO     cliptora.http: [request:d7cc7e95ce67] GET /workflows/{project_id}/runs -> 200 (554.29 ms)
+[2026-11-18 13:59:07] INFO     cliptora.http: [request:864ed266dfe6] GET /workflows/{project_id}/runs -> 200 (823.51 ms)
+[2026-11-18 13:59:08] INFO     cliptora.http: [request:ed1ad204a146] GET /workflows/{project_id}/runs -> 200 (593.06 ms)
+[2026-11-18 13:59:09] INFO     cliptora.http: [request:cd572f136da2] GET /workflows/{project_id}/runs -> 200 (743.48 ms)
+[2026-11-18 13:59:10] INFO     cliptora.http: [request:c5a187756634] GET /workflows/{project_id}/runs -> 200 (718.61 ms)
+[2026-11-18 13:59:11] INFO     cliptora.http: [request:c4d58874c356] GET /workflows/{project_id}/runs -> 200 (789.12 ms)
+[2026-11-18 13:59:12] INFO     cliptora.http: [request:e448d2ea1c43] GET /workflows/{project_id}/runs -> 200 (904.99 ms)
+[2026-11-18 13:59:13] INFO     cliptora.http: [request:8ffcd248181a] GET /workflows/{project_id}/runs -> 200 (852.18 ms)
+[2026-11-18 13:59:14] INFO     cliptora.http: [request:5a31da482760] GET /workflows/{project_id}/runs -> 200 (848.88 ms)
+[2026-11-18 13:59:15] INFO     cliptora.http: [request:583d87f46faf] GET /workflows/{project_id}/runs -> 200 (903.24 ms)
+[2026-11-18 13:59:16] INFO     cliptora.http: [request:5de23bf0d4da] GET /workflows/{project_id}/runs -> 200 (868.15 ms)
+[2026-11-18 13:59:17] INFO     cliptora.http: [request:ad5ee0df445a] GET /workflows/{project_id}/runs -> 200 (958.48 ms)
+[2026-11-18 13:59:18] INFO     cliptora.http: [request:5debb8fa29ba] GET /workflows/{project_id}/runs -> 200 (617.48 ms)
+[2026-11-18 13:59:19] INFO     cliptora.http: [request:d4aa73932f68] GET /workflows/{project_id}/runs -> 200 (679.51 ms)
+[2026-11-18 13:59:20] INFO     cliptora.http: [request:20a408bfda46] GET /workflows/{project_id}/runs -> 200 (736.44 ms)
+[2026-11-18 13:59:21] INFO     cliptora.http: [request:7c89128309d5] GET /workflows/{project_id}/runs -> 200 (737.53 ms)
+[2026-11-18 13:59:22] INFO     cliptora.http: [request:5b21b3153159] GET /workflows/{project_id}/runs -> 200 (889.59 ms)
+[2026-11-18 13:59:23] INFO     cliptora.http: [request:2fae5f60d0ed] GET /workflows/{project_id}/runs -> 200 (589.79 ms)
+[2026-11-18 13:59:24] INFO     cliptora.http: [request:439fdb7fad0c] GET /workflows/{project_id}/runs -> 200 (720.69 ms)
+[2026-11-18 13:59:25] INFO     cliptora.http: [request:d166a569d3a1] GET /workflows/{project_id}/runs -> 200 (584.80 ms)
+[2026-11-18 13:59:26] INFO     cliptora.http: [request:7d830fb1dca0] GET /workflows/{project_id}/runs -> 200 (793.81 ms)
+[2026-11-18 13:59:27] INFO     cliptora.http: [request:b2399c91acb3] GET /workflows/{project_id}/runs -> 200 (867.10 ms)
+[2026-11-18 13:59:28] INFO     cliptora.http: [request:74601ec6ddba] GET /workflows/{project_id}/runs -> 200 (749.53 ms)
+[2026-11-18 13:59:29] INFO     cliptora.http: [request:3ecb6a0c1ed4] GET /workflows/{project_id}/runs -> 200 (854.14 ms)
+[2026-11-18 13:59:30] INFO     cliptora.http: [request:531dc6ae118e] GET /workflows/{project_id}/runs -> 200 (758.96 ms)
+[2026-11-18 13:59:31] INFO     cliptora.http: [request:4e2d692ba514] GET /workflows/{project_id}/runs -> 200 (634.27 ms)
+[2026-11-18 13:59:32] INFO     cliptora.http: [request:f1d37d5d2b9f] GET /workflows/{project_id}/runs -> 200 (914.69 ms)
+[2026-11-18 13:59:33] INFO     cliptora.http: [request:21cbdb42523b] GET /workflows/{project_id}/runs -> 200 (561.21 ms)
+[2026-11-18 13:59:34] INFO     cliptora.http: [request:57e7d8350ef4] GET /workflows/{project_id}/runs -> 200 (662.66 ms)
+[2026-11-18 13:59:35] INFO     cliptora.http: [request:4adb307c76fd] GET /workflows/{project_id}/runs -> 200 (686.50 ms)
+[2026-11-18 13:59:36] INFO     cliptora.http: [request:6b52a492606f] GET /workflows/{project_id}/runs -> 200 (442.91 ms)
+[2026-11-18 13:59:37] INFO     cliptora.http: [request:5cd9ca17f1bf] GET /workflows/{project_id}/runs -> 200 (591.10 ms)
+[2026-11-18 13:59:38] INFO     cliptora.http: [request:e60980c6c3fb] GET /workflows/{project_id}/runs -> 200 (487.07 ms)
+[2026-11-18 13:59:39] INFO     cliptora.http: [request:5cfb7b2dd3c9] GET /workflows/{project_id}/runs -> 200 (416.66 ms)
+[2026-11-18 13:59:40] INFO     cliptora.http: [request:a9ac98e46112] GET /workflows/{project_id}/runs -> 200 (470.79 ms)
+[2026-11-18 13:59:41] INFO     cliptora.http: [request:11df946f1d5c] GET /workflows/{project_id}/runs -> 200 (336.91 ms)
+[2026-11-18 13:59:42] INFO     cliptora.http: [request:4fedd17aba6a] GET /workflows/{project_id}/runs -> 200 (518.09 ms)
+[2026-11-18 13:59:43] INFO     cliptora.http: [request:a93797cb2bec] GET /workflows/{project_id}/runs -> 200 (804.52 ms)
+[2026-11-18 13:59:44] INFO     cliptora.http: [request:713e922709a8] GET /workflows/{project_id}/runs -> 200 (646.32 ms)
+[2026-11-18 13:59:46] INFO     cliptora.http: [request:204e585e1890] GET /workflows/{project_id}/runs -> 200 (678.73 ms)
+[2026-11-18 13:59:47] INFO     cliptora.http: [request:c13a7e8a8dff] GET /workflows/{project_id}/runs -> 200 (555.29 ms)
+[2026-11-18 13:59:48] INFO     cliptora.http: [request:f2f200b67b49] GET /workflows/{project_id}/runs -> 200 (673.10 ms)
+[2026-11-18 13:59:49] INFO     cliptora.http: [request:3ed89bd6c2cb] GET /workflows/{project_id}/runs -> 200 (589.57 ms)
+[2026-11-18 13:59:50] INFO     cliptora.http: [request:1a5f1a3360c0] GET /workflows/{project_id}/runs -> 200 (633.50 ms)
+[2026-11-18 13:59:51] INFO     cliptora.http: [request:4a3a329d66b3] GET /workflows/{project_id}/runs -> 200 (550.65 ms)
+[2026-11-18 13:59:52] INFO     cliptora.http: [request:f9637ec0ab33] GET /workflows/{project_id}/runs -> 200 (580.79 ms)
+[2026-11-18 13:59:53] INFO     cliptora.http: [request:c697bc98ec89] GET /workflows/{project_id}/runs -> 200 (1039.37 ms)
+[2026-11-18 13:59:54] INFO     cliptora.http: [request:d770044670c2] GET /workflows/{project_id}/runs -> 200 (595.11 ms)
+[2026-11-18 13:59:55] INFO     cliptora.http: [request:189d5e77cc58] GET /workflows/{project_id}/runs -> 200 (428.85 ms)
+[2026-11-18 13:59:56] INFO     cliptora.http: [request:ce671991a006] GET /workflows/{project_id}/runs -> 200 (547.09 ms)
+[2026-11-18 13:59:57] INFO     cliptora.http: [request:7fe958041995] GET /workflows/{project_id}/runs -> 200 (481.17 ms)
+[2026-11-18 13:59:58] INFO     cliptora.http: [request:f7e048e3d11e] GET /workflows/{project_id}/runs -> 200 (500.57 ms)
+[2026-11-18 13:59:59] INFO     cliptora.http: [request:10f1c9a035a0] GET /workflows/{project_id}/runs -> 200 (456.97 ms)
+[2026-11-18 14:00:00] INFO     cliptora.http: [request:ffae99b1a8db] GET /workflows/{project_id}/runs -> 200 (599.08 ms)
+[2026-11-18 14:00:01] INFO     cliptora.http: [request:c54214bccefa] GET /workflows/{project_id}/runs -> 200 (594.19 ms)
+[2026-11-18 14:00:02] INFO     cliptora.http: [request:f150df3d00d3] GET /workflows/{project_id}/runs -> 200 (579.15 ms)
+[2026-11-18 14:00:03] INFO     cliptora.http: [request:143b06e85cb6] GET /workflows/{project_id}/runs -> 200 (650.78 ms)
+[2026-11-18 14:00:04] INFO     cliptora.http: [request:a55dd81b618e] GET /workflows/{project_id}/runs -> 200 (736.15 ms)
+[2026-11-18 14:00:06] INFO     cliptora.http: [request:9fd7112ffca9] GET /workflows/{project_id}/runs -> 200 (889.06 ms)
+[2026-11-18 14:00:07] INFO     cliptora.http: [request:6074886f0858] GET /workflows/{project_id}/runs -> 200 (723.75 ms)
+[2026-11-18 14:00:08] INFO     cliptora.http: [request:441bf387a36b] GET /workflows/{project_id}/runs -> 200 (624.58 ms)
+[2026-11-18 14:00:09] INFO     cliptora.http: [request:332ac4da5b44] GET /workflows/{project_id}/runs -> 200 (775.89 ms)
+[2026-11-18 14:00:10] INFO     cliptora.http: [request:448fe4f3da1f] GET /workflows/{project_id}/runs -> 200 (690.84 ms)
+[2026-11-18 14:00:11] INFO     cliptora.http: [request:562cfbc29c1d] GET /workflows/{project_id}/runs -> 200 (706.22 ms)
+[2026-11-18 14:00:12] INFO     cliptora.http: [request:c4dad3847606] GET /workflows/{project_id}/runs -> 200 (620.72 ms)
+[2026-11-18 14:00:13] INFO     cliptora.http: [request:0026df10874a] GET /workflows/{project_id}/runs -> 200 (753.71 ms)
+[2026-11-18 14:00:14] INFO     cliptora.http: [request:6591834f46e0] GET /workflows/{project_id}/runs -> 200 (757.56 ms)
+[2026-11-18 14:00:15] INFO     cliptora.http: [request:2ce21cf0d32f] GET /workflows/{project_id}/runs -> 200 (590.59 ms)
+[2026-11-18 14:00:17] INFO     cliptora.http: [request:376971adf9af] GET /workflows/{project_id}/runs -> 200 (691.26 ms)
+[2026-11-18 14:00:18] INFO     cliptora.http: [request:e838a05113fc] GET /workflows/{project_id}/runs -> 200 (839.26 ms)
+[2026-11-18 14:00:19] INFO     cliptora.http: [request:bc771fd19357] GET /workflows/{project_id}/runs -> 200 (1011.59 ms)
+[2026-11-18 14:00:21] INFO     cliptora.http: [request:8f16ed822338] GET /workflows/{project_id}/runs -> 200 (658.23 ms)
+[2026-11-18 14:00:22] INFO     cliptora.http: [request:f4336f2894e4] GET /workflows/{project_id}/runs -> 200 (587.86 ms)
+[2026-11-18 14:00:23] INFO     cliptora.http: [request:cc3c76f38692] GET /workflows/{project_id}/runs -> 200 (542.66 ms)
+[2026-11-18 14:00:24] INFO     cliptora.http: [request:e0b3d0bee5a2] GET /workflows/{project_id}/runs -> 200 (961.85 ms)
+[2026-11-18 14:00:26] INFO     cliptora.http: [request:238a78d1f1e4] GET /workflows/{project_id}/runs -> 200 (871.10 ms)
+[2026-11-18 14:00:27] INFO     cliptora.http: [request:f7f74dce1af5] GET /workflows/{project_id}/runs -> 200 (640.61 ms)
+[2026-11-18 14:00:29] INFO     cliptora.http: [request:ca7e2c2a05da] GET /workflows/{project_id}/runs -> 200 (696.89 ms)
+[2026-11-18 14:00:30] INFO     cliptora.http: [request:58248784ab50] GET /workflows/{project_id}/runs -> 200 (765.90 ms)
+[2026-11-18 14:00:31] INFO     cliptora.http: [request:5a1b7e9c5f4d] GET /workflows/{project_id}/runs -> 200 (739.56 ms)
+[2026-11-18 14:00:32] INFO     cliptora.http: [request:27344da8523e] GET /workflows/{project_id}/runs -> 200 (961.75 ms)
+[2026-11-18 14:00:33] INFO     cliptora.http: [request:191258a76e07] GET /workflows/{project_id}/runs -> 200 (792.84 ms)
+[2026-11-18 14:00:34] INFO     cliptora.http: [request:b6195c3f465a] GET /workflows/{project_id}/runs -> 200 (755.32 ms)
+[2026-11-18 14:00:35] INFO     cliptora.http: [request:ac2ed1b7b2d7] GET /workflows/{project_id}/runs -> 200 (609.66 ms)
+[2026-11-18 14:00:36] INFO     cliptora.http: [request:7de55d2d0c25] GET /workflows/{project_id}/runs -> 200 (698.69 ms)
+[2026-11-18 14:00:37] INFO     cliptora.http: [request:0677f00b350f] GET /workflows/{project_id}/runs -> 200 (947.66 ms)
+[2026-11-18 14:00:38] INFO     cliptora.http: [request:69a629df58ec] GET /workflows/{project_id}/runs -> 200 (844.21 ms)
+[2026-11-18 14:00:38] INFO     cliptora.http: [request:7ae5a1ff415f] GET /workflows/{project_id}/runs -> 200 (474.95 ms)
+[2026-11-18 14:00:39] INFO     cliptora.http: [request:a02a098e3808] GET /workflows/{project_id}/runs -> 200 (287.11 ms)
+[2026-11-18 14:00:40] INFO     cliptora.http: [request:e7b88cfba89f] GET /workflows/{project_id}/runs -> 200 (377.72 ms)
+[2026-11-18 14:00:42] INFO     cliptora.http: [request:92fe4e5cd6ce] GET /workflows/{project_id}/runs -> 200 (501.81 ms)
+[2026-11-18 14:00:42] INFO     cliptora.http: [request:5e223d9d14ca] GET /workflows/{project_id}/runs -> 200 (337.43 ms)
+[2026-11-18 14:00:43] INFO     cliptora.http: [request:95de18913cea] GET /workflows/{project_id}/runs -> 200 (320.37 ms)
+[2026-11-18 14:00:44] INFO     cliptora.http: [request:e4c28bb04225] GET /workflows/{project_id}/runs -> 200 (317.86 ms)
+[2026-11-18 14:00:46] INFO     cliptora.http: [request:8d2862a10dbe] GET /workflows/{project_id}/runs -> 200 (783.04 ms)
+[2026-11-18 14:00:47] INFO     cliptora.http: [request:7bfc12405858] GET /workflows/{project_id}/runs -> 200 (1216.69 ms)
+[2026-11-18 14:00:49] INFO     cliptora.http: [request:3732731cbb5c] GET /workflows/{project_id}/runs -> 200 (793.65 ms)
+[2026-11-18 14:00:50] INFO     cliptora.http: [request:ae8e85467d3d] GET /workflows/{project_id}/runs -> 200 (622.06 ms)
+[2026-11-18 14:00:51] INFO     cliptora.http: [request:507fac9db6ad] GET /workflows/{project_id}/runs -> 200 (514.63 ms)
+[2026-11-18 14:00:52] INFO     cliptora.http: [request:63d947c92f75] GET /workflows/{project_id}/runs -> 200 (597.86 ms)
+[2026-11-18 14:00:53] INFO     cliptora.http: [request:7d55ccdac491] GET /workflows/{project_id}/runs -> 200 (774.64 ms)
+[2026-11-18 14:00:54] INFO     cliptora.http: [request:12d8e4d600a1] GET /workflows/{project_id}/runs -> 200 (608.24 ms)
+[2026-11-18 14:00:55] INFO     cliptora.http: [request:e098f7906f53] GET /workflows/{project_id}/runs -> 200 (791.01 ms)
+[2026-11-18 14:00:56] INFO     cliptora.http: [request:5cc5f759ae5b] GET /workflows/{project_id}/runs -> 200 (636.66 ms)
+[2026-11-18 14:00:57] INFO     cliptora.http: [request:3683f3a0eea5] GET /workflows/{project_id}/runs -> 200 (644.20 ms)
+[2026-11-18 14:00:58] INFO     cliptora.http: [request:fc2dae48c58a] GET /workflows/{project_id}/runs -> 200 (860.28 ms)
+[2026-11-18 14:00:59] INFO     cliptora.http: [request:f73f11a61839] GET /workflows/{project_id}/runs -> 200 (779.41 ms)
+[2026-11-18 14:01:00] INFO     cliptora.http: [request:c770a192a44b] GET /workflows/{project_id}/runs -> 200 (709.30 ms)
+[2026-11-18 14:01:01] INFO     cliptora.http: [request:3470f1faa720] GET /workflows/{project_id}/runs -> 200 (875.09 ms)
+[2026-11-18 14:01:02] INFO     cliptora.http: [request:c2b190f72758] GET /workflows/{project_id}/runs -> 200 (951.02 ms)
+[2026-11-18 14:01:03] INFO     cliptora.http: [request:a2c12d4d1ed9] GET /workflows/{project_id}/runs -> 200 (719.97 ms)
+[2026-11-18 14:01:04] INFO     cliptora.http: [request:26d084c51e89] GET /workflows/{project_id}/runs -> 200 (811.72 ms)
+[2026-11-18 14:01:44] INFO     cliptora.http: [request:a80989b3e193] GET /workflows/{project_id}/runs -> 200 (801.00 ms)
+[2026-11-18 14:02:44] INFO     cliptora.http: [request:d03229efa371] GET /workflows/{project_id}/runs -> 200 (510.66 ms)
+[2026-11-18 14:03:44] INFO     cliptora.http: [request:9d79f79744fc] GET /workflows/{project_id}/runs -> 200 (754.54 ms)
+[2026-11-18 14:04:44] INFO     cliptora.http: [request:f21223a689d9] GET /workflows/{project_id}/runs -> 200 (916.78 ms)
+[2026-11-18 14:05:43] INFO     cliptora.http: [request:8664b4f6ac6f] GET /workflows/{project_id}/runs -> 200 (485.04 ms)
+[2026-11-18 14:06:44] INFO     cliptora.http: [request:7b1bd2e93292] GET /workflows/{project_id}/runs -> 200 (559.45 ms)
+[2026-11-18 14:07:44] INFO     cliptora.http: [request:adde6bc88ee4] GET /workflows/{project_id}/runs -> 200 (526.80 ms)
+[2026-11-18 14:08:43] INFO     cliptora.http: [request:62454bea3139] GET /workflows/{project_id}/runs -> 200 (328.83 ms)
+[2026-11-18 14:09:43] INFO     cliptora.http: [request:905b0d7af856] GET /workflows/{project_id}/runs -> 200 (441.80 ms)
+[2026-11-18 14:10:43] INFO     cliptora.http: [request:515e2e029d5b] GET /workflows/{project_id}/runs -> 200 (374.26 ms)
+[2026-11-18 14:11:44] INFO     cliptora.http: [request:2f82aa31a67d] GET /workflows/{project_id}/runs -> 200 (601.71 ms)
+[2026-11-18 14:12:43] INFO     cliptora.http: [request:90ee58bce0c8] GET /workflows/{project_id}/runs -> 200 (486.35 ms)
+[2026-11-18 14:13:43] INFO     cliptora.http: [request:8647cf2920fb] GET /workflows/{project_id}/runs -> 200 (468.76 ms)
+[2026-11-18 14:14:44] INFO     cliptora.http: [request:1582d8e813f5] GET /workflows/{project_id}/runs -> 200 (630.83 ms)
+[2026-11-18 14:15:44] INFO     cliptora.http: [request:ca7f3c26bb29] GET /workflows/{project_id}/runs -> 200 (650.70 ms)
+[2026-11-18 14:16:01] INFO     cliptora.http: [request:c6da7f55e297] GET /workflows/{project_id}/runs -> 200 (898.54 ms)
+[2026-11-18 14:16:02] INFO     cliptora.http: [request:377dc02f3630] GET /workflows/{project_id}/runs -> 200 (672.93 ms)
+[2026-11-18 14:22:27] INFO     cliptora: Centralized logging enabled: C:\xampp\htdocs\CLIPTORA\storage\logs\cliptora.log
+[2026-11-18 14:22:28] ERROR    cliptora.workflows.engine: Workflow node attempt failed | node_id=remote_step | node_type=core.manual_trigger | attempt=1 | retry_limit=2 | error_type=RuntimeError | error=Gemini API request failed (HTTP 503)
+Traceback (most recent call last):
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\Engine.py", line 592, in run_graph
+    candidate = node_executor(node_type)(
+        execution_node, deps, source, workspace,
+    )
+  File "C:\xampp\htdocs\CLIPTORA\backend\tests\test_workflow_retry_backoff.py", line 65, in flaky_executor
+    raise RuntimeError("Gemini API request failed (HTTP 503)")
+RuntimeError: Gemini API request failed (HTTP 503)
+[2026-11-18 14:22:28] WARNING  cliptora.workflows.engine: Transient workflow node failure; waiting before retry | node_id=remote_step | node_type=core.manual_trigger | attempt=1 | max_attempts=3 | retry_in_seconds=2
+[2026-11-18 14:22:28] ERROR    cliptora.workflows.engine: Workflow node attempt failed | node_id=remote_step | node_type=core.manual_trigger | attempt=2 | retry_limit=2 | error_type=RuntimeError | error=Gemini API request failed (HTTP 503)
+Traceback (most recent call last):
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\Engine.py", line 592, in run_graph
+    candidate = node_executor(node_type)(
+        execution_node, deps, source, workspace,
+    )
+  File "C:\xampp\htdocs\CLIPTORA\backend\tests\test_workflow_retry_backoff.py", line 65, in flaky_executor
+    raise RuntimeError("Gemini API request failed (HTTP 503)")
+RuntimeError: Gemini API request failed (HTTP 503)
+[2026-11-18 14:22:28] WARNING  cliptora.workflows.engine: Transient workflow node failure; waiting before retry | node_id=remote_step | node_type=core.manual_trigger | attempt=2 | max_attempts=3 | retry_in_seconds=4
+[2026-11-18 14:28:36] INFO     uvicorn.error: Shutting down
+[2026-11-18 14:28:37] INFO     uvicorn.error: Waiting for application shutdown.
+[2026-11-18 14:28:37] INFO     uvicorn.error: Application shutdown complete.
+[2026-11-18 14:28:37] INFO     uvicorn.error: Finished server process [19440]
+[2026-11-18 14:30:04] INFO     cliptora: Centralized logging enabled: C:\xampp\htdocs\CLIPTORA\storage\logs\cliptora.log
+[2026-11-18 14:30:05] ERROR    cliptora.workflows.engine: Workflow node attempt failed | node_id=remote_step | node_type=core.manual_trigger | attempt=1 | retry_limit=2 | error_type=RuntimeError | error=Gemini API request failed (HTTP 503)
+Traceback (most recent call last):
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\Engine.py", line 592, in run_graph
+    candidate = node_executor(node_type)(
+        execution_node, deps, source, workspace,
+    )
+  File "C:\xampp\htdocs\CLIPTORA\backend\tests\test_workflow_retry_backoff.py", line 65, in flaky_executor
+    raise RuntimeError("Gemini API request failed (HTTP 503)")
+RuntimeError: Gemini API request failed (HTTP 503)
+[2026-11-18 14:30:05] WARNING  cliptora.workflows.engine: Transient workflow node failure; waiting before retry | node_id=remote_step | node_type=core.manual_trigger | attempt=1 | max_attempts=3 | retry_in_seconds=2
+[2026-11-18 14:30:05] ERROR    cliptora.workflows.engine: Workflow node attempt failed | node_id=remote_step | node_type=core.manual_trigger | attempt=2 | retry_limit=2 | error_type=RuntimeError | error=Gemini API request failed (HTTP 503)
+Traceback (most recent call last):
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\Engine.py", line 592, in run_graph
+    candidate = node_executor(node_type)(
+        execution_node, deps, source, workspace,
+    )
+  File "C:\xampp\htdocs\CLIPTORA\backend\tests\test_workflow_retry_backoff.py", line 65, in flaky_executor
+    raise RuntimeError("Gemini API request failed (HTTP 503)")
+RuntimeError: Gemini API request failed (HTTP 503)
+[2026-11-18 14:30:05] WARNING  cliptora.workflows.engine: Transient workflow node failure; waiting before retry | node_id=remote_step | node_type=core.manual_trigger | attempt=2 | max_attempts=3 | retry_in_seconds=4
+[2026-11-18 14:33:30] INFO     cliptora: Centralized logging enabled: C:\xampp\htdocs\CLIPTORA\storage\logs\cliptora.log
+[2026-11-18 14:33:30] ERROR    cliptora.workflows.engine: Workflow node attempt failed | node_id=remote_step | node_type=core.manual_trigger | attempt=1 | retry_limit=2 | error_type=RuntimeError | error=Gemini API request failed (HTTP 503)
+Traceback (most recent call last):
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\Engine.py", line 592, in run_graph
+    candidate = node_executor(node_type)(
+        execution_node, deps, source, workspace,
+    )
+  File "C:\xampp\htdocs\CLIPTORA\backend\tests\test_workflow_retry_backoff.py", line 65, in flaky_executor
+    raise RuntimeError("Gemini API request failed (HTTP 503)")
+RuntimeError: Gemini API request failed (HTTP 503)
+[2026-11-18 14:33:30] WARNING  cliptora.workflows.engine: Transient workflow node failure; waiting before retry | node_id=remote_step | node_type=core.manual_trigger | attempt=1 | max_attempts=3 | retry_in_seconds=2
+[2026-11-18 14:33:30] ERROR    cliptora.workflows.engine: Workflow node attempt failed | node_id=remote_step | node_type=core.manual_trigger | attempt=2 | retry_limit=2 | error_type=RuntimeError | error=Gemini API request failed (HTTP 503)
+Traceback (most recent call last):
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\Engine.py", line 592, in run_graph
+    candidate = node_executor(node_type)(
+        execution_node, deps, source, workspace,
+    )
+  File "C:\xampp\htdocs\CLIPTORA\backend\tests\test_workflow_retry_backoff.py", line 65, in flaky_executor
+    raise RuntimeError("Gemini API request failed (HTTP 503)")
+RuntimeError: Gemini API request failed (HTTP 503)
+[2026-11-18 14:33:30] WARNING  cliptora.workflows.engine: Transient workflow node failure; waiting before retry | node_id=remote_step | node_type=core.manual_trigger | attempt=2 | max_attempts=3 | retry_in_seconds=4
+[2026-11-18 14:36:33] INFO     cliptora: Centralized logging enabled: C:\xampp\htdocs\CLIPTORA\storage\logs\cliptora.log
+[2026-11-18 14:36:33] INFO     cliptora.workflows.engine: Reused completed upstream output | node_id=core_schedule_trigger | previous_run_id=246
+[2026-11-18 14:36:33] INFO     cliptora.workflows.engine: Reused completed upstream output | node_id=media_probe | previous_run_id=246
+[2026-11-18 14:36:33] INFO     cliptora.workflows.engine: Reused completed upstream output | node_id=audio_extract | previous_run_id=246
+[2026-11-18 14:36:33] INFO     cliptora.workflows.engine: Reused completed upstream output | node_id=audio_transcribe | previous_run_id=246
+[2026-11-18 14:40:02] ERROR    cliptora.workflows.engine: Workflow node attempt failed | node_id=clip_voiceover_sync | node_type=video.clip_voiceover_sync | attempt=1 | retry_limit=5 | error_type=ValueError | error=Invalid credential reference or node provider
+Traceback (most recent call last):
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\Engine.py", line 584, in run_graph
+    with bind_for_node(execution_node):
+         ~~~~~~~~~~~~~^^^^^^^^^^^^^^^^
+  File "C:\Python314\Lib\contextlib.py", line 141, in __enter__
+    return next(self.gen)
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\Credentials.py", line 39, in bind_for_node
+    raise ValueError('Invalid credential reference or node provider')
+ValueError: Invalid credential reference or node provider
+[2026-11-18 14:40:02] ERROR    cliptora.workflows.engine: Workflow node attempt failed | node_id=clip_voiceover_sync | node_type=video.clip_voiceover_sync | attempt=2 | retry_limit=5 | error_type=ValueError | error=Invalid credential reference or node provider
+Traceback (most recent call last):
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\Engine.py", line 584, in run_graph
+    with bind_for_node(execution_node):
+         ~~~~~~~~~~~~~^^^^^^^^^^^^^^^^
+  File "C:\Python314\Lib\contextlib.py", line 141, in __enter__
+    return next(self.gen)
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\Credentials.py", line 39, in bind_for_node
+    raise ValueError('Invalid credential reference or node provider')
+ValueError: Invalid credential reference or node provider
+[2026-11-18 14:40:02] ERROR    cliptora.workflows.engine: Workflow node attempt failed | node_id=clip_voiceover_sync | node_type=video.clip_voiceover_sync | attempt=3 | retry_limit=5 | error_type=ValueError | error=Invalid credential reference or node provider
+Traceback (most recent call last):
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\Engine.py", line 584, in run_graph
+    with bind_for_node(execution_node):
+         ~~~~~~~~~~~~~^^^^^^^^^^^^^^^^
+  File "C:\Python314\Lib\contextlib.py", line 141, in __enter__
+    return next(self.gen)
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\Credentials.py", line 39, in bind_for_node
+    raise ValueError('Invalid credential reference or node provider')
+ValueError: Invalid credential reference or node provider
+[2026-11-18 14:40:02] ERROR    cliptora.workflows.engine: Workflow node attempt failed | node_id=clip_voiceover_sync | node_type=video.clip_voiceover_sync | attempt=4 | retry_limit=5 | error_type=ValueError | error=Invalid credential reference or node provider
+Traceback (most recent call last):
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\Engine.py", line 584, in run_graph
+    with bind_for_node(execution_node):
+         ~~~~~~~~~~~~~^^^^^^^^^^^^^^^^
+  File "C:\Python314\Lib\contextlib.py", line 141, in __enter__
+    return next(self.gen)
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\Credentials.py", line 39, in bind_for_node
+    raise ValueError('Invalid credential reference or node provider')
+ValueError: Invalid credential reference or node provider
+[2026-11-18 14:40:03] ERROR    cliptora.workflows.engine: Workflow node attempt failed | node_id=clip_voiceover_sync | node_type=video.clip_voiceover_sync | attempt=5 | retry_limit=5 | error_type=ValueError | error=Invalid credential reference or node provider
+Traceback (most recent call last):
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\Engine.py", line 584, in run_graph
+    with bind_for_node(execution_node):
+         ~~~~~~~~~~~~~^^^^^^^^^^^^^^^^
+  File "C:\Python314\Lib\contextlib.py", line 141, in __enter__
+    return next(self.gen)
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\Credentials.py", line 39, in bind_for_node
+    raise ValueError('Invalid credential reference or node provider')
+ValueError: Invalid credential reference or node provider
+[2026-11-18 14:40:03] ERROR    cliptora.workflows.engine: Workflow node attempt failed | node_id=clip_voiceover_sync | node_type=video.clip_voiceover_sync | attempt=6 | retry_limit=5 | error_type=ValueError | error=Invalid credential reference or node provider
+Traceback (most recent call last):
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\Engine.py", line 584, in run_graph
+    with bind_for_node(execution_node):
+         ~~~~~~~~~~~~~^^^^^^^^^^^^^^^^
+  File "C:\Python314\Lib\contextlib.py", line 141, in __enter__
+    return next(self.gen)
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\Credentials.py", line 39, in bind_for_node
+    raise ValueError('Invalid credential reference or node provider')
+ValueError: Invalid credential reference or node provider
+[2026-11-18 14:40:03] ERROR    cliptora.workflows.engine: Workflow node permanently failed | node_id=clip_voiceover_sync | node_type=video.clip_voiceover_sync | attempts=6 | elapsed_seconds=0.21 | error=Node clip_voiceover_sync failed after 6 attempt(s): Invalid credential reference or node provider
+[2026-11-18 14:41:12] INFO     cliptora: Centralized logging enabled: C:\xampp\htdocs\CLIPTORA\storage\logs\cliptora.log
+[2026-11-18 14:41:13] ERROR    cliptora.workflows.engine: Workflow node attempt failed | node_id=remote_step | node_type=core.manual_trigger | attempt=1 | retry_limit=2 | error_type=RuntimeError | error=Gemini API request failed (HTTP 503)
+Traceback (most recent call last):
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\Engine.py", line 592, in run_graph
+    candidate = node_executor(node_type)(
+        execution_node, deps, source, workspace,
+    )
+  File "C:\xampp\htdocs\CLIPTORA\backend\tests\test_workflow_retry_backoff.py", line 65, in flaky_executor
+    raise RuntimeError("Gemini API request failed (HTTP 503)")
+RuntimeError: Gemini API request failed (HTTP 503)
+[2026-11-18 14:41:13] WARNING  cliptora.workflows.engine: Transient workflow node failure; waiting before retry | node_id=remote_step | node_type=core.manual_trigger | attempt=1 | max_attempts=3 | retry_in_seconds=2
+[2026-11-18 14:41:13] ERROR    cliptora.workflows.engine: Workflow node attempt failed | node_id=remote_step | node_type=core.manual_trigger | attempt=2 | retry_limit=2 | error_type=RuntimeError | error=Gemini API request failed (HTTP 503)
+Traceback (most recent call last):
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\Engine.py", line 592, in run_graph
+    candidate = node_executor(node_type)(
+        execution_node, deps, source, workspace,
+    )
+  File "C:\xampp\htdocs\CLIPTORA\backend\tests\test_workflow_retry_backoff.py", line 65, in flaky_executor
+    raise RuntimeError("Gemini API request failed (HTTP 503)")
+RuntimeError: Gemini API request failed (HTTP 503)
+[2026-11-18 14:41:13] WARNING  cliptora.workflows.engine: Transient workflow node failure; waiting before retry | node_id=remote_step | node_type=core.manual_trigger | attempt=2 | max_attempts=3 | retry_in_seconds=4
+[2026-11-18 14:41:39] INFO     cliptora: Centralized logging enabled: C:\xampp\htdocs\CLIPTORA\storage\logs\cliptora.log
+[2026-11-18 14:41:39] ERROR    cliptora.workflows.engine: Workflow node attempt failed | node_id=remote_step | node_type=core.manual_trigger | attempt=1 | retry_limit=2 | error_type=RuntimeError | error=Gemini API request failed (HTTP 503)
+Traceback (most recent call last):
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\Engine.py", line 592, in run_graph
+    candidate = node_executor(node_type)(
+        execution_node, deps, source, workspace,
+    )
+  File "C:\xampp\htdocs\CLIPTORA\backend\tests\test_workflow_retry_backoff.py", line 65, in flaky_executor
+    raise RuntimeError("Gemini API request failed (HTTP 503)")
+RuntimeError: Gemini API request failed (HTTP 503)
+[2026-11-18 14:41:39] WARNING  cliptora.workflows.engine: Transient workflow node failure; waiting before retry | node_id=remote_step | node_type=core.manual_trigger | attempt=1 | max_attempts=3 | retry_in_seconds=2
+[2026-11-18 14:41:39] ERROR    cliptora.workflows.engine: Workflow node attempt failed | node_id=remote_step | node_type=core.manual_trigger | attempt=2 | retry_limit=2 | error_type=RuntimeError | error=Gemini API request failed (HTTP 503)
+Traceback (most recent call last):
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\Engine.py", line 592, in run_graph
+    candidate = node_executor(node_type)(
+        execution_node, deps, source, workspace,
+    )
+  File "C:\xampp\htdocs\CLIPTORA\backend\tests\test_workflow_retry_backoff.py", line 65, in flaky_executor
+    raise RuntimeError("Gemini API request failed (HTTP 503)")
+RuntimeError: Gemini API request failed (HTTP 503)
+[2026-11-18 14:41:39] WARNING  cliptora.workflows.engine: Transient workflow node failure; waiting before retry | node_id=remote_step | node_type=core.manual_trigger | attempt=2 | max_attempts=3 | retry_in_seconds=4
+[2026-11-18 14:41:57] INFO     cliptora: Centralized logging enabled: C:\xampp\htdocs\CLIPTORA\storage\logs\cliptora.log
+[2026-11-18 14:41:57] INFO     cliptora.workflows.engine: Reused completed upstream output | node_id=core_schedule_trigger | previous_run_id=247
+[2026-11-18 14:41:57] INFO     cliptora.workflows.engine: Reused completed upstream output | node_id=media_probe | previous_run_id=247
+[2026-11-18 14:41:57] INFO     cliptora.workflows.engine: Reused completed upstream output | node_id=audio_extract | previous_run_id=247
+[2026-11-18 14:41:57] INFO     cliptora.workflows.engine: Reused completed upstream output | node_id=audio_transcribe | previous_run_id=247
+[2026-11-18 14:42:04] ERROR    cliptora.workflows.engine: Workflow node attempt failed | node_id=ai_batch | node_type=ai.batch | attempt=1 | retry_limit=5 | error_type=RuntimeError | error=Batch stopped at chunk chunk_000001 after 1 attempt(s)
+Traceback (most recent call last):
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\services\context\AIBatchProcessor.py", line 772, in run
+    processor(
+    ~~~~~~~~~^
+        request_chunk,
+        ^^^^^^^^^^^^^^
+        context,
+        ^^^^^^^^
+    )
+    ^
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\services\context\ProviderAdapter.py", line 324, in process
+    result = executor(node_type)(
+        node,
+    ...<2 lines>...
+        self.workdir,
+    )
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\Node.py", line 410, in execute
+    return cls().execute(
+           ~~~~~~~~~~~~~^
+        operation, node, outputs, source, workdir
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\Node.py", line 74, in execute
+    return self._execute_once(
+           ~~~~~~~~~~~~~~~~~~^
+        operation, node, outputs, source, workdir
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\Node.py", line 162, in _execute_once
+    result = self.execute_operation(
+        operation, node, data_view, source, workdir
+    )
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\nodes\Gemini.py", line 156, in execute_operation
+    return self.message_model(node, outputs)
+           ~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\nodes\Gemini.py", line 1558, in message_model
+    response = GeminiNode._request(model, cfg, prompt, system)
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\nodes\Gemini.py", line 1068, in _request
+    raise GeminiNode._sanitize_api_error(exc.code, exc.read(4096), api_key) from None
+RuntimeError: Gemini API request failed (HTTP 503). This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later.
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\Engine.py", line 592, in run_graph
+    candidate = node_executor(node_type)(
+        execution_node, deps, source, workspace,
+    )
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\Node.py", line 410, in execute
+    return cls().execute(
+           ~~~~~~~~~~~~~^
+        operation, node, outputs, source, workdir
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\Node.py", line 74, in execute
+    return self._execute_once(
+           ~~~~~~~~~~~~~~~~~~^
+        operation, node, outputs, source, workdir
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\Node.py", line 162, in _execute_once
+    result = self.execute_operation(
+        operation, node, data_view, source, workdir
+    )
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\nodes\AIBatch.py", line 580, in execute_operation
+    result = processor.run(
+        copy.deepcopy(chunks),
+    ...<26 lines>...
+        strategy=strategy,
+    )
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\services\context\AIBatchProcessor.py", line 833, in run
+    raise RuntimeError(
+    ...<2 lines>...
+    ) from failure
+RuntimeError: Batch stopped at chunk chunk_000001 after 1 attempt(s)
+[2026-11-18 14:42:04] WARNING  cliptora.workflows.engine: Transient workflow node failure; waiting before retry | node_id=ai_batch | node_type=ai.batch | attempt=1 | max_attempts=6 | retry_in_seconds=2
+[2026-11-18 14:44:48] ERROR    cliptora.workflows.engine: Workflow node attempt failed | node_id=clip_voiceover_sync | node_type=video.clip_voiceover_sync | attempt=1 | retry_limit=5 | error_type=RuntimeError | error=Per-clip narration failed for group_0001_clip_0001_s001_copy0001. Completed instances are checkpointed: RuntimeError: Failed voiceover for group_0001_clip_0001_s001_copy0001: Speech 3.96s exceeds clip 2.08s; requires 1.90x, maximum 1.50x. Increase clip duration or shorten the narration; previous completed clip MP3s remain cached for retry
+Traceback (most recent call last):
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\nodes\EdgeTTS.py", line 602, in _clip_voiceovers
+    duration, original_duration = _publish_clip_mp3(
+                                  ~~~~~~~~~~~~~~~~~^
+        raw, target, clip_seconds, fit, max_speedup,
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\nodes\EdgeTTS.py", line 455, in _publish_clip_mp3
+    raise ValueError(
+    ...<3 lines>...
+    )
+ValueError: Speech 3.96s exceeds clip 2.08s; requires 1.90x, maximum 1.50x. Increase clip duration or shorten the narration
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\nodes\ClipInstances.py", line 369, in _sync
+    rendered = _synthesize(node, group, clip, previous, workdir)
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\nodes\ClipInstances.py", line 158, in _synthesize
+    result = _clip_voiceovers(tts_node, {"instance": {"clip_manifest": manifest}}, workdir)
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\nodes\EdgeTTS.py", line 638, in _clip_voiceovers
+    raise RuntimeError(
+    ...<2 lines>...
+    ) from problem
+RuntimeError: Failed voiceover for group_0001_clip_0001_s001_copy0001: Speech 3.96s exceeds clip 2.08s; requires 1.90x, maximum 1.50x. Increase clip duration or shorten the narration; previous completed clip MP3s remain cached for retry
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\Engine.py", line 592, in run_graph
+    candidate = node_executor(node_type)(
+        execution_node, deps, source, workspace,
+    )
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\Node.py", line 410, in execute
+    return cls().execute(
+           ~~~~~~~~~~~~~^
+        operation, node, outputs, source, workdir
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\Node.py", line 74, in execute
+    return self._execute_once(
+           ~~~~~~~~~~~~~~~~~~^
+        operation, node, outputs, source, workdir
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\Node.py", line 162, in _execute_once
+    result = self.execute_operation(
+        operation, node, data_view, source, workdir
+    )
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\nodes\ClipInstances.py", line 286, in execute_operation
+    return self._sync(node, manifest, source, workdir, minimum, target, maximum)
+           ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\nodes\ClipInstances.py", line 401, in _sync
+    raise RuntimeError(
+        f"Per-clip narration failed for {ident}. Completed instances are checkpointed: {error}"
+    ) from problem
+RuntimeError: Per-clip narration failed for group_0001_clip_0001_s001_copy0001. Completed instances are checkpointed: RuntimeError: Failed voiceover for group_0001_clip_0001_s001_copy0001: Speech 3.96s exceeds clip 2.08s; requires 1.90x, maximum 1.50x. Increase clip duration or shorten the narration; previous completed clip MP3s remain cached for retry
+[2026-11-18 14:45:24] ERROR    cliptora.workflows.engine: Workflow node attempt failed | node_id=clip_voiceover_sync | node_type=video.clip_voiceover_sync | attempt=2 | retry_limit=5 | error_type=RuntimeError | error=Per-clip narration failed for group_0001_clip_0001_s001_copy0001. Completed instances are checkpointed: RuntimeError: Gemini API request failed (HTTP 503). This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later.
+Traceback (most recent call last):
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\nodes\ClipInstances.py", line 367, in _sync
+    previous = _gemini_script(node, {"instance_id": ident}, prompt, source, workdir)
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\nodes\ClipInstances.py", line 116, in _gemini_script
+    result = executor("ai.gemini")(gemini, {}, source, workdir)
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\Node.py", line 410, in execute
+    return cls().execute(
+           ~~~~~~~~~~~~~^
+        operation, node, outputs, source, workdir
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\Node.py", line 74, in execute
+    return self._execute_once(
+           ~~~~~~~~~~~~~~~~~~^
+        operation, node, outputs, source, workdir
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\Node.py", line 162, in _execute_once
+    result = self.execute_operation(
+        operation, node, data_view, source, workdir
+    )
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\nodes\Gemini.py", line 156, in execute_operation
+    return self.message_model(node, outputs)
+           ~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\nodes\Gemini.py", line 1558, in message_model
+    response = GeminiNode._request(model, cfg, prompt, system)
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\nodes\Gemini.py", line 1068, in _request
+    raise GeminiNode._sanitize_api_error(exc.code, exc.read(4096), api_key) from None
+RuntimeError: Gemini API request failed (HTTP 503). This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later.
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\Engine.py", line 592, in run_graph
+    candidate = node_executor(node_type)(
+        execution_node, deps, source, workspace,
+    )
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\Node.py", line 410, in execute
+    return cls().execute(
+           ~~~~~~~~~~~~~^
+        operation, node, outputs, source, workdir
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\Node.py", line 74, in execute
+    return self._execute_once(
+           ~~~~~~~~~~~~~~~~~~^
+        operation, node, outputs, source, workdir
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\Node.py", line 162, in _execute_once
+    result = self.execute_operation(
+        operation, node, data_view, source, workdir
+    )
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\nodes\ClipInstances.py", line 286, in execute_operation
+    return self._sync(node, manifest, source, workdir, minimum, target, maximum)
+           ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\nodes\ClipInstances.py", line 401, in _sync
+    raise RuntimeError(
+        f"Per-clip narration failed for {ident}. Completed instances are checkpointed: {error}"
+    ) from problem
+RuntimeError: Per-clip narration failed for group_0001_clip_0001_s001_copy0001. Completed instances are checkpointed: RuntimeError: Gemini API request failed (HTTP 503). This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later.
+[2026-11-18 14:45:24] WARNING  cliptora.workflows.engine: Transient workflow node failure; waiting before retry | node_id=clip_voiceover_sync | node_type=video.clip_voiceover_sync | attempt=2 | max_attempts=6 | retry_in_seconds=4
+[2026-11-18 14:45:52] ERROR    cliptora.workflows.engine: Workflow node attempt failed | node_id=clip_voiceover_sync | node_type=video.clip_voiceover_sync | attempt=3 | retry_limit=5 | error_type=RuntimeError | error=Per-clip narration failed for group_0001_clip_0001_s001_copy0001. Completed instances are checkpointed: RuntimeError: Failed voiceover for group_0001_clip_0001_s001_copy0001: Speech 4.13s exceeds clip 2.08s; requires 1.98x, maximum 1.50x. Increase clip duration or shorten the narration; previous completed clip MP3s remain cached for retry
+Traceback (most recent call last):
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\nodes\EdgeTTS.py", line 602, in _clip_voiceovers
+    duration, original_duration = _publish_clip_mp3(
+                                  ~~~~~~~~~~~~~~~~~^
+        raw, target, clip_seconds, fit, max_speedup,
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\nodes\EdgeTTS.py", line 455, in _publish_clip_mp3
+    raise ValueError(
+    ...<3 lines>...
+    )
+ValueError: Speech 4.13s exceeds clip 2.08s; requires 1.98x, maximum 1.50x. Increase clip duration or shorten the narration
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\nodes\ClipInstances.py", line 369, in _sync
+    rendered = _synthesize(node, group, clip, previous, workdir)
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\nodes\ClipInstances.py", line 158, in _synthesize
+    result = _clip_voiceovers(tts_node, {"instance": {"clip_manifest": manifest}}, workdir)
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\nodes\EdgeTTS.py", line 638, in _clip_voiceovers
+    raise RuntimeError(
+    ...<2 lines>...
+    ) from problem
+RuntimeError: Failed voiceover for group_0001_clip_0001_s001_copy0001: Speech 4.13s exceeds clip 2.08s; requires 1.98x, maximum 1.50x. Increase clip duration or shorten the narration; previous completed clip MP3s remain cached for retry
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\Engine.py", line 592, in run_graph
+    candidate = node_executor(node_type)(
+        execution_node, deps, source, workspace,
+    )
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\Node.py", line 410, in execute
+    return cls().execute(
+           ~~~~~~~~~~~~~^
+        operation, node, outputs, source, workdir
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\Node.py", line 74, in execute
+    return self._execute_once(
+           ~~~~~~~~~~~~~~~~~~^
+        operation, node, outputs, source, workdir
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\Node.py", line 162, in _execute_once
+    result = self.execute_operation(
+        operation, node, data_view, source, workdir
+    )
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\nodes\ClipInstances.py", line 286, in execute_operation
+    return self._sync(node, manifest, source, workdir, minimum, target, maximum)
+           ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\nodes\ClipInstances.py", line 401, in _sync
+    raise RuntimeError(
+        f"Per-clip narration failed for {ident}. Completed instances are checkpointed: {error}"
+    ) from problem
+RuntimeError: Per-clip narration failed for group_0001_clip_0001_s001_copy0001. Completed instances are checkpointed: RuntimeError: Failed voiceover for group_0001_clip_0001_s001_copy0001: Speech 4.13s exceeds clip 2.08s; requires 1.98x, maximum 1.50x. Increase clip duration or shorten the narration; previous completed clip MP3s remain cached for retry
+[2026-11-18 14:46:23] ERROR    cliptora.workflows.engine: Workflow node attempt failed | node_id=clip_voiceover_sync | node_type=video.clip_voiceover_sync | attempt=4 | retry_limit=5 | error_type=RuntimeError | error=Per-clip narration failed for group_0001_clip_0001_s001_copy0001. Completed instances are checkpointed: RuntimeError: Failed voiceover for group_0001_clip_0001_s001_copy0001: Speech 3.72s exceeds clip 2.08s; requires 1.79x, maximum 1.50x. Increase clip duration or shorten the narration; previous completed clip MP3s remain cached for retry
+Traceback (most recent call last):
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\nodes\EdgeTTS.py", line 602, in _clip_voiceovers
+    duration, original_duration = _publish_clip_mp3(
+                                  ~~~~~~~~~~~~~~~~~^
+        raw, target, clip_seconds, fit, max_speedup,
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\nodes\EdgeTTS.py", line 455, in _publish_clip_mp3
+    raise ValueError(
+    ...<3 lines>...
+    )
+ValueError: Speech 3.72s exceeds clip 2.08s; requires 1.79x, maximum 1.50x. Increase clip duration or shorten the narration
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\nodes\ClipInstances.py", line 369, in _sync
+    rendered = _synthesize(node, group, clip, previous, workdir)
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\nodes\ClipInstances.py", line 158, in _synthesize
+    result = _clip_voiceovers(tts_node, {"instance": {"clip_manifest": manifest}}, workdir)
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\nodes\EdgeTTS.py", line 638, in _clip_voiceovers
+    raise RuntimeError(
+    ...<2 lines>...
+    ) from problem
+RuntimeError: Failed voiceover for group_0001_clip_0001_s001_copy0001: Speech 3.72s exceeds clip 2.08s; requires 1.79x, maximum 1.50x. Increase clip duration or shorten the narration; previous completed clip MP3s remain cached for retry
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\Engine.py", line 592, in run_graph
+    candidate = node_executor(node_type)(
+        execution_node, deps, source, workspace,
+    )
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\Node.py", line 410, in execute
+    return cls().execute(
+           ~~~~~~~~~~~~~^
+        operation, node, outputs, source, workdir
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\Node.py", line 74, in execute
+    return self._execute_once(
+           ~~~~~~~~~~~~~~~~~~^
+        operation, node, outputs, source, workdir
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\Node.py", line 162, in _execute_once
+    result = self.execute_operation(
+        operation, node, data_view, source, workdir
+    )
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\nodes\ClipInstances.py", line 286, in execute_operation
+    return self._sync(node, manifest, source, workdir, minimum, target, maximum)
+           ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\nodes\ClipInstances.py", line 401, in _sync
+    raise RuntimeError(
+        f"Per-clip narration failed for {ident}. Completed instances are checkpointed: {error}"
+    ) from problem
+RuntimeError: Per-clip narration failed for group_0001_clip_0001_s001_copy0001. Completed instances are checkpointed: RuntimeError: Failed voiceover for group_0001_clip_0001_s001_copy0001: Speech 3.72s exceeds clip 2.08s; requires 1.79x, maximum 1.50x. Increase clip duration or shorten the narration; previous completed clip MP3s remain cached for retry
+[2026-11-18 14:46:48] ERROR    cliptora.workflows.engine: Workflow node attempt failed | node_id=clip_voiceover_sync | node_type=video.clip_voiceover_sync | attempt=5 | retry_limit=5 | error_type=RuntimeError | error=Per-clip narration failed for group_0001_clip_0001_s001_copy0001. Completed instances are checkpointed: RuntimeError: Failed voiceover for group_0001_clip_0001_s001_copy0001: Speech 3.96s exceeds clip 2.08s; requires 1.90x, maximum 1.50x. Increase clip duration or shorten the narration; previous completed clip MP3s remain cached for retry
+Traceback (most recent call last):
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\nodes\EdgeTTS.py", line 602, in _clip_voiceovers
+    duration, original_duration = _publish_clip_mp3(
+                                  ~~~~~~~~~~~~~~~~~^
+        raw, target, clip_seconds, fit, max_speedup,
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\nodes\EdgeTTS.py", line 455, in _publish_clip_mp3
+    raise ValueError(
+    ...<3 lines>...
+    )
+ValueError: Speech 3.96s exceeds clip 2.08s; requires 1.90x, maximum 1.50x. Increase clip duration or shorten the narration
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\nodes\ClipInstances.py", line 369, in _sync
+    rendered = _synthesize(node, group, clip, previous, workdir)
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\nodes\ClipInstances.py", line 158, in _synthesize
+    result = _clip_voiceovers(tts_node, {"instance": {"clip_manifest": manifest}}, workdir)
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\nodes\EdgeTTS.py", line 638, in _clip_voiceovers
+    raise RuntimeError(
+    ...<2 lines>...
+    ) from problem
+RuntimeError: Failed voiceover for group_0001_clip_0001_s001_copy0001: Speech 3.96s exceeds clip 2.08s; requires 1.90x, maximum 1.50x. Increase clip duration or shorten the narration; previous completed clip MP3s remain cached for retry
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\Engine.py", line 592, in run_graph
+    candidate = node_executor(node_type)(
+        execution_node, deps, source, workspace,
+    )
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\Node.py", line 410, in execute
+    return cls().execute(
+           ~~~~~~~~~~~~~^
+        operation, node, outputs, source, workdir
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\Node.py", line 74, in execute
+    return self._execute_once(
+           ~~~~~~~~~~~~~~~~~~^
+        operation, node, outputs, source, workdir
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\Node.py", line 162, in _execute_once
+    result = self.execute_operation(
+        operation, node, data_view, source, workdir
+    )
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\nodes\ClipInstances.py", line 286, in execute_operation
+    return self._sync(node, manifest, source, workdir, minimum, target, maximum)
+           ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\nodes\ClipInstances.py", line 401, in _sync
+    raise RuntimeError(
+        f"Per-clip narration failed for {ident}. Completed instances are checkpointed: {error}"
+    ) from problem
+RuntimeError: Per-clip narration failed for group_0001_clip_0001_s001_copy0001. Completed instances are checkpointed: RuntimeError: Failed voiceover for group_0001_clip_0001_s001_copy0001: Speech 3.96s exceeds clip 2.08s; requires 1.90x, maximum 1.50x. Increase clip duration or shorten the narration; previous completed clip MP3s remain cached for retry
+[2026-11-18 14:47:18] ERROR    cliptora.workflows.engine: Workflow node attempt failed | node_id=clip_voiceover_sync | node_type=video.clip_voiceover_sync | attempt=6 | retry_limit=5 | error_type=RuntimeError | error=Per-clip narration failed for group_0001_clip_0001_s001_copy0001. Completed instances are checkpointed: RuntimeError: Failed voiceover for group_0001_clip_0001_s001_copy0001: Speech 3.74s exceeds clip 2.08s; requires 1.80x, maximum 1.50x. Increase clip duration or shorten the narration; previous completed clip MP3s remain cached for retry
+Traceback (most recent call last):
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\nodes\EdgeTTS.py", line 602, in _clip_voiceovers
+    duration, original_duration = _publish_clip_mp3(
+                                  ~~~~~~~~~~~~~~~~~^
+        raw, target, clip_seconds, fit, max_speedup,
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\nodes\EdgeTTS.py", line 455, in _publish_clip_mp3
+    raise ValueError(
+    ...<3 lines>...
+    )
+ValueError: Speech 3.74s exceeds clip 2.08s; requires 1.80x, maximum 1.50x. Increase clip duration or shorten the narration
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\nodes\ClipInstances.py", line 369, in _sync
+    rendered = _synthesize(node, group, clip, previous, workdir)
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\nodes\ClipInstances.py", line 158, in _synthesize
+    result = _clip_voiceovers(tts_node, {"instance": {"clip_manifest": manifest}}, workdir)
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\nodes\EdgeTTS.py", line 638, in _clip_voiceovers
+    raise RuntimeError(
+    ...<2 lines>...
+    ) from problem
+RuntimeError: Failed voiceover for group_0001_clip_0001_s001_copy0001: Speech 3.74s exceeds clip 2.08s; requires 1.80x, maximum 1.50x. Increase clip duration or shorten the narration; previous completed clip MP3s remain cached for retry
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\Engine.py", line 592, in run_graph
+    candidate = node_executor(node_type)(
+        execution_node, deps, source, workspace,
+    )
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\Node.py", line 410, in execute
+    return cls().execute(
+           ~~~~~~~~~~~~~^
+        operation, node, outputs, source, workdir
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\Node.py", line 74, in execute
+    return self._execute_once(
+           ~~~~~~~~~~~~~~~~~~^
+        operation, node, outputs, source, workdir
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\Node.py", line 162, in _execute_once
+    result = self.execute_operation(
+        operation, node, data_view, source, workdir
+    )
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\nodes\ClipInstances.py", line 286, in execute_operation
+    return self._sync(node, manifest, source, workdir, minimum, target, maximum)
+           ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\nodes\ClipInstances.py", line 401, in _sync
+    raise RuntimeError(
+        f"Per-clip narration failed for {ident}. Completed instances are checkpointed: {error}"
+    ) from problem
+RuntimeError: Per-clip narration failed for group_0001_clip_0001_s001_copy0001. Completed instances are checkpointed: RuntimeError: Failed voiceover for group_0001_clip_0001_s001_copy0001: Speech 3.74s exceeds clip 2.08s; requires 1.80x, maximum 1.50x. Increase clip duration or shorten the narration; previous completed clip MP3s remain cached for retry
+[2026-11-18 14:47:18] ERROR    cliptora.workflows.engine: Workflow node permanently failed | node_id=clip_voiceover_sync | node_type=video.clip_voiceover_sync | attempts=6 | elapsed_seconds=186.63 | error=Node clip_voiceover_sync failed after 6 attempt(s): Per-clip narration failed for group_0001_clip_0001_s001_copy0001. Completed instances are checkpointed: RuntimeError: Failed voiceover for group_0001_clip_0001_s001_copy0001: Speech 3.74s exceeds clip 2.08s; requires 1.80x, maximum 1.50x. Increase clip duration or shorten the narration; previous completed clip MP3s remain cached for retry
+[2026-11-18 14:48:18] INFO     cliptora: Centralized logging enabled: C:\xampp\htdocs\CLIPTORA\storage\logs\cliptora.log
+[2026-11-18 14:48:18] ERROR    cliptora.workflows.engine: Workflow node attempt failed | node_id=remote_step | node_type=core.manual_trigger | attempt=1 | retry_limit=2 | error_type=RuntimeError | error=Gemini API request failed (HTTP 503)
+Traceback (most recent call last):
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\Engine.py", line 592, in run_graph
+    candidate = node_executor(node_type)(
+        execution_node, deps, source, workspace,
+    )
+  File "C:\xampp\htdocs\CLIPTORA\backend\tests\test_workflow_retry_backoff.py", line 65, in flaky_executor
+    raise RuntimeError("Gemini API request failed (HTTP 503)")
+RuntimeError: Gemini API request failed (HTTP 503)
+[2026-11-18 14:48:18] WARNING  cliptora.workflows.engine: Transient workflow node failure; waiting before retry | node_id=remote_step | node_type=core.manual_trigger | attempt=1 | max_attempts=3 | retry_in_seconds=2
+[2026-11-18 14:48:18] ERROR    cliptora.workflows.engine: Workflow node attempt failed | node_id=remote_step | node_type=core.manual_trigger | attempt=2 | retry_limit=2 | error_type=RuntimeError | error=Gemini API request failed (HTTP 503)
+Traceback (most recent call last):
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\Engine.py", line 592, in run_graph
+    candidate = node_executor(node_type)(
+        execution_node, deps, source, workspace,
+    )
+  File "C:\xampp\htdocs\CLIPTORA\backend\tests\test_workflow_retry_backoff.py", line 65, in flaky_executor
+    raise RuntimeError("Gemini API request failed (HTTP 503)")
+RuntimeError: Gemini API request failed (HTTP 503)
+[2026-11-18 14:48:18] WARNING  cliptora.workflows.engine: Transient workflow node failure; waiting before retry | node_id=remote_step | node_type=core.manual_trigger | attempt=2 | max_attempts=3 | retry_in_seconds=4
+[2026-11-18 14:48:49] INFO     cliptora: Centralized logging enabled: C:\xampp\htdocs\CLIPTORA\storage\logs\cliptora.log
+[2026-11-18 14:48:49] INFO     cliptora.workflows.engine: Reused completed upstream output | node_id=core_schedule_trigger | previous_run_id=247
+[2026-11-18 14:48:49] INFO     cliptora.workflows.engine: Reused completed upstream output | node_id=media_probe | previous_run_id=247
+[2026-11-18 14:48:49] INFO     cliptora.workflows.engine: Reused completed upstream output | node_id=audio_extract | previous_run_id=247
+[2026-11-18 14:48:49] INFO     cliptora.workflows.engine: Reused completed upstream output | node_id=audio_transcribe | previous_run_id=247
+[2026-11-18 15:25:33] INFO     cliptora: Centralized logging enabled: C:\xampp\htdocs\CLIPTORA\storage\logs\cliptora.log
+[2026-11-18 15:25:33] INFO     cliptora: HTTP and exception logging installed
+[2026-11-18 15:25:33] INFO     uvicorn.error: Started server process [17232]
+[2026-11-18 15:25:33] INFO     uvicorn.error: Waiting for application startup.
+[2026-11-18 15:25:34] INFO     uvicorn.error: Application startup complete.
+[2026-11-18 15:25:43] INFO     cliptora.http: [request:90f33c22db54] GET /auth/me -> 200 (137.49 ms)
+[2026-11-18 15:25:43] INFO     cliptora.http: [request:b2bd22417279] GET /auth/me -> 200 (16.64 ms)
+[2026-11-18 15:25:44] INFO     cliptora.http: [request:c2b4a910d214] GET /projects/{project_id} -> 200 (115.80 ms)
+[2026-11-18 15:25:44] INFO     cliptora.http: [request:9e9bf1ef5c3f] GET /projects/{project_id} -> 200 (37.86 ms)
+[2026-11-18 15:25:44] INFO     cliptora.http: [request:cf69ba36c47b] GET /projects/{project_id}/timeline -> 200 (190.11 ms)
+[2026-11-18 15:25:44] INFO     cliptora.http: [request:8f0a2f47abdc] GET /projects/{project_id}/timeline -> 200 (54.10 ms)
+[2026-11-18 15:25:44] INFO     cliptora.http: [request:a34881e17c8c] GET /api/v1/workflow-type-catalog -> 200 (237.24 ms)
+[2026-11-18 15:25:44] INFO     cliptora.http: [request:f73c43e1e1ba] GET /api/v1/workflow-type-catalog -> 200 (80.96 ms)
+[2026-11-18 15:25:44] INFO     cliptora.http: [request:12c51169efeb] GET /workflows/templates -> 200 (208.23 ms)
+[2026-11-18 15:25:44] INFO     cliptora.http: [request:78ad22f05f62] GET /workflows/templates -> 200 (114.39 ms)
+[2026-11-18 15:25:44] INFO     cliptora.http: [request:724a1bd71a68] GET /workflows/catalog -> 200 (333.98 ms)
+[2026-11-18 15:25:45] INFO     cliptora.http: [request:df6650c844d0] GET /workflows/catalog -> 200 (204.09 ms)
+[2026-11-18 15:25:45] INFO     cliptora.http: [request:7f9d9273ff91] GET /workflows/{project_id}/sources -> 200 (567.98 ms)
+[2026-11-18 15:25:45] INFO     cliptora.http: [request:61fc55fae499] GET /workflows/{project_id}/definitions -> 200 (578.05 ms)
+[2026-11-18 15:25:45] INFO     cliptora.http: [request:e969d1afbe5e] GET /workflows/{project_id}/sources -> 200 (97.29 ms)
+[2026-11-18 15:25:45] INFO     cliptora.http: [request:ba0172e30924] GET /workflows/{project_id}/definitions -> 200 (532.27 ms)
+[2026-11-18 15:25:45] INFO     cliptora.http: [request:5a977ac4f288] GET /workflows/{project_id}/runs -> 200 (1134.39 ms)
+[2026-11-18 15:25:46] INFO     cliptora.http: [request:a12838572f63] GET /workflows/{project_id}/runs -> 200 (578.75 ms)
+[2026-11-18 15:25:46] INFO     cliptora.http: [request:ffcaf0f5d42e] GET /workflows/{project_id}/definitions/{definition_id}/versions -> 200 (535.08 ms)
+[2026-11-18 15:25:46] INFO     cliptora.http: [request:4484ffb8d0cc] GET /workflows/{project_id}/runs/{run_id}/artifacts/{node_id} -> 200 (182.33 ms)
+[2026-11-18 15:25:46] INFO     cliptora.http: [request:ec76f00433e0] GET /workflows/{project_id}/runs/{run_id}/artifacts/{node_id} -> 200 (184.85 ms)
+[2026-11-18 15:25:46] INFO     cliptora.http: [request:bfd420c48338] GET /workflows/{project_id}/runs/{run_id}/artifacts/{node_id} -> 200 (194.02 ms)
+[2026-11-18 15:25:46] INFO     cliptora.http: [request:373c9a549d04] GET /workflows/{project_id}/runs/{run_id}/artifacts/{node_id} -> 200 (76.36 ms)
+[2026-11-18 15:25:46] INFO     cliptora.http: [request:26021c494e94] GET /workflows/{project_id}/runs/{run_id}/artifacts/{node_id} -> 200 (80.15 ms)
+[2026-11-18 15:25:46] INFO     cliptora.http: [request:7a1bb0475257] GET /workflows/{project_id}/runs/{run_id}/artifacts/{node_id} -> 200 (85.37 ms)
+[2026-11-18 15:25:46] INFO     cliptora.http: [request:0ff032794ff9] GET /workflows/{project_id}/definitions/{definition_id}/versions -> 200 (211.18 ms)
+[2026-11-18 15:25:46] INFO     cliptora.http: [request:1ccab854145f] GET /workflows/{project_id}/runs/{run_id}/artifacts/{node_id} -> 200 (54.60 ms)
+[2026-11-18 15:25:46] INFO     cliptora.http: [request:a48853dc8aa9] GET /workflows/{project_id}/runs/{run_id}/artifacts/{node_id} -> 200 (54.60 ms)
+[2026-11-18 15:25:46] INFO     cliptora.http: [request:ca6ad2b5e832] GET /workflows/{project_id}/runs/{run_id}/artifacts/{node_id} -> 200 (58.09 ms)
+[2026-11-18 15:25:47] INFO     cliptora.http: [request:b02cd495e51e] GET /workflows/{project_id}/runs/{run_id}/artifacts/{node_id} -> 200 (48.29 ms)
+[2026-11-18 15:25:47] INFO     cliptora.http: [request:9d86e31f5ba0] GET /workflows/{project_id}/runs/{run_id}/artifacts/{node_id} -> 200 (49.95 ms)
+[2026-11-18 15:25:47] INFO     cliptora.http: [request:5099fef5d3cb] GET /workflows/{project_id}/runs/{run_id}/artifacts/{node_id} -> 200 (53.24 ms)
+[2026-11-18 15:25:47] INFO     cliptora.http: [request:2e31918570a8] GET /workflows/{project_id}/runs/{run_id}/artifacts/{node_id} -> 200 (62.15 ms)
+[2026-11-18 15:25:47] INFO     cliptora.http: [request:b41d26dc3acc] GET /workflows/{project_id}/runs/{run_id}/artifacts/{node_id} -> 200 (50.49 ms)
+[2026-11-18 15:25:47] INFO     cliptora.http: [request:db2e44a27f09] GET /workflows/{project_id}/runs/{run_id}/artifacts/{node_id} -> 200 (57.68 ms)
+[2026-11-18 15:25:47] INFO     cliptora.http: [request:989f4644ffd6] GET /workflows/{project_id}/runs/{run_id}/artifacts/{node_id} -> 200 (53.80 ms)
+[2026-11-18 15:25:47] INFO     cliptora.http: [request:1537e69e655f] GET /workflows/{project_id}/runs/{run_id}/artifacts/{node_id} -> 200 (58.74 ms)
+[2026-11-18 15:25:47] INFO     cliptora.http: [request:2ff587e2173c] GET /workflows/{project_id}/runs/{run_id}/artifacts/{node_id} -> 200 (60.63 ms)
+[2026-11-18 15:25:47] INFO     cliptora.http: [request:57dfff61bdde] GET /workflows/{project_id}/runs/{run_id}/artifacts/{node_id} -> 200 (71.95 ms)
+[2026-11-18 15:26:55] INFO     cliptora.http: [request:283a4df2de45] GET /workflows/{project_id}/runs -> 200 (402.87 ms)
+[2026-11-18 15:26:55] INFO     cliptora.http: [request:c59fc59a9221] GET /workflows/{project_id}/runs -> 200 (372.41 ms)
+[2026-11-18 15:27:00] WARNING  cliptora.http: [request:165a2d80cfcf] GET /workflows/{project_id}/runs/{run_id}/video -> 404 (26.82 ms)
+[2026-11-18 15:27:01] INFO     cliptora.http: [request:d4b043738c52] GET /workflows/{project_id}/runs/{run_id}/artifacts/{node_id} -> 200 (153.09 ms)
+[2026-11-18 15:27:01] INFO     cliptora.http: [request:e3685eb48c03] GET /workflows/{project_id}/runs/{run_id}/artifacts/{node_id} -> 200 (157.77 ms)
+[2026-11-18 15:27:01] INFO     cliptora.http: [request:1fdedc06adc0] GET /workflows/{project_id}/runs/{run_id}/artifacts/{node_id} -> 200 (167.14 ms)
+[2026-11-18 15:27:01] INFO     cliptora.http: [request:6a39eab2287f] GET /workflows/{project_id}/runs/{run_id}/artifacts/{node_id} -> 200 (162.78 ms)
+[2026-11-18 15:27:01] INFO     cliptora.http: [request:c292fb8a075e] GET /workflows/{project_id}/runs/{run_id}/artifacts/{node_id} -> 200 (170.20 ms)
+[2026-11-18 15:27:01] INFO     cliptora.http: [request:3851c619bc7b] GET /workflows/{project_id}/runs -> 200 (639.14 ms)
+[2026-11-18 15:27:03] INFO     cliptora.http: [request:8dc40b3639d5] GET /workflows/{project_id}/runs -> 200 (955.48 ms)
+[2026-11-18 15:27:03] INFO     cliptora.http: [request:11631f3fabab] GET /workflows/{project_id}/runs -> 200 (789.54 ms)
+[2026-11-18 15:27:04] INFO     cliptora.http: [request:8256ae4c1390] GET /workflows/{project_id}/runs -> 200 (542.80 ms)
+[2026-11-18 15:27:05] INFO     cliptora.http: [request:4adaf1a4230b] GET /workflows/{project_id}/runs -> 200 (530.65 ms)
+[2026-11-18 15:27:06] INFO     cliptora.http: [request:9a697c8f1f22] GET /workflows/{project_id}/runs -> 200 (593.74 ms)
+[2026-11-18 15:27:13] INFO     cliptora.http: [request:94c9024a60e4] GET /auth/csrf -> 200 (20.96 ms)
+[2026-11-18 15:27:13] INFO     cliptora.http: [request:40ec7ed9b06c] PUT /workflows/{project_id}/definitions/{definition_id} -> 200 (42.44 ms)
+[2026-11-18 15:27:14] INFO     cliptora.workflows.engine: Reused completed upstream output | node_id=core_schedule_trigger | previous_run_id=245
+[2026-11-18 15:27:14] INFO     cliptora.workflows.engine: Reused completed upstream output | node_id=media_probe | previous_run_id=245
+[2026-11-18 15:27:14] INFO     cliptora.workflows.engine: Reused completed upstream output | node_id=audio_extract | previous_run_id=245
+[2026-11-18 15:27:14] INFO     cliptora.workflows.engine: Reused completed upstream output | node_id=audio_transcribe | previous_run_id=245
+[2026-11-18 15:27:15] INFO     cliptora.http: [request:3135f9d90282] GET /workflows/{project_id}/runs/{run_id} -> 200 (117.94 ms)

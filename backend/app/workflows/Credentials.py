@@ -19,7 +19,7 @@ def bind_for_node(node:dict):
     settings=node.get('settings') or {}
     ident=settings.get('credential_id')
     node_type=str(node.get('type') or '')
-    if node_type=='ai.gemini':provider='gemini'
+    if node_type in ('ai.gemini', 'video.clip_voiceover_sync'):provider='gemini'
     elif node_type=='ai.ollama':provider='ollama'
     elif node_type in ('ai.openai','ai.agent'):provider='openai'
     elif node_type in ('ai.highlights','ai.summary') and (settings.get('mode')=='gemini'):

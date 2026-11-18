@@ -241,10 +241,19 @@ def _preview_timeline(manifest: dict, workdir: Path, cfg: dict) -> dict[str, Any
     the run's owned media folder; the browser never receives an arbitrary path.
     """
     workspace = Path(workdir).resolve()
-    allowed = (run_media_dir(workspace) / 'audio' / 'voiceovers').resolve()
+    try:
+        allowed = (run_media_dir(workspace) / 'audio' / 'voiceovers').resolve()
+    except ValueError:
+        # A manifest-only browser preview does not need run-owned media. Keep
+        # unit tests and offline planning usable; actual voice files still
+        # require the standard owned workflow workspace below.
+        allowed = (workspace / 'audio' / 'voiceovers').resolve()
     project_id = workspace.parent.parent.name
     run_id = workspace.name
-    if not project_id.isdecimal() or not run_id.isdecimal():
+    if (not project_id.isdecimal() or not run_id.isdecimal()) and any(
+        isinstance(clip.get('voiceover'), dict)
+        for group in manifest['groups'] for clip in group['clips']
+    ):
         raise ValueError('Preview requires a standard CLIPTORA run workspace')
 
     timeline: list[dict[str, Any]] = []

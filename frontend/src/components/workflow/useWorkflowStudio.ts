@@ -247,9 +247,9 @@ export function useWorkflowStudio({
 
   const [liveLoopView, setLiveLoopView] = useState(() => {
     try {
-      return window.localStorage.getItem('cliptora.workflow.live-loop') === 'true'
+      return window.localStorage.getItem('cliptora.workflow.live-loop') !== 'false'
     } catch {
-      return false
+      return true
     }
   })
 

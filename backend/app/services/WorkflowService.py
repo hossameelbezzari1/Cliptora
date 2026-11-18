@@ -736,7 +736,7 @@ class WorkflowService:
             if row_cred is None:
                 raise HTTPException(422, f'Credential for node {workflow_node["id"]} is missing or inaccessible')
             kind = workflow_node['type']
-            expected = ('gemini' if kind == 'ai.gemini' or (kind in ('ai.highlights','ai.summary') and cfg.get('mode') == 'gemini')
+            expected = ('gemini' if kind in ('ai.gemini', 'video.clip_voiceover_sync') or (kind in ('ai.highlights','ai.summary') and cfg.get('mode') == 'gemini')
                         else 'ollama' if kind == 'ai.ollama' else
                         str(cfg.get('provider') or 'openai') if kind.startswith('ai.') else None)
             if expected != row_cred.provider:
