@@ -11,12 +11,23 @@ export type WorkflowNode = {
 export type WorkflowDefinition = { id: number; name: string; nodes: WorkflowNode[]; version?: number; updated_at?: string }
 export type WorkflowVersion = { id: number; version: number; name: string; nodes: WorkflowNode[]; created_at: string }
 export type WorkflowTemplate = { key: string; name: string; description: string; nodes: WorkflowNode[] }
+export type WorkflowCatalogInput = {
+  name: string
+  type: string
+  accepts: string[]
+  binding?: string
+  title?: string
+  label?: string
+  description?: string
+  preview?: boolean
+}
 export type WorkflowCatalogItem = {
   type: string; label: string; group: string; settings: Record<string, unknown>
   status?: 'implemented' | 'planned' | 'unavailable'; priority?: 'P0' | 'P1'; icon?: string
   actions?: Array<string | { id: string; label: string; resource?: string; icon?: string }>
   action_parameters?: Record<string, Record<string, unknown>>
   source_picker?: boolean
+  inputs?: WorkflowCatalogInput[]
   input_types?: string[]; output_types?: string[]
   action_capabilities?: Record<string, { status: 'implemented' | 'unavailable'; group?: string; label?: string; reason?: string }>
   parameters_schema?: Record<string, unknown>; credentials?: string[]; backend_executor?: string | null

@@ -182,8 +182,8 @@ export function WorkflowTopbar({
   const workflowRuns = activeId === null
     ? []
     : runs.filter(
-        item => item.workflow_id === activeId,
-      )
+      item => item.workflow_id === activeId,
+    )
 
   // Prioritize an active execution.
   const activeWorkflowRun = workflowRuns.find(
@@ -195,15 +195,15 @@ export function WorkflowTopbar({
   // Find the most recent execution.
   const latestWorkflowRun = workflowRuns.length > 0
     ? [...workflowRuns].sort(
-        (a, b) => Number(b.id) - Number(a.id),
-      )[0]
+      (a, b) => Number(b.id) - Number(a.id),
+    )[0]
     : undefined
 
   // Use the selected run as a fallback if it belongs
   // to the currently selected workflow.
   const selectedWorkflowRun =
     run && activeId !== null &&
-    workflowRuns.some(item => item.id === run.id)
+      workflowRuns.some(item => item.id === run.id)
       ? run
       : undefined
 
@@ -290,8 +290,34 @@ export function WorkflowTopbar({
           Timeline
         </span>
       </button>
-
       <span className="hidden h-6 w-px bg-[#e5e7eb] dark:bg-[#1f2937] sm:block" />
+      {/* Undo / Redo */}
+      <div
+        className="flex shrink-0 items-center gap-1"
+        aria-label="Workflow edit history"
+      >
+        <button
+          type="button"
+          className="grid size-8 place-items-center rounded-lg text-[#52525b] transition-colors hover:bg-white hover:text-[#18181b] disabled:cursor-not-allowed disabled:opacity-30 dark:text-[#b8bec7] dark:hover:bg-cl-dark-panel dark:hover:text-[#f3f4f6]"
+          onClick={undo}
+          disabled={!canUndo || working || canvasDragging}
+          title="Undo (Ctrl+Z)"
+          aria-label="Undo"
+        >
+          <Undo2 size={17} />
+        </button>
+
+        <button
+          type="button"
+          className="grid size-8 place-items-center rounded-lg text-[#52525b] transition-colors hover:bg-white hover:text-[#18181b] disabled:cursor-not-allowed disabled:opacity-30 dark:text-[#b8bec7] dark:hover:bg-cl-dark-panel dark:hover:text-[#f3f4f6]"
+          onClick={redo}
+          disabled={!canRedo || working || canvasDragging}
+          title="Redo (Ctrl+Y)"
+          aria-label="Redo"
+        >
+          <Redo2 size={17} />
+        </button>
+      </div>
 
       {/* Workflow Name */}
       <div className="flex min-w-0 flex-1 items-center gap-2 lg:flex-initial">
@@ -354,11 +380,10 @@ export function WorkflowTopbar({
             setLiveLoopView(previous => !previous)
             setPage('nodes')
           }}
-          className={`inline-flex h-9 shrink-0 items-center gap-1.5 rounded-xl border px-2.5 text-[11px] font-semibold transition-colors ${
-            liveLoopView
-              ? 'border-violet-300 bg-violet-50 text-violet-700 dark:border-violet-700 dark:bg-violet-950/40 dark:text-violet-200'
-              : 'border-[#e5e7eb] bg-white text-[#626976] hover:bg-[#f6f4fb] dark:border-[#374151] dark:bg-cl-dark-panel dark:text-[#b8bec7]'
-          }`}
+          className={`inline-flex h-9 shrink-0 items-center gap-1.5 rounded-xl border px-2.5 text-[11px] font-semibold transition-colors ${liveLoopView
+            ? 'border-violet-300 bg-violet-50 text-violet-700 dark:border-violet-700 dark:bg-violet-950/40 dark:text-violet-200'
+            : 'border-[#e5e7eb] bg-white text-[#626976] hover:bg-[#f6f4fb] dark:border-[#374151] dark:bg-cl-dark-panel dark:text-[#b8bec7]'
+            }`}
         >
           {liveLoopView
             ? <Eye size={16} />
@@ -375,33 +400,7 @@ export function WorkflowTopbar({
 
         <ThemeToggle compact />
 
-        {/* Undo / Redo */}
-        <div
-          className="flex shrink-0 items-center gap-1 rounded-xl border border-[#ededf0] bg-[#fafafa] p-1 dark:border-[#374151] dark:bg-[#1f2937]"
-          aria-label="Workflow edit history"
-        >
-          <button
-            type="button"
-            className="grid size-8 place-items-center rounded-lg text-[#52525b] transition-colors hover:bg-white hover:text-[#18181b] disabled:cursor-not-allowed disabled:opacity-30 dark:text-[#b8bec7] dark:hover:bg-cl-dark-panel dark:hover:text-[#f3f4f6]"
-            onClick={undo}
-            disabled={!canUndo || working || canvasDragging}
-            title="Undo (Ctrl+Z)"
-            aria-label="Undo"
-          >
-            <Undo2 size={17} />
-          </button>
 
-          <button
-            type="button"
-            className="grid size-8 place-items-center rounded-lg text-[#52525b] transition-colors hover:bg-white hover:text-[#18181b] disabled:cursor-not-allowed disabled:opacity-30 dark:text-[#b8bec7] dark:hover:bg-cl-dark-panel dark:hover:text-[#f3f4f6]"
-            onClick={redo}
-            disabled={!canRedo || working || canvasDragging}
-            title="Redo (Ctrl+Y)"
-            aria-label="Redo"
-          >
-            <Redo2 size={17} />
-          </button>
-        </div>
 
         {/* Duplicate */}
         <button

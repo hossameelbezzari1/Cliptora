@@ -1,7 +1,7 @@
 
 """HTTP v1 route group; keeps existing /api/v1 contracts."""
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
 from app.http.controllers.AuthController import router as auth_router
@@ -15,7 +15,11 @@ from app.http.controllers.WorkflowController import router as workflow_router
 from app.http.controllers.CredentialsController import router as credentials_router
 from app.http.controllers.WorkflowExternalController import router as workflow_external_router
 
+from app.core.Security import current_user
 from app.workflows.ListNodes import get_nodes, get_families
+from app.services.GeneralAIModels import (
+    discover_models,
+)
 
 
 router = APIRouter(prefix="/api/v1")
@@ -53,8 +57,6 @@ def workflow_node_families():
 
 
 # DTE V3 — Backend remains the authoritative source of node contracts.
-# This is additive: existing workflow-node-list and workflow-node-families
-# endpoints retain their exact response shapes.
 class WorkflowTypeCompatibilityRequest(BaseModel):
     source_type: str = Field(min_length=1, max_length=128)
     target_type: str = Field(min_length=1, max_length=128)
@@ -64,16 +66,11 @@ class WorkflowTypeCompatibilityRequest(BaseModel):
 
 @router.get("/workflow-type-catalog", tags=["Workflows"])
 def workflow_type_catalog():
-    """Live structural contracts for the Workflow Canvas/Inspector.
-
-    Nodes without contracts are included as 'undeclared', not mislabelled as
-    compatible. A server reload is needed after changing Python node code.
-    """
+    """Return live structural contracts for the Workflow Canvas."""
     from app.workflows.Registry import node_metadata
     from app.workflows.TypeRegistry import node_type_catalog
 
-    metadata = node_metadata()
-    entries = node_type_catalog(metadata, include_unknown=True)
+    entries = node_type_catalog(node_metadata(), include_unknown=True)
     return {
         "version": 3,
         "nodes": entries,
@@ -86,11 +83,7 @@ def workflow_type_catalog():
 
 @router.post("/workflow-type-compatibility", tags=["Workflows"])
 def workflow_type_compatibility(body: WorkflowTypeCompatibilityRequest):
-    """Conservative static check of a proposed link between two node types.
-
-    No workflow execution, external requests, stored secrets or arbitrary
-    Python expressions. An unknown result never authorizes unsafe adaptation.
-    """
+    """Conservatively validate a proposed typed workflow connection."""
     from app.workflows.TypeEngine import TypeContractError
     from app.workflows.TypeRegistry import registered_connection_report
 
@@ -103,3 +96,56 @@ def workflow_type_compatibility(body: WorkflowTypeCompatibilityRequest):
         )
     except (TypeContractError, ValueError) as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@router.get(
+    "/ai-models",
+    tags=["AI Models"],
+    dependencies=[Depends(current_user)],
+)
+def available_ai_models(
+    provider: str = Query(
+        default="qwen",
+        pattern="^(qwen|jais|translategemma)$",
+    ),
+    source: str = Query(
+        default="local",
+        pattern="^(local|api)$",
+    ),
+):
+    """
+    Discover models for a selected AI node.
+
+    Local:
+        Scan models/<provider> recursively for GGUF.
+
+    API:
+        Query the configured provider /models endpoint.
+
+    API credentials are never returned to the browser.
+    """
+    try:
+        models = discover_models(
+            provider,
+            source,
+        )
+    except (ValueError, RuntimeError) as exc:
+        raise HTTPException(
+            status_code=422,
+            detail=str(exc),
+        ) from exc
+
+    return {
+        "provider": provider,
+        "source": source,
+        "models": [
+            {
+                "id": item["id"],
+                "name": item["name"],
+                "source": item["source"],
+                "size_bytes": item.get("size_bytes"),
+            }
+            for item in models
+        ],
+        "total": len(models),
+    }

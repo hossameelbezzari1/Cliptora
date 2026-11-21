@@ -64,6 +64,19 @@ type ModelOption = {
   description?: string
 }
 
+type DiscoveredModel = {
+  id: string
+  name: string
+  source: 'local' | 'api'
+  size_bytes?: number | null
+}
+
+const localAIProviderByType: Record<string, string> = {
+  'ai.qwen_local': 'qwen',
+  'ai.jais_local': 'jais',
+  'ai.translategemma_local': 'translategemma',
+}
+
 type Message = {
   role: string
   text: string
@@ -956,6 +969,10 @@ export function WorkflowSchemaParameters({
   hasAgentModel,
 }: WorkflowNodeParametersProps) {
   const settings = node.settings
+  const localAIProvider = localAIProviderByType[node.type] ?? ''
+  const localAIModelSource = settings.model_source === 'api'
+    ? 'api'
+    : 'local'
   const configuredProvider = String(settings.provider ?? '').toLowerCase()
   const provider = node.type === 'ai.batch'
     ? (configuredProvider === 'gemini' || configuredProvider === 'openai'
@@ -1069,7 +1086,7 @@ export function WorkflowSchemaParameters({
     setModels([])
     setModelsError('')
 
-    if (!credentialId || !provider) {
+    if (!localAIProvider && (!credentialId || !provider)) {
       setLoadingModels(false)
       return
     }
@@ -1077,6 +1094,27 @@ export function WorkflowSchemaParameters({
     setLoadingModels(true)
 
     try {
+      if (localAIProvider) {
+        const query = new URLSearchParams({
+          provider: localAIProvider,
+          source: localAIModelSource,
+        })
+        const result = await api<{
+          models: DiscoveredModel[]
+        }>(`/ai-models?${query.toString()}`)
+
+        if (request !== modelRequest.current) return
+
+        setModels([
+          ...new Set(
+            (Array.isArray(result.models) ? result.models : [])
+              .map(item => item?.id?.trim())
+              .filter((id): id is string => Boolean(id)),
+          ),
+        ])
+        return
+      }
+
       const result = await api<{ models: string[] }>(
         `/credentials/${credentialId}/models`,
       )
@@ -1109,7 +1147,12 @@ export function WorkflowSchemaParameters({
         setLoadingModels(false)
       }
     }
-  }, [credentialId, provider])
+  }, [
+    credentialId,
+    localAIModelSource,
+    localAIProvider,
+    provider,
+  ])
 
   useEffect(() => {
     void refreshCredentials()
@@ -1638,7 +1681,7 @@ export function WorkflowSchemaParameters({
           <div className="flex items-center justify-between">
             <Label>Model</Label>
 
-            {credentialId !== null && (
+            {(credentialId !== null || localAIProvider) && (
               <button
                 type="button"
                 className={smallButton}
@@ -1726,10 +1769,18 @@ export function WorkflowSchemaParameters({
             </p>
           )}
 
-          {credentialId === null && (
+          {!localAIProvider && credentialId === null && (
             <p className="text-[11px] text-[#888] dark:text-[#b8bec7]">
               Connect a credential to load the models
               available to your account.
+            </p>
+          )}
+
+          {localAIProvider && !loadingModels && !modelsError && modelList.length === 0 && (
+            <p className="text-[11px] leading-5 text-amber-700 dark:text-amber-300">
+              {localAIModelSource === 'local'
+                ? `No GGUF models found in models/${localAIProvider}. Add a model file, then refresh.`
+                : `No API models found. Configure ${localAIProvider.toUpperCase()}_API_BASE_URL and API key on the backend.`}
             </p>
           )}
 
@@ -1806,19 +1857,38 @@ export function WorkflowSchemaParameters({
           studio={studio}
           inputValue={inputValue}
           onChange={next => {
-            if (
+            if (localAIProvider && name === 'model_source' && next !== settings.model_source) {
+              if (studio) {
+                studio.updateNode(node.id, {
+                  settings: {
+                    ...settings,
+                    model_source: next,
+                    model: '',
+                  },
+                })
+              } else {
+                onChange('model_source', next)
+                onChange('model', '')
+              }
+            } else if (
               (node.type === 'ai.batch' || node.type === 'ai.chat_model') &&
               name === 'provider' &&
               next !== settings.provider
             ) {
-              studio.updateNode(node.id, {
-                settings: {
-                  ...settings,
-                  provider: next,
-                  credential_id: null,
-                  model: '',
-                },
-              })
+              if (studio) {
+                studio.updateNode(node.id, {
+                  settings: {
+                    ...settings,
+                    provider: next,
+                    credential_id: null,
+                    model: '',
+                  },
+                })
+              } else {
+                onChange('provider', next)
+                onChange('credential_id', null)
+                onChange('model', '')
+              }
             } else {
               onChange(name, next)
             }

@@ -12,7 +12,6 @@ import { createPortal } from 'react-dom'
 import {
   ChevronRight,
   GripVertical,
-  Layers3,
   ListFilter,
   Plus,
   Search,
@@ -98,6 +97,19 @@ function providerInfo(
 
   if (item.type === 'ai.ollama') {
     return { key: 'ollama', label: 'Ollama' }
+  }
+
+  const localAIProviders: Record<string, string> = {
+    'ai.qwen_local': 'Qwen',
+    'ai.jais_local': 'Jais',
+    'ai.translategemma_local': 'TranslateGemma',
+  }
+
+  if (localAIProviders[item.type]) {
+    return {
+      key: item.type,
+      label: localAIProviders[item.type],
+    }
   }
 
   if (triggerNode(item)) {
@@ -875,13 +887,6 @@ export function ToolLibrary({
         )}
       </section>
     )
-
-  const tabClass = (active: boolean) =>
-    `relative flex min-w-0 flex-1 items-center justify-center gap-2 whitespace-nowrap px-2 py-3 text-[13px] font-semibold transition-colors ${
-      active
-        ? 'text-[#28223a] after:absolute after:bottom-0 after:left-2 after:right-2 after:h-0.5 after:rounded-full after:bg-violet-500 dark:text-white'
-        : 'text-[#7d8491] hover:text-[#292d36] dark:text-[#aab0be] dark:hover:text-white'
-    }`
 
   return createPortal(
     <>

@@ -153,7 +153,7 @@ class GeminiNode(Node):
         if action not in {entry['id'] for entry in self.operations[operation]['actions']}:
             raise ValueError(f'Unsupported Gemini action: {action}')
         if action == 'message_model':
-            return self.message_model(node, outputs)
+            return self.message_model(node, outputs, workdir)
         if action in {'generate_image', 'create_file_search_store', 'list_file_search_stores', 'delete_file_search_store'}:
             return self.gemini_action({**cfg, 'action': action}, outputs)
         return self.run_action(node, outputs, source, workdir)
@@ -565,7 +565,6 @@ class GeminiNode(Node):
         result = {k: v for k, v in result.items() if v is not None}
         GeminiNode._progress(node, 'complete', 'Gemini analysis complete', 99)
         return result
-
     @staticmethod
     def _poll_operation(name: str, cfg: dict, node: dict) -> dict:
         if not re.fullmatch('fileSearchStores/[a-zA-Z0-9_-]{1,100}/(?:upload/)?operations/[a-zA-Z0-9_-]{1,150}', name):
@@ -658,7 +657,6 @@ class GeminiNode(Node):
         result.update(GeminiNode._extract_video_from_interaction(resp, workdir, node, cfg))
         GeminiNode._progress(node, 'generating_video', 'Interaction accepted; download with Download a video if not ready', 95)
         return result
-
     @staticmethod
     def _download_binary_google(uri: str, cfg: dict, target: Path) -> int:
         parsed = urllib.parse.urlsplit(uri)
@@ -1096,6 +1094,12 @@ class GeminiNode(Node):
             parts = candidate.get('content', {}).get('parts', [])
             message = ''.join((part['text'] for part in parts if isinstance(part, dict) and isinstance(part.get('text'), str)))
             if not message.strip():
+                # If output tokens were exhausted before JSON was emitted, let
+                # message_model retry with a larger limit.
+                if (str(candidate.get('finishReason') or '').upper() == 'MAX_TOKENS'
+                        and generation.get('responseMimeType') == 'application/json'):
+                    return {'text': '', 'usage': data.get('usageMetadata') or {},
+                            'finish_reason': 'MAX_TOKENS', 'raw': data}
                 raise ValueError(f"Gemini returned no text (finish reason: {candidate.get('finishReason', 'unknown')})")
             return {'text': message, 'usage': data.get('usageMetadata') or {}, 'finish_reason': candidate.get('finishReason'), 'raw': data}
         except (ValueError, TypeError, KeyError, AttributeError) as exc:
@@ -1228,10 +1232,29 @@ class GeminiNode(Node):
 
     @staticmethod
     def _json_content(value: str) -> Any:
+        """Parse a complete JSON response without guessing or inventing missing data.
+
+        Gemini occasionally wraps JSON in a Markdown code fence even when the
+        requested response MIME type is application/json. Remove only that
+        unambiguous wrapper. Truncated JSON must still fail, so the caller can
+        retry with a larger output-token allowance.
+        """
+        if not isinstance(value, str):
+            raise ValueError('Gemini response must be JSON text')
+        text = value.lstrip('\ufeff').strip()
+        fence = re.fullmatch(
+            r'```(?:json)?[ \t]*\r?\n(?P<body>.*?)\r?\n?```',
+            text,
+            flags=re.IGNORECASE | re.DOTALL,
+        )
+        if fence:
+            text = fence.group('body').strip()
         try:
-            return json.loads(value)
+            return json.loads(text)
         except json.JSONDecodeError as exc:
-            raise ValueError('Gemini response is not valid JSON. Enable JSON response or simplify the prompt.') from exc
+            raise ValueError(
+                f'Gemini response is not valid JSON at character {exc.pos}: {exc.msg}'
+            ) from exc
 
     @staticmethod
     def _select_highlights(raw: list[dict[str, Any]], words: list[dict[str, Any]], target_seconds: int, min_seconds: float, max_seconds: float, max_highlights: int) -> list[dict[str, Any]]:
@@ -1341,11 +1364,12 @@ class GeminiNode(Node):
         return result
 
     @staticmethod
-    def _highlights(node: dict[str, Any], cfg: dict[str, Any], outputs: dict[str, Any], model: str) -> dict[str, Any]:
-        """Run a single logical node across bounded real Gemini chunk requests.
+    def _highlights(node: dict[str, Any], cfg: dict[str, Any], outputs: dict[str, Any], model: str, workdir: Path | None = None) -> dict[str, Any]:
+        """Resume Gemini transcript highlights per successful chunk in one run.
 
-        Each request emits live per-chunk states for the existing Ghost UI. The
-        original node and workflow graph do not change. No artificial tasks.
+        No changes to node IDs, outputs, engine, or other provider operations.
+        Checkpoints live inside the current run's workdir and are invalidated
+        when the input chunk, prompt, model, or request configuration changes.
         """
         words = GeminiNode._upstream_words(outputs)
         target_seconds = GeminiNode._int_setting(cfg, 'target_duration', 120, 10, 7200)
@@ -1392,89 +1416,163 @@ class GeminiNode(Node):
                 'item_execution_live': state, 'force': force,
             })
 
-        emit('chunks_ready', f'{len(chunks)} Gemini transcript chunks queued')
-        provider_calls = 0
-        for i, chunk in enumerate(chunks):
-            task = tasks[i]
-            task['state'] = 'running'
-            task['started_at'] = now()
-            emit('analyzing_transcript', f'Analyzing Gemini chunk {i + 1}/{len(chunks)}')
+        checkpoint_folder: Path | None = None
+        if workdir is not None:
+            # Use a hash, not an untrusted node ID, for the checkpoint folder.
+            node_token = hashlib.sha256(str(node.get('id') or 'gemini').encode('utf-8')).hexdigest()[:20]
+            checkpoint_folder = Path(workdir).resolve() / '.gemini_highlights' / node_token
+            checkpoint_folder.mkdir(parents=True, exist_ok=True)
+
+        def load_checkpoint(index: int, fingerprint: str, low: int, high: int) -> dict[str, Any] | None:
+            if checkpoint_folder is None:
+                return None
+            path = checkpoint_folder / f'chunk_{index + 1:06d}.json'
             try:
-                lines = ' '.join(f"[{word['id']}] {word['text']}" for word in chunk)
-                prompt = (
-                    f'Editing goal: {goal}\n'
-                    f'Total desired final duration: {target_seconds} seconds. '
-                    f'Minimum clip {min_seconds} sec; maximum clip {max_seconds} sec. '
-                    f'Select up to {min(12, max_highlights)} meaningful continuous spoken excerpts '
-                    'from THIS CHUNK, in the chronological order of the source. '
-                    'Use ONLY actual word IDs present in this text. Do not invent events, '
-                    'word IDs, or scenes. The source is text-only and may not describe visuals. '
-                    'Prefer coherent sentence boundaries and preserve context. '
-                    'Return JSON with highlights array; score from 0 to 100 and a brief reason. '
-                    f'\n\nTRANSCRIPT:\n{lines}'
-                )
-                response = None
-                parsed = None
-                for attempt in range(1, retry_limit + 2):
-                    if provider_calls and request_delay:
-                        emit(
-                            'waiting_provider',
-                            f'Waiting {request_delay}s before Gemini API call '
-                            f'(chunk {i + 1}/{len(chunks)}, attempt {attempt})',
-                        )
-                        GeminiNode._wait_for_api_delay(node, request_delay)
-                    provider_calls += 1
-                    try:
-                        response = GeminiNode._request(
-                            model, cfg, prompt, system,
-                            json_schema=_HIGHLIGHTS_SCHEMA,
-                        )
-                        parsed = GeminiNode._json_content(response['text'])
-                        break
-                    except Exception as request_error:
-                        if (
-                            attempt > retry_limit
-                            or not GeminiNode._retryable_request_error(request_error)
-                        ):
-                            raise
-                        emit(
-                            'retrying_provider',
-                            f'Gemini chunk {i + 1}/{len(chunks)} failed; '
-                            f'retrying attempt {attempt + 1}/{retry_limit + 1}',
-                        )
-                if response is None or parsed is None:
-                    raise RuntimeError('Gemini request ended without a response')
-                if not isinstance(parsed, dict) or not isinstance(parsed.get('highlights'), list):
-                    raise ValueError('Gemini Highlights returned JSON without a highlights array')
-                low, high = chunk[0]['id'], chunk[-1]['id']
-                candidates = [
-                    item for item in parsed['highlights']
-                    if isinstance(item, dict)
-                    and str(item.get('start_word_id', '')).isdigit()
-                    and str(item.get('end_word_id', '')).isdigit()
-                    and low <= int(item['start_word_id']) <= int(item['end_word_id']) <= high
-                ]
-                proposals.extend(candidates)
-                usage = response.get('usage') or {}
-                prompt_tokens = int(usage.get('promptTokenCount') or 0)
-                response_tokens = int(usage.get('candidatesTokenCount') or 0)
-                input_tokens += prompt_tokens
-                output_tokens += response_tokens
-                diagnostics.append({
-                    'chunk_id': task['id'], 'word_start': low, 'word_end': high,
-                    'candidate_highlights': len(candidates),
-                    'input_tokens': prompt_tokens, 'output_tokens': response_tokens,
-                    'status': 'completed',
-                })
+                if path.is_symlink() or not path.is_file() or path.stat().st_size > 2_000_000:
+                    return None
+                stored = json.loads(path.read_text(encoding='utf-8'))
+                if not isinstance(stored, dict) or stored.get('fingerprint') != fingerprint:
+                    return None
+                candidates = stored.get('candidates')
+                if not isinstance(candidates, list) or len(candidates) > 500:
+                    return None
+                if any(not isinstance(item, dict) or
+                       type(item.get('start_word_id')) is not int or
+                       type(item.get('end_word_id')) is not int or
+                       not low <= item['start_word_id'] <= item['end_word_id'] <= high
+                       for item in candidates):
+                    return None
+                if any(type(stored.get(field)) is not int or stored[field] < 0
+                       for field in ('input_tokens', 'output_tokens')):
+                    return None
+                return stored
+            except (OSError, ValueError, TypeError):
+                return None
+
+        def save_checkpoint(index: int, data: dict[str, Any]) -> None:
+            if checkpoint_folder is None:
+                return
+            target = checkpoint_folder / f'chunk_{index + 1:06d}.json'
+            temporary = checkpoint_folder / f'.chunk_{index + 1:06d}_{os.urandom(8).hex()}.tmp'
+            try:
+                with temporary.open('w', encoding='utf-8') as handle:
+                    json.dump(data, handle, ensure_ascii=False, sort_keys=True, allow_nan=False)
+                    handle.flush()
+                    os.fsync(handle.fileno())
+                os.replace(temporary, target)
+            finally:
+                temporary.unlink(missing_ok=True)
+
+        emit('chunks_ready', f'{len(chunks)} Gemini transcript chunks queued')
+        last_provider_call: float | None = None
+        for i, chunk in enumerate(chunks):
+            if callable(node.get('_cancelled_callback')) and node['_cancelled_callback']():
+                raise RuntimeError('Gemini Highlights execution cancelled')
+            task = tasks[i]
+            low, high = chunk[0]['id'], chunk[-1]['id']
+            lines = ' '.join(f"[{word['id']}] {word['text']}" for word in chunk)
+            prompt = (
+                f'Editing goal: {goal}\n'
+                f'Total desired final duration: {target_seconds} seconds. '
+                f'Minimum clip {min_seconds} sec; maximum clip {max_seconds} sec. '
+                f'Select up to {min(12, max_highlights)} meaningful continuous spoken excerpts '
+                'from THIS CHUNK, in the chronological order of the source. '
+                'Use ONLY actual word IDs present in this text. Do not invent events, '
+                'word IDs, or scenes. The source is text-only and may not describe visuals. '
+                'Prefer coherent sentence boundaries and preserve context. '
+                'Return JSON with highlights array; score from 0 to 100 and a brief reason. '
+                f'\n\nTRANSCRIPT:\n{lines}'
+            )
+            fingerprint_input = {
+                'version': 1, 'model': model, 'settings': {
+                    key: value for key, value in cfg.items()
+                    if not str(key).startswith('__cliptora_')
+                },
+                'system_prompt': system, 'prompt': prompt, 'chunk': chunk,
+            }
+            fingerprint = hashlib.sha256(json.dumps(
+                fingerprint_input, ensure_ascii=False, sort_keys=True, allow_nan=False,
+            ).encode('utf-8')).hexdigest()
+            cached = load_checkpoint(i, fingerprint, low, high)
+            task['started_at'] = now()
+            if cached is not None:
+                candidates = cached['candidates']
+                prompt_tokens = cached['input_tokens']
+                response_tokens = cached['output_tokens']
+                task['cached'] = True
                 task['state'] = 'completed'
                 task['finished_at'] = now()
-                emit('analyzing_transcript', f'Gemini chunk {i + 1}/{len(chunks)} completed')
-            except Exception as exc:
-                task['state'] = 'failed'
-                task['finished_at'] = now()
-                task['error'] = f'{type(exc).__name__}: {str(exc)[:180]}'
-                emit('analyzing_transcript', f'Gemini chunk {i + 1}/{len(chunks)} failed')
-                raise
+                emit('reusing_chunk', f'Reused Gemini chunk {i + 1}/{len(chunks)}')
+            else:
+                task['state'] = 'running'
+                emit('analyzing_transcript', f'Analyzing Gemini chunk {i + 1}/{len(chunks)}')
+                try:
+                    response: dict[str, Any] | None = None
+                    parsed: Any = None
+                    for attempt in range(1, retry_limit + 2):
+                        if last_provider_call is not None and request_delay:
+                            remaining = request_delay - (time.monotonic() - last_provider_call)
+                            if remaining > 0:
+                                emit('waiting_provider', f'Waiting {remaining:.1f}s before Gemini API call')
+                                GeminiNode._wait_for_api_delay(node, remaining)
+                        if callable(node.get('_cancelled_callback')) and node['_cancelled_callback']():
+                            raise RuntimeError('Gemini Highlights execution cancelled')
+                        last_provider_call = time.monotonic()
+                        try:
+                            response = GeminiNode._request(
+                                model, cfg, prompt, system, json_schema=_HIGHLIGHTS_SCHEMA,
+                            )
+                            parsed = GeminiNode._json_content(response['text'])
+                            break
+                        except Exception as request_error:
+                            if attempt > retry_limit or not GeminiNode._retryable_request_error(request_error):
+                                raise
+                            # Exponential backoff on transient outages. Keep the
+                            # existing per-request minimum delay and cancellation.
+                            pause = min(180.0, max(float(request_delay), 20.0 * (2 ** (attempt - 1))))
+                            emit('retrying_provider',
+                                 f'Chunk {i + 1}/{len(chunks)}: Gemini busy (retry {attempt + 1}/{retry_limit + 1} in {pause:.0f}s)')
+                            GeminiNode._wait_for_api_delay(node, pause)
+                    if response is None or parsed is None:
+                        raise RuntimeError('Gemini request ended without a response')
+                    if not isinstance(parsed, dict) or not isinstance(parsed.get('highlights'), list):
+                        raise ValueError('Gemini Highlights returned JSON without a highlights array')
+                    candidates = [
+                        {**item, 'start_word_id': int(item['start_word_id']),
+                         'end_word_id': int(item['end_word_id'])}
+                        for item in parsed['highlights']
+                        if isinstance(item, dict)
+                        and str(item.get('start_word_id', '')).isdigit()
+                        and str(item.get('end_word_id', '')).isdigit()
+                        and low <= int(item['start_word_id']) <= int(item['end_word_id']) <= high
+                    ]
+                    usage = response.get('usage') or {}
+                    prompt_tokens = int(usage.get('promptTokenCount') or 0)
+                    response_tokens = int(usage.get('candidatesTokenCount') or 0)
+                    save_checkpoint(i, {
+                        'version': 1, 'fingerprint': fingerprint, 'candidates': candidates,
+                        'input_tokens': prompt_tokens, 'output_tokens': response_tokens,
+                        'created_at': now(),
+                    })
+                    task['state'] = 'completed'
+                    task['finished_at'] = now()
+                    emit('analyzing_transcript', f'Gemini chunk {i + 1}/{len(chunks)} completed')
+                except Exception as exc:
+                    task['state'] = 'failed'
+                    task['finished_at'] = now()
+                    task['error'] = f'{type(exc).__name__}: {str(exc)[:180]}'
+                    emit('analyzing_transcript', f'Gemini chunk {i + 1}/{len(chunks)} failed')
+                    raise
+
+            proposals.extend(candidates)
+            input_tokens += prompt_tokens
+            output_tokens += response_tokens
+            diagnostics.append({
+                'chunk_id': task['id'], 'word_start': low, 'word_end': high,
+                'candidate_highlights': len(candidates),
+                'input_tokens': prompt_tokens, 'output_tokens': response_tokens,
+                'status': 'completed', 'cached': cached is not None,
+            })
 
         highlights = GeminiNode._select_highlights(
             proposals, words, target_seconds, min_seconds, max_seconds, max_highlights
@@ -1515,14 +1613,14 @@ class GeminiNode(Node):
         }
 
     @staticmethod
-    def message_model(node: dict[str, Any], outputs: dict[str, Any]) -> dict[str, Any]:
+    def message_model(node: dict[str, Any], outputs: dict[str, Any], workdir: Path | None = None) -> dict[str, Any]:
         cfg = node.get('settings') or {}
         if not isinstance(cfg, dict):
             raise ValueError('Gemini node settings must be an object')
         model = GeminiNode._model_name(cfg)
         mode = str(cfg.get('output_mode') or 'text').lower()
         if mode == 'highlights':
-            return GeminiNode._highlights(node, cfg, outputs, model)
+            return GeminiNode._highlights(node, cfg, outputs, model, workdir)
         if mode not in ('text', 'json'):
             raise ValueError('output_mode must be text, json, or highlights')
         prompt = str(cfg.get('prompt') or '')
@@ -1553,20 +1651,112 @@ class GeminiNode(Node):
         if len(prompt) > 900000:
             raise ValueError('Gemini prompt exceeds 900K characters; use Highlights mode for automatic chunking')
         GeminiNode._notify(node, stage='requesting', message='Waiting for Gemini API response')
-        if mode == 'json':
+        expects_json = mode == 'json' or bool(cfg.get('output_content_as_json'))
+        if expects_json:
+            # Always request the provider's native JSON MIME type, not just a
+            # JSON-shaped answer in the prompt.
             cfg = {**cfg, 'output_content_as_json': True}
-        response = GeminiNode._request(model, cfg, prompt, system)
 
-        if cfg.get('simplify_output') is False:
-            return response['raw']
+        # Keep ordinary text responses and raw-result workflows unchanged.
+        if not expects_json or cfg.get('simplify_output') is False:
+            response = GeminiNode._request(model, cfg, prompt, system)
+            if cfg.get('simplify_output') is False:
+                return response['raw']
+            GeminiNode._notify(node, stage='finalizing', message='Gemini response received', progress=99)
+            return {'model': model, 'text': response['text'], 'usage': response['usage'],
+                    'finish_reason': response['finish_reason']}
 
-        result: dict[str, Any] = {'model': model, 'text': response['text'], 'usage': response['usage'], 'finish_reason': response['finish_reason']}
-        if mode == 'json' or bool(cfg.get('output_content_as_json')):
-            parsed = GeminiNode._json_content(response['text'])
-            result['json'] = parsed
-            if isinstance(parsed, dict):
-                for key, value in parsed.items():
-                    if key not in {'model', 'text', 'usage', 'finish_reason', 'json'}:
-                        result[key] = value
-        GeminiNode._notify(node, stage='finalizing', message='Gemini response received', progress=99)
+        # A JSON response can be syntactically incomplete when the model
+        # reaches maxOutputTokens. Retrying the same request with the same cap
+        # is unlikely to help. Increase tokens only when parsing fails; never
+        # silently repair or invent narration data.
+        request_cfg = dict(cfg)
+        request_prompt = prompt
+        json_limit = GeminiNode._int_setting(cfg, 'max_output_tokens', 2048, 128, 32768)
+        last_error: ValueError | None = None
+        response: dict[str, Any] | None = None
+        parsed: Any = None
+        json_attempts = 0
+        max_attempts = 4
+
+        for attempt in range(1, max_attempts + 1):
+            cancelled = node.get('_cancelled_callback')
+            if callable(cancelled) and cancelled():
+                raise RuntimeError('Gemini JSON request cancelled')
+
+            if attempt > 1:
+                delay = min(40, max(6, 5 * (2 ** (attempt - 1))))
+                GeminiNode._notify(
+                    node, stage='retrying_json',
+                    message=f'Gemini JSON retry {attempt}/{max_attempts}; '
+                            f'waiting {delay}s; output budget {json_limit} tokens',
+                )
+                GeminiNode._wait_for_api_delay(node, delay)
+
+            response = GeminiNode._request(model, request_cfg, request_prompt, system)
+            json_attempts = attempt
+            finish_reason = str(response.get('finish_reason') or 'UNKNOWN').upper()
+            try:
+                parsed = GeminiNode._json_content(response['text'])
+                last_error = None
+                break
+            except ValueError as exc:
+                last_error = exc
+                # A max-token cutoff is evidence of a truncated JSON document.
+                # If the cap is already at its maximum, retrying cannot fix it.
+                if finish_reason == 'MAX_TOKENS' and json_limit >= 32768:
+                    break
+                # Only retry a normal STOP response once: repeated malformed
+                # output needs a prompt/schema fix, not endless API requests.
+                if finish_reason != 'MAX_TOKENS' and attempt >= 2:
+                    break
+                if attempt == max_attempts:
+                    break
+
+                if finish_reason == 'MAX_TOKENS':
+                    json_limit = min(32768, max(json_limit + 1024, json_limit * 2))
+                    request_cfg['max_output_tokens'] = json_limit
+
+                # Preserve the original instructions, but explicitly demand a
+                # short, complete JSON object/array on subsequent attempts.
+                request_prompt = (
+                    prompt + '\n\nIMPORTANT: Respond with ONE complete valid JSON '
+                    'object or array only. No Markdown, explanation or trailing '
+                    'text. Close every quotation mark, bracket and brace. '
+                    'Keep fields concise enough to fit the available output tokens.'
+                )
+                GeminiNode._notify(
+                    node, stage='invalid_json',
+                    message=f'Gemini returned incomplete/invalid JSON '
+                            f'(finishReason={finish_reason}); retrying',
+                )
+
+        if last_error is not None:
+            assert response is not None
+            finish_reason = str(response.get('finish_reason') or 'UNKNOWN').upper()
+            if finish_reason == 'MAX_TOKENS':
+                raise ValueError(
+                    'Gemini JSON was truncated (finishReason=MAX_TOKENS) after '
+                    f'{json_attempts} attempt(s), last output budget '
+                    f'{json_limit} tokens. Increase Maximum Output Tokens '
+                    'or split the narration into smaller groups.'
+                ) from last_error
+            raise ValueError(
+                'Gemini returned invalid JSON after '
+                f'{json_attempts} attempt(s) (finishReason={finish_reason}). '
+                'Check conflicting instructions or reduce the number of groups '
+                'requested in one response.'
+            ) from last_error
+
+        assert response is not None
+        result: dict[str, Any] = {
+            'model': model, 'text': response['text'], 'usage': response['usage'],
+            'finish_reason': response['finish_reason'], 'json': parsed,
+        }
+        if isinstance(parsed, dict):
+            for key, value in parsed.items():
+                if key not in {'model', 'text', 'usage', 'finish_reason', 'json'}:
+                    result[key] = value
+        GeminiNode._notify(node, stage='finalizing', message='Gemini JSON response validated', progress=99)
         return result
+

@@ -516,6 +516,49 @@ def collect_reusable_outputs(
     best_missing = len(required) + 1
     best_score = -1
 
+    def score(values: dict[str, tuple]) -> int:
+        return sum(
+            100
+            if node["type"] == "audio.transcribe"
+            else 10
+            for node in current_nodes
+            if node["id"] in values
+        )
+
+    def compatible_union(
+        left: dict[str, tuple],
+        right: dict[str, tuple],
+    ) -> dict[str, tuple] | None:
+        """Combine independently verified branches from different runs.
+
+        Each candidate has already passed its own checkpoint chain.  Branches
+        may be joined only when their deepest shared checkpoint outputs are
+        identical.  Comparing the deepest shared nodes avoids rejecting the
+        same media artifact merely because its rebased run path differs.
+        """
+
+        shared = left.keys() & right.keys()
+
+        if not shared:
+            return None
+
+        depended_on = {
+            dependency
+            for node in current_nodes
+            if node["id"] in shared
+            for dependency in node["depends_on"]
+            if dependency in shared
+        }
+        frontier = shared - depended_on
+
+        if not frontier or any(
+            left[node_id][0] != right[node_id][0]
+            for node_id in frontier
+        ):
+            return None
+
+        return {**left, **right}
+
     for previous in previous_runs:
         candidate, reasons = _candidate(
             current_nodes,
@@ -526,30 +569,36 @@ def collect_reusable_outputs(
             target_id,
         )
 
-        missing_count = len(
-            required - candidate.keys()
-        )
+        choices = [(candidate, reasons)]
 
-        score = sum(
-            100
-            if node["type"] == "audio.transcribe"
-            else 10
-            for node in current_nodes
-            if node["id"] in candidate
-        )
+        if selected:
+            merged = compatible_union(selected, candidate)
 
-        if (
-            missing_count < best_missing
-            or (
-                missing_count == best_missing
-                and score > best_score
-            )
-        ):
-            selected = candidate
-            selected_reasons = reasons
+            if merged is not None:
+                merged_reasons = {
+                    **selected_reasons,
+                    **reasons,
+                }
+                for node_id in merged:
+                    merged_reasons.pop(node_id, None)
+                choices.append((merged, merged_reasons))
 
-            best_missing = missing_count
-            best_score = score
+        for values, value_reasons in choices:
+            missing_count = len(required - values.keys())
+            value_score = score(values)
+
+            if (
+                missing_count < best_missing
+                or (
+                    missing_count == best_missing
+                    and value_score > best_score
+                )
+            ):
+                selected = values
+                selected_reasons = value_reasons
+
+                best_missing = missing_count
+                best_score = value_score
 
         if (
             target_id is not None

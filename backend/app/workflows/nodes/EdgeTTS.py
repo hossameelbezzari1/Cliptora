@@ -1193,13 +1193,28 @@ def _cliptora_group_tts(node, outputs, workdir):
             )
 
         narrations = {}
-        for item in raw:
+        positional = all(
+            isinstance(item, dict)
+            and not item.get("group_id")
+            for item in raw
+        )
+
+        if positional and len(raw) != len(groups):
+            raise ValueError(
+                "Ordered AI narrations must match the video group count"
+            )
+
+        for index, item in enumerate(raw):
             if not isinstance(item, dict) or not isinstance(
                 item.get("text"), str
             ):
                 raise ValueError("Invalid narration item")
 
-            gid = str(item.get("group_id") or "")
+            gid = str(
+                groups[index].get("group_id")
+                if positional
+                else item.get("group_id") or ""
+            )
             if gid in narrations:
                 raise ValueError("Repeated group_id in AI narration")
             narrations[gid] = item["text"].strip()

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type KeyboardEvent as ReactKeyboardEvent } from 'react'
 import { createPortal } from 'react-dom'
-import { CircleAlert, LoaderCircle, Play, Save, Settings2, X, Plus, Search } from 'lucide-react'
+import { Check, CircleAlert, Copy, LoaderCircle, Play, Save, Settings2, X, Plus, Search } from 'lucide-react'
 import { api } from '../../lib/api'
 import type { WorkflowStudioState } from './useWorkflowStudio'
 import type { WorkflowRun } from './workflowTypes'
@@ -13,7 +13,6 @@ import { WorkflowNodeSettings } from './editor/WorkflowNodeSettings'
 import { WorkflowDynamicTypePanel } from './editor/WorkflowDynamicTypePanel'
 import type { DteSchema } from './types/dteContracts'
 import { WorkflowNodeSideRail } from './editor/WorkflowNodeSideRail'
-import { NodeProgress } from './editor/NodeProgress'
 type Props = {
   studio: WorkflowStudioState
   onClose: () => void
@@ -46,6 +45,12 @@ export function WorkflowNodeEditor({ studio, onClose, onExecuteStep, onManageCre
   const [openAIConfigured, setOpenAIConfigured] = useState<boolean | null>(null)
   const [geminiConfigured, setGeminiConfigured] = useState<boolean | null>(null)
   const [copyStatus, setCopyStatus] = useState('')
+  const [parameterSearchOpen, setParameterSearchOpen] = useState(false)
+  const [parameterSearch, setParameterSearch] = useState('')
+  const [parameterSearchIndex, setParameterSearchIndex] = useState(0)
+  const [copiedPanel, setCopiedPanel] = useState(false)
+  const parameterContentRef = useRef<HTMLDivElement>(null)
+  const copiedPanelTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const dataRequestRef = useRef(0)
   const layoutRef = useRef<HTMLDivElement>(null)
   const toolStackRef = useRef<HTMLDivElement>(null)
@@ -336,7 +341,16 @@ export function WorkflowNodeEditor({ studio, onClose, onExecuteStep, onManageCre
             setLocalError(typeof result.error === 'string' ? result.error : inspectedRun.error ?? 'Node execution failed.')
           }
         }
-        if (!result && inspectedRun.state === 'failed' && dataRequestRef.current === request) {
+        // A newly added node is not part of older persisted runs. Do not show
+        // the workflow-level failure inside every node editor; only attribute
+        // it to this node when the backend explicitly identifies it as the
+        // current failing node.
+        if (
+          !result &&
+          inspectedRun.state === 'failed' &&
+          inspectedRun.current_node === selectedId &&
+          dataRequestRef.current === request
+        ) {
           setLocalError(inspectedRun.error || 'Workflow execution failed before this node produced output.')
         }
       }
@@ -349,7 +363,7 @@ export function WorkflowNodeEditor({ studio, onClose, onExecuteStep, onManageCre
     } finally {
       if (dataRequestRef.current === request) setLoadingData(false)
     }
-  }, [dependencies, projectId, result?.state, result?.artifact, inspectedRun?.id, inspectedRun?.state, inspectedRun?.error, selectedId, selected?.type, isManualTrigger])
+  }, [dependencies, projectId, result?.state, result?.artifact, inspectedRun?.id, inspectedRun?.state, inspectedRun?.current_node, inspectedRun?.error, selectedId, selected?.type, isManualTrigger])
   useEffect(() => { void loadData(); return () => { dataRequestRef.current += 1 } }, [loadData])
   useEffect(() => { const onKey = (e: KeyboardEvent) => { if (e.key !== 'Escape') return; if (agentMoreOpen) setAgentMoreOpen(null); else onClose() }; document.addEventListener('keydown', onKey); return () => document.removeEventListener('keydown', onKey) }, [onClose, agentMoreOpen])
   const execute = async () => {
@@ -390,12 +404,46 @@ export function WorkflowNodeEditor({ studio, onClose, onExecuteStep, onManageCre
     (agentPortPicker === 'chat_model' ? item.type === 'ai.chat_model' : agentPortPicker === 'memory' ? /memory/i.test(item.type) :
       agentPortPicker === 'tool' ? item.type !== 'ai.agent' && item.type !== 'ai.chat_model' && !/trigger/i.test(item.type) : false) &&
     `${item.label} ${item.type}`.toLowerCase().includes(agentPortSearch.toLowerCase()))
+  // Search visible form labels and values in the currently open tab.
+  const searchParameters = useCallback(() => {
+    const root = parameterContentRef.current
+    const query = parameterSearch.trim().toLowerCase()
+    if (!root || !query) return
+    const all = Array.from(root.querySelectorAll<HTMLElement>('label, p, span, button, input, textarea, select'))
+    const matches = all.filter(element => {
+      const value = element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement || element instanceof HTMLSelectElement
+        ? `${element.value} ${element.textContent ?? ''}`
+        : element.textContent ?? ''
+      return element.getClientRects().length > 0 && value.toLowerCase().includes(query)
+    })
+    if (!matches.length) return
+    const target = matches[parameterSearchIndex % matches.length]
+    target.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    target.classList.add('outline', 'outline-2', 'outline-violet-400', 'outline-offset-2')
+    window.setTimeout(() => target.classList.remove('outline', 'outline-2', 'outline-violet-400', 'outline-offset-2'), 1500)
+    setParameterSearchIndex(index => index + 1)
+  }, [parameterSearch, parameterSearchIndex])
+  useEffect(() => { setParameterSearchIndex(0) }, [parameterSearch, tab, selectedId])
+  useEffect(() => () => { if (copiedPanelTimer.current) clearTimeout(copiedPanelTimer.current) }, [])
+  const copyActiveTab = useCallback(async () => {
+    if (!selected) return
+    // Copy the actual settings values rather than the rendered UI labels.
+    const data = tab === 'parameters'
+      ? { id: selected.id, type: selected.type, depends_on: selected.depends_on, settings: selected.settings }
+      : { when: selected.when, retry_limit: selected.retry_limit, cache: selected.cache }
+    try {
+      await navigator.clipboard.writeText(JSON.stringify(data, null, 2))
+      setCopiedPanel(true)
+      if (copiedPanelTimer.current) clearTimeout(copiedPanelTimer.current)
+      copiedPanelTimer.current = setTimeout(() => setCopiedPanel(false), 1800)
+    } catch { setLocalError('Clipboard permission required.') }
+  }, [selected, tab])
   const executeDisabled = working || testing || !hasAgentModel ||
     (requiresOpenAI && openAIConfigured === false) || (requiresGemini && geminiConfigured === false)
   if (!selected) return null
   const view = <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/60 p-1 sm:p-5" onMouseDown={e => { if (e.target === e.currentTarget) onClose() }}>
     <div className="relative h-[min(92dvh,960px)] w-full max-w-[1780px] lg:w-[calc(100%-104px)]">
-    <div role="dialog" aria-modal="true" aria-label={`${title} node configuration`} className="flex h-full w-full flex-col overflow-visible rounded-2xl border border-[#d5d5d5] dark:border-[#374151] bg-white dark:bg-cl-dark-panel text-[#292929] dark:text-[#f3f4f6] shadow-[0_35px_110px_#0005]">
+    <div role="dialog" aria-modal="true" aria-label={`${title} node configuration`} className="flex h-full w-full flex-col overflow-hidden rounded-2xl border border-[#d5d5d5] dark:border-[#374151] bg-white dark:bg-cl-dark-panel text-[#292929] dark:text-[#f3f4f6] shadow-[0_35px_110px_#0005]">
       <header className="relative flex min-h-[48px] shrink-0 items-center justify-between gap-3 border-b border-[#e6e6e6] dark:border-[#374151] dark:bg-cl-dark-panel px-4 py-0.5">
         <div className="flex min-w-0 flex-1 items-center gap-2.5">
           <span className="shrink-0"><WorkflowToolIcon label={title} type={selected.type} size={23} /></span>
@@ -443,7 +491,7 @@ export function WorkflowNodeEditor({ studio, onClose, onExecuteStep, onManageCre
         </div>
       </header>
       <nav aria-label="Node editor sections" className="flex shrink-0 items-center justify-around border-b border-[#e5e5e5] dark:border-[#374151] bg-white dark:bg-cl-dark-panel px-1 py-1 lg:hidden">{(isEntryTrigger ? ['parameters', 'output'] as const : ['input', 'parameters', 'output'] as const).map(panel => <button key={panel} type="button" onClick={() => setMobilePanel(panel)} className={`rounded-lg px-3 py-2 text-xs font-semibold capitalize ${mobilePanel === panel ? 'bg-violet-100 dark:bg-violet-950/40 text-violet-800 dark:text-violet-300' : 'text-[#888] dark:text-[#b8bec7]'}`}>{panel}</button>)}</nav>
-      <div ref={layoutRef} className="flex min-h-0 flex-1 overflow-visible lg:grid" style={{
+      <div ref={layoutRef} className="flex min-h-0 flex-1 rounded-b-2xl overflow-visible lg:grid" style={{
         gridTemplateColumns: isEntryTrigger
           ? `${triggerParametersWidth}fr 9px ${100 - triggerParametersWidth}fr`
           : `${panelSizes[0]}fr 9px ${panelSizes[1]}fr 9px ${panelSizes[2]}fr`
@@ -454,16 +502,23 @@ export function WorkflowNodeEditor({ studio, onClose, onExecuteStep, onManageCre
         {!isEntryTrigger && <WorkflowNodePanelDivider side="input" onPointerDown={onResizePointerDown} onKeyDown={onResizeKeyDown} />}
         <section className={`${mobilePanel === 'parameters' ? 'flex' : 'hidden'} ${agentNode ? 'relative z-30' : ''} min-h-0 min-w-0 w-full flex-col bg-white dark:bg-cl-dark-panel lg:flex`}>
           <div className="flex h-[54px] shrink-0 items-center justify-between gap-2 border-b border-[#e5e5e5] dark:border-[#374151] px-4">
-            <div className="flex h-full gap-5">{(['parameters', 'settings'] as const).map(t => <button type="button" key={t} onClick={() => setTab(t)} className={`relative text-[13px] font-medium capitalize ${tab === t ? 'text-[#202020] dark:text-[#f3f4f6] after:absolute after:bottom-0 after:left-0 after:h-[2px] after:w-full after:bg-[#202020] dark:after:bg-white' : 'text-[#666] dark:text-[#b8bec7]'}`}>{t}</button>)}</div>
-            <button type="button" disabled={(!onExecuteStep && !isManualTrigger) || testing || working || !hasAgentModel || (requiresOpenAI && openAIConfigured === false) || (requiresGemini && geminiConfigured === false)} onClick={() => { if (onExecuteStep) void execute(); else if (isManualTrigger) void start() }} title={!hasAgentModel ? 'Connect a Chat Model to the required Chat Model port first.' : requiresOpenAI && openAIConfigured === false ? 'Configure an OpenAI credential first.' : requiresGemini && geminiConfigured === false ? 'Select a saved Gemini credential in this node first.' : !onExecuteStep ? 'Single-node execution requires a backend executor; Run workflow is available.' : 'Execute this node only'} className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-[#242424] px-4 py-2 text-[13px] font-semibold text-white transition-colors hover:bg-[#383838] disabled:cursor-not-allowed disabled:opacity-45 dark:bg-[#e8e8e8] dark:text-[#202020] dark:hover:bg-white">{testing ? <LoaderCircle size={15} className="animate-spin" /> : <Play size={14} />} Execute step</button>
+            <div className="flex h-full min-w-0 gap-4">{(['parameters', 'settings'] as const).map(t => <button type="button" key={t} onClick={() => setTab(t)} className={`relative text-[13px] font-medium capitalize ${tab === t ? 'text-[#202020] dark:text-[#f3f4f6] after:absolute after:bottom-0 after:left-0 after:h-[2px] after:w-full after:bg-[#202020] dark:after:bg-white' : 'text-[#666] dark:text-[#b8bec7]'}`}>{t}</button>)}</div>
+            <div className="flex shrink-0 items-center gap-1.5">
+              {parameterSearchOpen && <input autoFocus type="search" aria-label={`Search ${tab}`} placeholder="Search..." value={parameterSearch} onChange={e => setParameterSearch(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') searchParameters(); if (e.key === 'Escape') { e.stopPropagation(); setParameterSearchOpen(false); setParameterSearch('') } }} className="h-8 w-[min(130px,16vw)] min-w-0 rounded-lg border border-[#dedee3] bg-white px-2 text-xs outline-none focus:border-violet-400 dark:border-[#414753] dark:bg-cl-dark-panel dark:text-white" />}
+              <button type="button" title={`Search ${tab}`} aria-label={`Search ${tab}`} onClick={() => { if (!parameterSearchOpen) setParameterSearchOpen(true); else if (parameterSearch.trim()) searchParameters(); else setParameterSearchOpen(false) }} className="grid size-8 shrink-0 place-items-center rounded-lg border border-[#e5e5e5] text-[#555] transition-colors hover:bg-[#f5f5f7] dark:border-[#414753] dark:text-white dark:hover:bg-[#374151]"><Search size={16}/></button>
+              <div className="relative">
+                <button type="button" title={`Copy ${tab} JSON`} aria-label={`Copy ${tab} JSON`} onClick={() => void copyActiveTab()} className={`grid size-8 shrink-0 place-items-center rounded-lg border transition-colors ${copiedPanel ? 'border-emerald-300 bg-emerald-50 text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300' : 'border-[#e5e5e5] text-[#555] hover:bg-[#f5f5f7] dark:border-[#414753] dark:text-white dark:hover:bg-[#374151]'}`}>{copiedPanel ? <Check size={16}/> : <Copy size={16}/>}</button>
+                {copiedPanel && <span role="status" aria-live="polite" className="pointer-events-none absolute right-0 top-[calc(100%+7px)] z-50 flex items-center gap-1 whitespace-nowrap rounded-lg border border-emerald-200 bg-emerald-50 px-2 py-1.5 text-xs font-medium text-emerald-700 shadow-md dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300"><Check size={12}/>Copied</span>}
+              </div>
+              <button type="button" disabled={(!onExecuteStep && !isManualTrigger) || testing || working || !hasAgentModel || (requiresOpenAI && openAIConfigured === false) || (requiresGemini && geminiConfigured === false)} onClick={() => { if (onExecuteStep) void execute(); else if (isManualTrigger) void start() }} title={!hasAgentModel ? 'Connect a Chat Model to the required Chat Model port first.' : requiresOpenAI && openAIConfigured === false ? 'Configure an OpenAI credential first.' : requiresGemini && geminiConfigured === false ? 'Select a saved Gemini credential in this node first.' : !onExecuteStep ? 'Single-node execution requires a backend executor; Run workflow is available.' : 'Execute this node only'} className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-[#242424] px-3 py-2 text-[12px] font-semibold text-white transition-colors hover:bg-[#383838] disabled:cursor-not-allowed disabled:opacity-45 dark:bg-[#e8e8e8] dark:text-[#202020] dark:hover:bg-white">{testing ? <LoaderCircle size={15} className="animate-spin" /> : <Play size={14} />} <span className="hidden sm:inline">Execute step</span></button>
+            </div>
           </div>
-          <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-5 py-5 [scrollbar-width:thin]">
+          <div ref={parameterContentRef} className="min-h-0 flex-1 space-y-5 overflow-y-auto px-5 py-5 [scrollbar-width:thin]">
             {localError && <div role="alert" className="flex gap-2 rounded-lg border border-red-200 dark:border-red-900/70 bg-red-50 dark:bg-red-950/40 p-3 text-[12px] text-red-700 dark:text-red-300"><CircleAlert size={16} className="shrink-0" />{localError}</div>}
-            <NodeProgress run={inspectedRun} nodeId={selected.id} label={title} />
             {requiresOpenAI && openAIConfigured === false && <div role="alert" className="flex gap-2 rounded-lg border border-amber-300 dark:border-amber-900/70 bg-amber-50 dark:bg-amber-950/35 p-3 text-[12px] leading-5 text-amber-900 dark:text-amber-300"><CircleAlert size={16} className="mt-0.5 shrink-0" /><span><strong className="block">OpenAI API key is not configured</strong>Add <code>OPENAI_API_KEY</code> to the backend environment, then recreate the backend container. Model execution stays disabled until the secret is available.</span></div>}
             {requiresGemini && geminiConfigured === false && <div role="alert" className="flex gap-2 rounded-lg border border-amber-300 dark:border-amber-900/70 bg-amber-50 dark:bg-amber-950/35 p-3 text-[12px] leading-5 text-amber-900 dark:text-amber-300"><CircleAlert size={16} className="mt-0.5 shrink-0" /><span><strong className="block">Google Gemini credential is not selected</strong>Use Connect or select an existing saved credential in Parameters, then save the workflow. API keys are stored encrypted in MySQL.</span></div>}
             {tab === 'parameters' && typeUpstream.length > 0 && !agentNode && (
-              <section className="space-y-3 border-t border-[#e7e7e7] pt-4 dark:border-[#374151]">
+              <section className="space-y-3">
                 <div className="flex items-center justify-between gap-3">
                   <div className="min-w-0">
                     <p className="text-[13px] font-semibold text-[#343434] dark:text-white">Dynamic Type Engine</p>

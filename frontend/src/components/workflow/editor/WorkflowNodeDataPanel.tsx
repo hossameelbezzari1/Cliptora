@@ -1,5 +1,5 @@
-import { useState, type ReactNode, type PointerEvent as ReactPointerEvent, type KeyboardEvent as ReactKeyboardEvent } from 'react'
-import { ArrowRight, ChevronDown, ChevronRight, Copy, GripVertical, LoaderCircle, Play, RefreshCw, Search, X, Zap } from 'lucide-react'
+import { useEffect, useRef, useState, type ReactNode, type PointerEvent as ReactPointerEvent, type KeyboardEvent as ReactKeyboardEvent } from 'react'
+import { ArrowRight, ChevronDown, ChevronRight, Check, Copy, GripVertical, LoaderCircle, Play, RefreshCw, Search, X, Zap } from 'lucide-react'
 import { WorkflowToolIcon } from '../WorkflowToolIcon'
 import { fileUrl } from '../../../lib/api'
 import { WorkflowNodeInputTree, WorkflowVariablesContext } from './WorkflowNodeInputTree'
@@ -88,13 +88,16 @@ function SchemaBranch({ name, value, level = 0 }: { name: string; value: unknown
   </div>
 }
 
-function DataInspector({ value, view, label, query, onCopy }: { value: unknown; view: DataView; label: string; query: string; onCopy: () => void }) {
+function DataInspector({ value, view, label, query, onCopy, copied }: { value: unknown; view: DataView; label: string; query: string; onCopy: () => void; copied: boolean }) {
   if (value == null) return <EmptyData title={`No ${label.toLowerCase()} data`} message="Run the workflow to inspect actual execution data." />
   const rows = dataRows(value)
   const q = query.toLowerCase().trim()
   const matchingRows = q ? rows.filter(row => JSON.stringify(row).toLowerCase().includes(q)) : rows
   if (view === 'json') return <div className="relative min-h-0 p-4">
-    <button type="button" onClick={onCopy} title="Copy JSON" aria-label={`Copy ${label} JSON`} className="absolute right-5 top-5 grid size-8 place-items-center rounded-full border border-[#e3e3e3] dark:border-[#374151] bg-white dark:bg-cl-dark-panel text-[#555] dark:text-[#b8bec7] shadow-sm hover:bg-[#efefef] dark:hover:bg-[#1f2937]"><Copy size={15} /></button>
+    <div className="absolute right-5 top-5 z-10 flex items-center gap-2">
+      {copied && <span role="status" aria-live="polite" className="flex items-center gap-1 rounded-lg border border-emerald-200 bg-emerald-50 px-2 py-1.5 text-xs font-medium text-emerald-700 shadow-sm dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300"><Check size={13}/>Copied</span>}
+      <button type="button" onClick={onCopy} title={copied ? 'Copied' : 'Copy JSON'} aria-label={`Copy ${label} JSON`} className={`grid size-8 place-items-center rounded-full border shadow-sm transition-colors ${copied ? 'border-emerald-300 bg-emerald-50 text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300' : 'border-[#e3e3e3] bg-white text-[#555] hover:bg-[#efefef] dark:border-[#374151] dark:bg-cl-dark-panel dark:text-[#b8bec7] dark:hover:bg-[#1f2937]'}`}>{copied ? <Check size={15}/> : <Copy size={15}/>}</button>
+    </div>
     <div className="overflow-auto pr-10"><JsonSyntax value={q ? matchingRows : value}/></div>
   </div>
   if (view === 'table') {
@@ -154,6 +157,10 @@ export function WorkflowNodeDataPanel({ side, studio, mobilePanel, inputValue, o
   const [dataSearchOpen, setDataSearchOpen] = useState(false)
   const [selectedInputId, setSelectedInputId] = useState('')
   const [showNextNodes, setShowNextNodes] = useState(true)
+  const [copiedJson, setCopiedJson] = useState(false)
+  const copyTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  useEffect(() => () => { if (copyTimer.current) clearTimeout(copyTimer.current) }, [])
+  useEffect(() => { setCopiedJson(false) }, [view, side, selectedInputId, selected?.id])
   const left = side === 'input'
   const inputSources: InspectorSource[] = (selected?.depends_on ?? []).map(id => {
     const node = nodes.find(node => node.id === id)
@@ -201,8 +208,16 @@ export function WorkflowNodeDataPanel({ side, studio, mobilePanel, inputValue, o
     : 'Node execution'
 
   const copyData = async (copySide: 'input' | 'output', data: unknown) => {
-    try { await navigator.clipboard.writeText(formatJSON(data)); onCopyStatus(`${copySide.toUpperCase()} JSON copied`) }
-    catch { onCopyStatus('Clipboard permission required') }
+    try {
+      await navigator.clipboard.writeText(formatJSON(data))
+      setCopiedJson(true)
+      onCopyStatus(`${copySide.toUpperCase()} JSON copied`)
+      if (copyTimer.current) clearTimeout(copyTimer.current)
+      copyTimer.current = setTimeout(() => setCopiedJson(false), 1800)
+    } catch {
+      setCopiedJson(false)
+      onCopyStatus('Clipboard permission required')
+    }
   }
 
   const infoTabs = () => <div role="tablist" aria-label={`${side} data view`} className="flex shrink-0 items-center rounded-lg bg-[#e9e9eb] dark:bg-[#1f2937] p-[3px]">
@@ -213,7 +228,7 @@ export function WorkflowNodeDataPanel({ side, studio, mobilePanel, inputValue, o
     >{mode === 'json' ? 'JSON' : titleize(mode)}</button>)}
   </div>
 
-  return <section className={`min-h-0 min-w-0 w-full flex-col overflow-hidden bg-[#f7f7f7] dark:bg-[#1f2937] ${mobilePanel === side ? 'flex' : 'hidden'} lg:flex`} aria-label={`${side.toUpperCase()} data`}>
+  return <section className={`min-h-0 min-w-0 w-full flex-col overflow-hidden rounded-b-2xl bg-[#f7f7f7] dark:bg-[#1f2937] ${mobilePanel === side ? 'flex' : 'hidden'} lg:flex`} aria-label={`${side.toUpperCase()} data`}>
     <div className="flex min-h-[54px] shrink-0 items-center justify-between gap-2 border-b border-[#e3e3e3] dark:border-[#374151] px-3">
       <span className="text-[12px] font-medium tracking-[0.13em] text-[#777] dark:text-[#b8bec7]">{side.toUpperCase()}</span>
       <div className="flex min-w-0 items-center gap-2">
@@ -268,7 +283,7 @@ export function WorkflowNodeDataPanel({ side, studio, mobilePanel, inputValue, o
       </div>}
 
     <div id={`cliptora-node-${side}-viewer`} role="tabpanel" aria-label={`${side.toUpperCase()} ${titleize(view)} view`}
-      data-view={view} className="min-h-0 flex-1 overflow-y-auto [scrollbar-width:thin]">
+      data-view={view} className="min-h-0 flex-1 overflow-y-auto rounded-b-2xl [scrollbar-width:thin]">
 
       {left && view === 'schema' && inputSources.length > 0 &&
         <WorkflowNodeInputTree studio={studio} inputValue={inputValue} query={query} />}
@@ -282,7 +297,7 @@ export function WorkflowNodeDataPanel({ side, studio, mobilePanel, inputValue, o
       {left && view !== 'schema' && <>
         {isSourcePreview && <p className="border-b border-[#e9e9e9] dark:border-[#374151] px-4 py-2 text-[11px] leading-5 text-[#777] dark:text-[#b8bec7]">Selected video source · preview metadata, not execution output</p>}
         {loadingData && !known ? <div className="flex min-h-[250px] items-center justify-center gap-2 text-xs text-[#888] dark:text-[#b8bec7]"><LoaderCircle size={16} className="animate-spin" /> Loading data…</div>
-          : known ? <DataInspector value={value} view={view} label={side} query={query} onCopy={() => void copyData(side, value)} />
+          : known ? <DataInspector value={value} view={view} label={side} query={query} onCopy={() => void copyData(side, value)} copied={copiedJson} />
             : <EmptyData title={`No input ${view === 'json' ? 'JSON' : 'table'} data`} message="Execute previous nodes to load real input data." />}
       </>}
 
@@ -316,7 +331,7 @@ export function WorkflowNodeDataPanel({ side, studio, mobilePanel, inputValue, o
                 projectId={studio.projectId}
                 runId={studio.run?.id}
               />
-            : <DataInspector value={value} view={view} label={side} query={query} onCopy={() => void copyData(side, value)} />)
+            : <DataInspector value={value} view={view} label={side} query={query} onCopy={() => void copyData(side, value)} copied={copiedJson} />)
             : waitingForOutput ? <div className="px-5 py-8 text-center text-[12px] leading-6 text-[#777] dark:text-[#b8bec7]">The output JSON will appear automatically when this node finishes.</div>
             : <EmptyData
                 title={isEntryTrigger ? 'No trigger output' : 'No output data'}

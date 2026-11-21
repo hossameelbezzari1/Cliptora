@@ -93,6 +93,8 @@ import type { WorkflowStudioState } from './useWorkflowStudio'
 import type { WorkflowNode } from './workflowTypes'
 import { btn } from './workflowUI'
 import { WorkflowToolIcon } from './WorkflowToolIcon'
+import { NodeDetailsPanel } from './NodeDetailsPanel'
+import { WorkflowDetailsPanel } from './WorkflowDetailsPanel'
 import {
   flowNodeTypes,
   WorkflowQuickAddContext,
@@ -828,496 +830,6 @@ const workflowNodeTypes = {
   'cliptora-ghost': GhostExecutionCard,
 }
 
-type WorkflowJsonView = 'definition' | 'snapshot'
-type WorkflowInspectorSection = 'overview' | 'json'
-type InspectorTab = 'node' | 'workflow'
-type EditableWorkflowDefinition = { name: string; nodes: WorkflowNode[] }
-type WorkflowJsonResult = {
-  data: EditableWorkflowDefinition | null
-  error: string
-  source: 'definition' | 'snapshot' | 'nodes'
-  warnings: string[]
-}
-
-const WORKFLOW_WHEN_VALUES = new Set<WorkflowNode['when']>([
-  'always', 'has_video', 'has_transcript', 'ai_enabled', 'condition_true',
-  'condition_false', 'route_0', 'route_1', 'route_2', 'route_3',
-  'route_4', 'route_fallback',
-])
-
-/** Validate the editable save payload before updating live canvas state. */
-function parseEditableWorkflowJson(
-  raw: string,
-  currentName: string,
-  currentNodes: WorkflowNode[],
-): WorkflowJsonResult {
-  const fail = (error: string): WorkflowJsonResult => ({
-    data: null, error, source: 'definition', warnings: [],
-  })
-  let decoded: unknown
-  try { decoded = JSON.parse(raw) }
-  catch (err) { return fail(`Invalid JSON: ${err instanceof Error ? err.message : String(err)}`) }
-
-  const isObject = (v: unknown): v is Record<string, unknown> =>
-    typeof v === 'object' && v !== null && !Array.isArray(v)
-  const root = isObject(decoded) ? decoded : null
-  const snapshot = root?.workflow
-  const source: WorkflowJsonResult['source'] = Array.isArray(decoded)
-    ? 'nodes' : isObject(snapshot) && Array.isArray(snapshot.nodes)
-      ? 'snapshot' : 'definition'
-  const payload = source === 'snapshot' ? snapshot as Record<string, unknown> : root
-  const rawNodes = source === 'nodes' ? decoded : payload?.nodes
-  if (!Array.isArray(rawNodes)) return fail('Expected { "name": "...", "nodes": [...] }, a Full Snapshot, or an array of nodes.')
-  if (rawNodes.length > 100) return fail('This workflow exceeds the current 100-node limit.')
-  const rawName = payload?.name
-  if (rawName !== undefined && typeof rawName !== 'string') return fail('Workflow name must be a string.')
-  const name = typeof rawName === 'string' ? rawName.trim() : currentName.trim()
-  if (!name) return fail('Workflow name cannot be empty.')
-  if (name.length > 160) return fail('Workflow name exceeds 160 characters.')
-
-  const previousById = new Map(currentNodes.map(node => [node.id, node]))
-  const nodeIds = new Set<string>()
-  const nodes: WorkflowNode[] = []
-  const warnings: string[] = []
-  for (const [index, item] of rawNodes.entries()) {
-    const n = index + 1
-    if (!isObject(item)) return fail(`Node #${n} must be an object.`)
-    if (typeof item.id !== 'string' || !item.id.trim()) return fail(`Node #${n} needs a nonempty string id.`)
-    const id = item.id
-    if (nodeIds.has(id)) return fail(`Duplicate node ID: ${id}`)
-    nodeIds.add(id)
-    if (typeof item.type !== 'string' || !item.type.trim()) return fail(`Node ${id}: type must be a nonempty string.`)
-    if (!Array.isArray(item.depends_on) || !item.depends_on.every(dep => typeof dep === 'string')) {
-      return fail(`Node ${id}: depends_on must be an array of node ID strings.`)
-    }
-    if (!isObject(item.settings)) return fail(`Node ${id}: settings must be a JSON object.`)
-    if (item.when !== undefined &&
-      (typeof item.when !== 'string' || !WORKFLOW_WHEN_VALUES.has(item.when as WorkflowNode['when']))) {
-      return fail(`Node ${id}: invalid when value (${String(item.when)}).`)
-    }
-    if (item.retry_limit !== undefined && (!Number.isInteger(item.retry_limit) || (item.retry_limit as number) < 0)) {
-      return fail(`Node ${id}: retry_limit must be a nonnegative integer.`)
-    }
-    if (item.cache !== undefined && typeof item.cache !== 'boolean') return fail(`Node ${id}: cache must be true or false.`)
-    if (item.position !== undefined &&
-      (!isObject(item.position) || typeof item.position.x !== 'number' ||
-        !Number.isFinite(item.position.x) || typeof item.position.y !== 'number' || !Number.isFinite(item.position.y))) {
-      return fail(`Node ${id}: position must have finite numeric x and y.`)
-    }
-    const previous = previousById.get(id)
-    // Preserve previous locations/conditions when omitted; place new nodes separately.
-    const position = isObject(item.position)
-      ? item.position as WorkflowNode['position']
-      : previous?.position ?? { x: 100 + index * 270, y: 100 }
-    nodes.push({
-      ...item,
-      id,
-      type: item.type,
-      depends_on: [...item.depends_on] as string[],
-      settings: item.settings,
-      when: (item.when ?? previous?.when ?? 'always') as WorkflowNode['when'],
-      position,
-    } as WorkflowNode)
-  }
-
-  for (const node of nodes) {
-    if (node.depends_on.includes(node.id)) return fail(`Node ${node.id} cannot depend on itself.`)
-    for (const dep of node.depends_on) {
-      if (!nodeIds.has(dep)) return fail(`Node ${node.id} references missing dependency: ${dep}`)
-    }
-    if (new Set(node.depends_on).size !== node.depends_on.length) {
-      return fail(`Node ${node.id} contains duplicate dependency IDs.`)
-    }
-  }
-  // Reject cycles, because React Flow may show them but the workflow executor cannot safely run them.
-  const graph = new Map(nodes.map(node => [node.id, node.depends_on]))
-  const visited = new Set<string>()
-  const visiting = new Set<string>()
-  const checkCycle = (id: string): boolean => {
-    if (visiting.has(id)) return true
-    if (visited.has(id)) return false
-    visiting.add(id)
-    for (const dep of graph.get(id) ?? []) {
-      if (checkCycle(dep)) return true
-    }
-    visiting.delete(id)
-    visited.add(id)
-    return false
-  }
-  for (const node of nodes) if (checkCycle(node.id)) return fail(`Cyclic dependency detected near ${node.id}.`)
-
-  if (source === 'snapshot') warnings.push('Full Snapshot detected: run history and derived edges will not be imported. Connections come from nodes.depends_on and settings.')
-  if (source === 'nodes') warnings.push('Nodes array detected: keeping the current workflow name.')
-  return { data: { name, nodes }, error: '', source, warnings }
-}
-
-function describeWorkflowDiff(previous: WorkflowNode[], next: WorkflowNode[]) {
-  const old = new Map(previous.map(node => [node.id, node]))
-  const newer = new Map(next.map(node => [node.id, node]))
-  const added = next.filter(node => !old.has(node.id)).length
-  const removed = previous.filter(node => !newer.has(node.id)).length
-  const changed = next.filter(node => {
-    const before = old.get(node.id)
-    return before !== undefined && JSON.stringify(before) !== JSON.stringify(node)
-  }).length
-  return { added, removed, changed }
-}
-
-/** The JSON editor is kept mounted when switching Inspector tabs, preserving unsaved text. */
-function WorkflowDetailsContent({
-  studio,
-  section,
-  onSectionChange,
-  onSelectNode,
-  onApplyDefinition,
-  onEditingChange,
-}: {
-  studio: WorkflowStudioState
-  section: WorkflowInspectorSection
-  onSectionChange: (next: WorkflowInspectorSection) => void
-  onSelectNode: (id: string) => void
-  onApplyDefinition: (definition: EditableWorkflowDefinition) => void
-  onEditingChange: (editing: boolean) => void
-}) {
-  const [view, setView] = useState<WorkflowJsonView>('definition')
-  const [editing, setEditing] = useState(false)
-  const [draft, setDraft] = useState('')
-  const [baseDefinition, setBaseDefinition] = useState('')
-  const [query, setQuery] = useState('')
-  const [feedback, setFeedback] = useState('')
-  const [validation, setValidation] = useState<WorkflowJsonResult | null>(null)
-  const [nodeSearch, setNodeSearch] = useState('')
-  const [copied, setCopied] = useState(false)
-  const editorRef = useRef<HTMLTextAreaElement>(null)
-  const exportedAt = useRef(new Date().toISOString())
-  const currentDefinition = studio.definitions.find(item => item.id === studio.activeId)
-  const edgeCount = studio.nodes.reduce((count, node) => count + node.depends_on.length, 0)
-  const agentCount = studio.nodes.filter(node => node.type === 'ai.agent').length
-  const frameCount = new Set(studio.nodes.map(frameIdOf).filter(Boolean)).size
-
-  const definitionText = useMemo(() => JSON.stringify({
-    name: studio.name.trim(), nodes: studio.nodes,
-  }, null, 2), [studio.name, studio.nodes])
-
-  const snapshotText = useMemo(() => {
-    if (section !== 'json' || view !== 'snapshot') return ''
-    const byId = new Map(studio.nodes.map(node => [node.id, node]))
-    const edges = studio.nodes.flatMap(target => {
-      const typed = target.settings[typedConnectionKey]
-      const agentHandles = typed && typeof typed === 'object' && !Array.isArray(typed)
-        ? typed as Record<string, unknown> : {}
-      const sourceHandles = handlesFor(target)
-      const labels = edgeLabelsFor(target)
-      return target.depends_on.map(sourceId => ({
-        id: `${sourceId}:${target.id}`, source: sourceId, target: target.id,
-        sourceHandle: byId.get(sourceId)?.type === 'flow.if'
-          ? sourceHandles[sourceId] ?? 'true' : 'main',
-        targetHandle: target.type === 'ai.agent' && typeof agentHandles[sourceId] === 'string'
-          ? agentHandles[sourceId] : 'input',
-        label: labels[sourceId] ?? null,
-      }))
-    })
-    return JSON.stringify({
-      schema: 'cliptora.workflow.snapshot.v1', exported_at: exportedAt.current,
-      workflow: {
-        id: studio.activeId, name: studio.name.trim(),
-        version: currentDefinition?.version ?? null, nodes: studio.nodes, edges,
-      },
-      execution: { current_run: studio.run ?? null },
-    }, null, 2)
-  }, [section, view, studio.activeId, studio.name, studio.nodes, studio.run, currentDefinition?.version])
-
-  const textValue = editing ? draft : view === 'definition' ? definitionText : snapshotText
-  const isStale = editing && baseDefinition !== definitionText
-  const matchCount = useMemo(() => {
-    const search = query.trim().toLowerCase()
-    if (!search) return 0
-    let count = 0
-    let at = 0
-    const lower = textValue.toLowerCase()
-    while ((at = lower.indexOf(search, at)) >= 0) { count++; at += search.length }
-    return count
-  }, [query, textValue])
-  const visibleNodes = useMemo(() => {
-    const needle = nodeSearch.trim().toLowerCase()
-    return studio.nodes.filter(node => {
-      const title = String(node.settings[labelKey] ??
-        studio.catalog.find(item => item.type === node.type)?.label ?? node.type)
-      return `${title} ${node.type} ${node.id}`.toLowerCase().includes(needle)
-    })
-  }, [studio.nodes, studio.catalog, nodeSearch])
-
-  const startEditing = (source = definitionText) => {
-    setDraft(source)
-    setBaseDefinition(definitionText)
-    setEditing(true)
-    onEditingChange(true)
-    setView('definition')
-    setQuery('')
-    setFeedback('')
-    setValidation(null)
-    setCopied(false)
-  }
-  const cancelEditing = () => {
-    if (draft !== baseDefinition && !window.confirm('Discard your un-applied JSON changes?')) return
-    setEditing(false)
-    onEditingChange(false)
-    setDraft('')
-    setValidation(null)
-    setFeedback('')
-  }
-  const pasteJson = async () => {
-    try {
-      const incoming = await navigator.clipboard.readText()
-      if (!incoming.trim()) { setFeedback('Clipboard is empty.'); return }
-      let formatted = incoming
-      try { formatted = JSON.stringify(JSON.parse(incoming), null, 2) }
-      catch { /* Keep malformed JSON for manual correction. */ }
-      if (!editing) startEditing(formatted)
-      else { setDraft(formatted); setValidation(null); setFeedback('Pasted. Validate before applying.'); setCopied(false) }
-    } catch {
-      setFeedback('Clipboard unavailable. Click Edit JSON then paste with Ctrl+V.')
-    }
-  }
-  const copyJson = async () => {
-    try {
-      await navigator.clipboard.writeText(textValue)
-      setCopied(true)
-      setFeedback('Copied to clipboard.')
-    } catch { setFeedback('Copy unavailable. Select the text and press Ctrl+C.') }
-  }
-  const downloadJson = () => {
-    const filename = studio.name.trim().toLowerCase()
-      .replace(/[^a-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 70)
-    const blob = new Blob([textValue], { type: 'application/json;charset=utf-8' })
-    const url = URL.createObjectURL(blob)
-    const link = document.createElement('a')
-    link.href = url
-    link.download = `${filename || 'workflow'}-${editing ? 'draft' : view}.json`
-    document.body.appendChild(link)
-    link.click()
-    link.remove()
-    window.setTimeout(() => URL.revokeObjectURL(url), 1000)
-  }
-  const formatDraft = () => {
-    try {
-      setDraft(JSON.stringify(JSON.parse(draft), null, 2))
-      setValidation(null)
-      setFeedback('JSON formatted with 2-space indentation.')
-    } catch (err) {
-      setValidation(null)
-      setFeedback(`Cannot format invalid JSON: ${err instanceof Error ? err.message : String(err)}`)
-    }
-  }
-  const resetDraft = () => {
-    if (draft !== definitionText && !window.confirm('Replace editor contents with the current workflow JSON?')) return
-    setDraft(definitionText)
-    setBaseDefinition(definitionText)
-    setValidation(null)
-    setFeedback('Reloaded current workflow JSON.')
-  }
-  const validateDraft = (): WorkflowJsonResult => {
-    const result = parseEditableWorkflowJson(draft, studio.name, studio.nodes)
-    setValidation(result)
-    setFeedback(result.error || `Valid: ${result.data?.nodes.length ?? 0} nodes, ${result.data?.nodes.reduce((n, node) => n + node.depends_on.length, 0) ?? 0} connections.`)
-    return result
-  }
-  const applyDraft = () => {
-    if (studio.working) { setFeedback('A workflow operation is running. Retry when it finishes.'); return }
-    if (isStale) { setFeedback('The live workflow changed while editing. Copy your draft, then cancel and reopen Edit JSON.'); return }
-    const result = validateDraft()
-    if (!result.data) return
-    const diff = describeWorkflowDiff(studio.nodes, result.data.nodes)
-    const renamed = result.data.name !== studio.name.trim()
-    const changed = diff.added + diff.removed + diff.changed > 0 || renamed
-    if (!changed) {
-      setFeedback('No changes to apply.')
-      return
-    }
-    if (!window.confirm(
-      `Apply JSON to the current workflow?\n\n` +
-      `Added: ${diff.added}  Removed: ${diff.removed}  Updated: ${diff.changed}` +
-      `${renamed ? '\nWorkflow name will change.' : ''}\n\n` +
-      `This updates the live canvas and may be automatically saved. You can undo node changes with Ctrl+Z.`,
-    )) return
-    onApplyDefinition(result.data)
-    setEditing(false)
-    onEditingChange(false)
-    setDraft('')
-    setValidation(null)
-    setFeedback('JSON applied to canvas. The workflow autosave may persist these changes.')
-  }
-  const findNext = () => {
-    const editor = editorRef.current
-    const search = query.trim()
-    if (!editor || !search) return
-    const lower = textValue.toLowerCase()
-    let index = lower.indexOf(search.toLowerCase(), editor.selectionEnd)
-    if (index < 0) index = lower.indexOf(search.toLowerCase())
-    if (index < 0) { setFeedback('No matches found.'); return }
-    editor.focus()
-    editor.setSelectionRange(index, index + search.length)
-    const line = textValue.slice(0, index).split('\n').length - 1
-    editor.scrollTop = Math.max(0, line * 19 - editor.clientHeight / 3)
-  }
-
-  return (
-    <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex shrink-0 gap-1 border-b border-[#ececf0] px-3 py-1.5 dark:border-[#374151]">
-        {([
-          ['overview', 'Overview', WorkflowIcon],
-          ['json', 'JSON Editor', Braces],
-        ] as const).map(([key, title, Icon]) => (
-          <button key={key} type="button" onClick={() => onSectionChange(key)}
-            aria-pressed={section === key}
-            className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[11px] font-semibold transition-colors ${section === key
-              ? 'bg-violet-50 text-violet-700 dark:bg-violet-950/40 dark:text-violet-300'
-              : 'text-[#6b7280] hover:bg-[#f5f5f7] dark:text-[#b8bec7] dark:hover:bg-[#303744]'}`}>
-            <Icon size={14}/>{title}{editing && key === 'json' && <span className="ml-1 size-1.5 rounded-full bg-amber-500"/>}
-          </button>
-        ))}
-      </div>
-
-      {section === 'overview' ? (
-        <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-4 pt-3 [scrollbar-width:thin]">
-          <div className="flex items-start gap-3 rounded-xl border border-[#e9e9ec] bg-[#fafafa] p-3 dark:border-[#374151] dark:bg-[#242832]">
-            <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-violet-100 text-violet-700 dark:bg-violet-950/50 dark:text-violet-300"><WorkflowIcon size={20}/></span>
-            <div className="min-w-0 flex-1">
-              <p className="break-words text-[13px] font-semibold text-[#25252c] dark:text-white">{studio.name || 'Untitled workflow'}</p>
-              <p className="mt-1 text-[11px] text-[#777e8d] dark:text-[#afb7c5]">ID: {studio.activeId ?? 'Unsaved'} · v{currentDefinition?.version ?? '—'}</p>
-            </div>
-          </div>
-          <div className="mt-3 grid grid-cols-4 gap-1.5">
-            {([
-              ['Nodes', studio.nodes.length], ['Edges', edgeCount],
-              ['Agents', agentCount], ['Frames', frameCount],
-            ] as const).map(([label, value]) => (
-              <div key={label} className="rounded-lg border border-[#ececf0] bg-white px-2 py-2 dark:border-[#374151] dark:bg-[#242832]">
-                <p className="text-[15px] font-semibold tabular-nums text-[#282833] dark:text-white">{value}</p>
-                <p className="text-[10px] text-[#818492] dark:text-[#b8bec7]">{label}</p>
-              </div>
-            ))}
-          </div>
-          <div className="mt-3 flex items-center justify-between rounded-lg border border-[#e9e9ee] px-3 py-2 dark:border-[#374151]">
-            <span className="text-[11px] font-semibold text-[#33343b] dark:text-white">Execution</span>
-            <span className="rounded-md bg-[#f4f4f6] px-2 py-1 text-[10px] text-[#666a76] dark:bg-[#303744] dark:text-[#c9cfda]">{studio.run?.state ?? 'No active run'}</span>
-          </div>
-          <div className="mt-3 flex items-center justify-between gap-2">
-            <h3 className="text-[12px] font-semibold text-[#30313a] dark:text-white">Workflow nodes</h3>
-            <span className="text-[10px] tabular-nums text-[#8b8e99]">{visibleNodes.length}/{studio.nodes.length}</span>
-          </div>
-          <label className="mt-2 flex items-center gap-2 rounded-lg border border-[#e7e7ec] bg-[#fafafa] px-2.5 py-1.5 text-[#828696] dark:border-[#374151] dark:bg-[#222b37]">
-            <Search size={14}/>
-            <input type="search" value={nodeSearch} onChange={event => setNodeSearch(event.target.value)} placeholder="Find node by name, type, ID..."
-              className="min-w-0 flex-1 bg-transparent text-[11px] text-[#33333b] outline-none dark:text-white"/>
-          </label>
-          <div className="mt-2 overflow-hidden rounded-lg border border-[#e9e9ed] dark:border-[#374151]">
-            {visibleNodes.length ? visibleNodes.map((node, index) => {
-              const title = String(node.settings[labelKey] ??
-                studio.catalog.find(item => item.type === node.type)?.label ?? node.type)
-              const status = studio.flowNodes.find(item => item.id === node.id)?.data.status
-              return (
-                <button key={node.id} type="button" onClick={() => onSelectNode(node.id)}
-                  className="flex w-full items-center gap-2 border-b border-[#eeeeef] px-2.5 py-2 text-left last:border-0 hover:bg-violet-50/70 dark:border-[#374151] dark:hover:bg-[#333143]">
-                  <span className="w-4 shrink-0 text-[10px] tabular-nums text-[#9194a0]">{index + 1}</span>
-                  <WorkflowToolIcon type={node.type} size={18}/>
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate text-[11px] font-semibold text-[#3a3b43] dark:text-white">{title}</span>
-                    <span className="block truncate text-[10px] text-[#969aa5] dark:text-[#b8bec7]">{node.type}</span>
-                  </span>
-                  <span className="text-[10px] text-[#8b8e99]">{status ?? ''}</span>
-                  <ChevronRight size={13} className="shrink-0 text-[#a0a4ac]"/>
-                </button>
-              )
-            }) : <p className="p-4 text-center text-[11px] text-[#9296a3]">No matching nodes.</p>}
-          </div>
-        </div>
-      ) : (
-        <div className="flex min-h-0 flex-1 flex-col gap-2 p-2.5">
-          <div className="flex shrink-0 items-center justify-between gap-1.5">
-            <div className="inline-flex min-w-0 shrink-0 rounded-lg bg-[#f4f4f6] p-0.5 dark:bg-[#252a35]">
-              {([
-                ['definition', 'Definition'], ['snapshot', 'Snapshot'],
-              ] as const).map(([key, label]) => (
-                <button key={key} type="button" disabled={editing && key !== 'definition'} aria-pressed={view === key}
-                  onClick={() => { setView(key); setFeedback(''); setCopied(false); setQuery('') }}
-                  className={`rounded-md px-2 py-1 text-[10px] font-semibold disabled:opacity-35 ${view === key
-                    ? 'bg-white text-violet-700 shadow-sm dark:bg-[#424153] dark:text-violet-300'
-                    : 'text-[#7e8290] dark:text-[#b8bec7]'}`}>{label}</button>
-              ))}
-            </div>
-            <span className="min-w-0 shrink-0 truncate text-[10px] tabular-nums text-[#9a9da6]">{(textValue.length / 1024).toFixed(1)} KB</span>
-            <button type="button" disabled={studio.working || editing} onClick={() => startEditing()}
-              title="Edit the workflow definition JSON"
-              className="ml-auto inline-flex shrink-0 items-center gap-1 rounded-lg bg-violet-50 px-2 py-1.5 text-[11px] font-semibold text-violet-700 hover:bg-violet-100 disabled:opacity-40 dark:bg-violet-950/50 dark:text-violet-300">
-              <Pencil size={13}/> {editing ? 'Editing' : 'Edit JSON'}
-            </button>
-          </div>
-          <div className="flex shrink-0 items-center gap-1.5">
-            <button type="button" onClick={() => { void copyJson() }}
-              className="inline-flex min-w-0 flex-1 items-center justify-center gap-1 rounded-lg border border-[#e3e4ea] px-1.5 py-1.5 text-[11px] font-medium text-[#424552] hover:bg-[#f7f7fa] dark:border-[#374151] dark:text-white dark:hover:bg-[#303744]">
-              {copied ? <Check size={13}/> : <Copy size={13}/>} Copy
-            </button>
-            <button type="button" onClick={() => { void pasteJson() }}
-              className="inline-flex min-w-0 flex-1 items-center justify-center gap-1 rounded-lg border border-[#e3e4ea] px-1.5 py-1.5 text-[11px] font-medium text-[#424552] hover:bg-[#f7f7fa] dark:border-[#374151] dark:text-white dark:hover:bg-[#303744]">
-              <ClipboardPaste size={13}/> Paste
-            </button>
-            <button type="button" onClick={downloadJson}
-              className="inline-flex min-w-0 flex-1 items-center justify-center gap-1 rounded-lg border border-[#e3e4ea] px-1.5 py-1.5 text-[11px] font-medium text-[#424552] hover:bg-[#f7f7fa] dark:border-[#374151] dark:text-white dark:hover:bg-[#303744]">
-              <Download size={13}/> Export
-            </button>
-          </div>
-          <div className="flex shrink-0 items-center gap-1.5">
-            <label className="flex min-w-0 flex-1 items-center gap-2 rounded-lg border border-[#e3e4ea] bg-[#fbfbfd] px-2.5 py-1.5 text-[#828696] dark:border-[#374151] dark:bg-[#242832]">
-              <Search size={13}/>
-              <input type="search" value={query} onChange={event => setQuery(event.target.value)}
-                onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); findNext() } }}
-                placeholder="Find in JSON..." className="min-w-0 flex-1 bg-transparent text-[11px] text-[#343844] outline-none dark:text-white"/>
-            </label>
-            {query.trim() && <span className="shrink-0 text-[10px] text-[#8b8e99]">{matchCount}</span>}
-            <button type="button" disabled={!query.trim() || !matchCount} onClick={findNext} title="Find next match"
-              className="grid size-7 shrink-0 place-items-center rounded-lg border border-[#e3e4ea] text-[#525a68] hover:bg-[#f6f6fa] disabled:opacity-30 dark:border-[#374151] dark:text-white">
-              <ChevronRight size={15}/>
-            </button>
-          </div>
-          {editing && isStale && <p role="alert" className="rounded-md bg-amber-50 px-2 py-1.5 text-[10px] text-amber-700 dark:bg-amber-950/40 dark:text-amber-300">
-            Live workflow changed while editing. Copy your draft before restarting; Apply is disabled to prevent overwriting it.
-          </p>}
-          <div className="relative min-h-0 flex-1 overflow-hidden rounded-lg border border-[#e5e7eb] bg-[#fafbfc] dark:border-[#374151] dark:bg-[#161d29]">
-            <textarea ref={editorRef} readOnly={!editing} spellCheck={false} value={textValue}
-              onChange={event => { if (editing) { setDraft(event.target.value); setValidation(null); setFeedback(''); setCopied(false) } }}
-              aria-label={editing ? 'Edit complete workflow definition JSON' : 'Complete workflow JSON'}
-              className={`block h-full min-h-0 w-full resize-none overflow-auto bg-transparent p-3 font-mono text-[11px] leading-[19px] text-[#303949] outline-none [scrollbar-width:thin] dark:text-[#dbe0eb] ${editing ? 'focus:ring-1 focus:ring-inset focus:ring-violet-400' : 'cursor-text'}`}/>
-          </div>
-          {editing && <div className="flex shrink-0 items-center justify-between gap-1.5">
-            <div className="flex items-center gap-1">
-              <button type="button" onClick={formatDraft}
-                title="Format and indent pasted JSON" className="rounded-md px-1.5 py-1.5 text-[10px] text-[#7a7e8a] hover:bg-[#f5f5f7] dark:text-[#b8bec7]">Format</button>
-              <button type="button" onClick={resetDraft}
-                title="Reload current workflow data" className="rounded-md px-1.5 py-1.5 text-[10px] text-[#7a7e8a] hover:bg-[#f5f5f7] dark:text-[#b8bec7]">Reset</button>
-            </div>
-            <div className="ml-auto flex items-center gap-1.5">
-              <button type="button" onClick={cancelEditing} className="rounded-lg border border-[#e0e1e6] px-2.5 py-1.5 text-[11px] font-semibold text-[#535966] dark:border-[#374151] dark:text-white">Cancel</button>
-              <button type="button" onClick={validateDraft} className="rounded-lg border border-violet-200 px-2.5 py-1.5 text-[11px] font-semibold text-violet-700 hover:bg-violet-50 dark:border-violet-800 dark:text-violet-300">Validate</button>
-              <button type="button" disabled={isStale || studio.working} onClick={applyDraft}
-                className="rounded-lg bg-violet-600 px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-violet-700 disabled:opacity-40">Apply JSON</button>
-            </div>
-          </div>}
-          {(feedback || validation?.warnings.length) ? <p role="status" className={`shrink-0 whitespace-pre-wrap break-words rounded-md px-2 py-1.5 text-[10px] leading-4 ${validation?.error
-            ? 'bg-rose-50 text-rose-700 dark:bg-rose-950/40 dark:text-rose-300'
-            : 'bg-violet-50 text-[#5f5771] dark:bg-[#252535] dark:text-[#d3cbe5]'}`}>
-            {feedback}{validation?.warnings.length ? `\n${validation.warnings.join('\n')}` : ''}
-          </p> : <p className="shrink-0 px-1 text-[10px] leading-4 text-[#8a8e99] dark:text-[#b8bec7]">
-            {editing ? 'Paste JSON from ChatGPT. Validate before Apply. Live canvas is unchanged until Apply.'
-              : view === 'definition' ? 'Editable save payload: name + nodes. Credentials may be present.'
-                : 'Snapshot includes connections and current run; derived fields are read-only.'}
-          </p>}
-        </div>
-      )}
-    </div>
-  )
-}
-
 export function WorkflowCanvas({
   studio,
   onOpenNode,
@@ -1360,14 +872,12 @@ export function WorkflowCanvas({
   const [commandQuery, setCommandQuery] = useState('')
   const [commandTab, setCommandTab] = useState<CanvasSearchTab>('all')
   const [commandIndex, setCommandIndex] = useState(0)
-  const [sidePanelOpen, setSidePanelOpen] = useState(false)
-  const [inspectorTab, setInspectorTab] = useState<InspectorTab>('node')
-  const [inspectorExpanded, setInspectorExpanded] = useState(false)
+  const [nodePanelOpen, setNodePanelOpen] = useState(false)
+  const [workflowPanelOpen, setWorkflowPanelOpen] = useState(false)
+  const [nodePanelExpanded, setNodePanelExpanded] = useState(false)
+  const [workflowPanelExpanded, setWorkflowPanelExpanded] = useState(false)
   const [inspectorEditing, setInspectorEditing] = useState(false)
-  const [workflowSection, setWorkflowSection] = useState<WorkflowInspectorSection>('overview')
-  const [fullNodeJsonOpen, setFullNodeJsonOpen] = useState(false)
-  const [sideSettingsDraft, setSideSettingsDraft] = useState('')
-  const [sideSettingsError, setSideSettingsError] = useState('')
+  const [nodeInspectorEditing, setNodeInspectorEditing] = useState(false)
   const noteScope = `cliptora.workflow.sticky-notes:${studio.activeId || `draft:${name}`}`
   const [contextMenu, setContextMenu] = useState<ContextState | null>(null)
   const [renameDraft, setRenameDraft] = useState<{
@@ -1446,34 +956,6 @@ export function WorkflowCanvas({
   const selectedSideStatus = selectedSideNode
     ? flowNodes.find(node => node.id === selectedSideNode.id)?.data.status
     : undefined
-
-  useEffect(() => {
-    setSideSettingsDraft(selectedSideNode
-      ? JSON.stringify(selectedSideNode.settings, null, 2)
-      : '')
-    setSideSettingsError('')
-  }, [selectedId, sidePanelOpen])
-
-  const saveSideSettings = () => {
-    if (!selectedSideNode || working) return
-    try {
-      const settings: unknown = JSON.parse(sideSettingsDraft)
-      if (!settings || typeof settings !== 'object' || Array.isArray(settings)) {
-        setSideSettingsError('Settings must be a JSON object.')
-        return
-      }
-      setNodes(previous => previous.map(node =>
-        node.id === selectedSideNode.id
-          ? { ...node, settings: settings as Record<string, unknown> }
-          : node,
-      ))
-      setJsonEditor(JSON.stringify(settings, null, 2))
-      setSideSettingsError('')
-      setMessage('Node settings updated. Save workflow to persist changes.')
-    } catch {
-      setSideSettingsError('Invalid JSON. Please correct the syntax.')
-    }
-  }
 
   const searchEntries = useMemo<CanvasSearchEntry[]>(() => {
     const entries: CanvasSearchEntry[] = []
@@ -2053,9 +1535,11 @@ export function WorkflowCanvas({
       })
     }
 
-    const removed = changes
-      .filter(change => change.type === 'remove' && !change.id.startsWith(GHOST_EDGE_PREFIX))
-      .map(change => change.id)
+    const removed = changes.flatMap(change =>
+      change.type === 'remove' && !change.id.startsWith(GHOST_EDGE_PREFIX)
+        ? [change.id]
+        : [],
+    )
 
     if (removed.length) {
       setSelectedNodeIds(previous =>
@@ -3748,7 +3232,7 @@ export function WorkflowCanvas({
                     return
                   }
                   closeContextMenu()
-                  if (sidePanelOpen) setInspectorTab('node')
+                  // Selecting a node never switches or replaces the workflow panel.
                   stickyNotesRef.current?.clearSelection()
                   setSelectedEdges([])
                   setSelectedId(node.id)
@@ -3890,7 +3374,8 @@ export function WorkflowCanvas({
         <div
           role="toolbar"
           aria-label="Canvas quick actions"
-          className={`nodrag nopan absolute top-1/2 z-[80] -translate-y-1/2 rounded-full border border-[#e3e4e6] dark:border-[#374151] bg-white dark:bg-cl-dark-panel p-2 shadow-[0_5px_22px_#00000012] transition-[right] ${sidePanelOpen ? inspectorExpanded ? 'hidden' : inspectorTab === 'workflow' ? 'right-[528px]' : 'right-[412px]' : 'right-5'}`}
+          style={{ right: workflowPanelOpen ? 'min(528px, calc(100% - 86px))' : nodePanelOpen ? 'min(412px, calc(100% - 86px))' : '20px' }}
+          className={`nodrag nopan absolute top-1/2 z-[80] -translate-y-1/2 rounded-full border border-[#e3e4e6] dark:border-[#374151] bg-white dark:bg-cl-dark-panel p-2 shadow-[0_5px_22px_#00000012] transition-[right] ${(nodePanelOpen && nodePanelExpanded) || (workflowPanelOpen && workflowPanelExpanded) ? 'hidden' : ''}`}
           onPointerDown={event => event.stopPropagation()}
           onDoubleClick={event => event.stopPropagation()}
         >
@@ -3987,10 +3472,21 @@ export function WorkflowCanvas({
 
             <button
               type="button"
-              title="View entire workflow JSON"
-              aria-label="View workflow JSON"
-              onClick={() => { setSidePanelOpen(true); setInspectorTab('workflow'); setWorkflowSection('json') }}
-              className="grid size-9 place-items-center rounded-full text-[#202020] hover:bg-[#f4f4f5] dark:text-[#f3f4f6] dark:hover:bg-[#1f2937]"
+              title={nodePanelOpen ? 'Close Node Details' : 'Open Node Details (Node JSON)'}
+              aria-label={nodePanelOpen ? 'Close Node Details' : 'Open Node Details'}
+              aria-pressed={nodePanelOpen}
+              onClick={() => {
+                if (nodePanelOpen) {
+                  if (nodeInspectorEditing && !window.confirm('Close Node Details with un-applied JSON changes?')) return
+                  setNodePanelOpen(false)
+                  return
+                }
+                if (workflowPanelOpen && inspectorEditing && !window.confirm('Switch to Node Details and discard the un-applied workflow JSON draft?')) return
+                setWorkflowPanelOpen(false)
+                setWorkflowPanelExpanded(false)
+                setNodePanelOpen(true)
+              }}
+              className={`grid size-9 place-items-center rounded-full transition-colors hover:bg-[#f4f4f5] dark:hover:bg-[#1f2937] ${nodePanelOpen ? 'bg-violet-100 text-violet-700 dark:bg-violet-950/60 dark:text-violet-300' : 'text-[#202020] dark:text-[#f3f4f6]'}`}
             >
               <Braces size={20} strokeWidth={2} />
             </button>
@@ -4007,17 +3503,21 @@ export function WorkflowCanvas({
 
             <button
               type="button"
-              title={sidePanelOpen ? 'Close side panel' : 'Open side panel'}
-              aria-label={sidePanelOpen ? 'Close side panel' : 'Open side panel'}
-              aria-pressed={sidePanelOpen}
+              title={workflowPanelOpen ? 'Close Workflow Details' : 'Open Workflow Details'}
+              aria-label={workflowPanelOpen ? 'Close Workflow Details' : 'Open Workflow Details'}
+              aria-pressed={workflowPanelOpen}
               onClick={() => {
-                if (sidePanelOpen && inspectorEditing && !window.confirm('Close Inspector and discard the un-applied JSON draft?')) return
-                if (!sidePanelOpen) setInspectorTab(selectedId ? 'node' : 'workflow')
-                if (sidePanelOpen) setInspectorEditing(false)
-                setSidePanelOpen(value => !value)
+                if (workflowPanelOpen) {
+                  if (inspectorEditing && !window.confirm('Close Workflow Details with un-applied JSON changes?')) return
+                  setWorkflowPanelOpen(false)
+                  return
+                }
+                if (nodePanelOpen && nodeInspectorEditing && !window.confirm('Switch to Workflow Details and discard the un-applied Node JSON draft?')) return
+                setNodePanelOpen(false)
+                setNodePanelExpanded(false)
+                setWorkflowPanelOpen(true)
               }}
-              className={`grid size-9 place-items-center rounded-full hover:bg-[#f4f4f5] dark:hover:bg-[#1f2937] ${sidePanelOpen ? 'text-violet-600 dark:text-violet-300' : 'text-[#202020] dark:text-[#f3f4f6]'
-                }`}
+              className={`grid size-9 place-items-center rounded-full transition-colors hover:bg-[#f4f4f5] dark:hover:bg-[#1f2937] ${workflowPanelOpen ? 'bg-violet-100 text-violet-700 dark:bg-violet-950/60 dark:text-violet-300' : 'text-[#202020] dark:text-[#f3f4f6]'}`}
             >
               <PanelRight size={20} strokeWidth={2} />
             </button>
@@ -4053,163 +3553,80 @@ export function WorkflowCanvas({
 
         </div>
 
-        {sidePanelOpen && (
-          <aside
-            aria-label="Workflow inspector side panel"
-            className={`nodrag nopan absolute inset-y-0 right-0 z-[75] flex max-w-[calc(100%-90px)] flex-col border-l border-[#e5e5e7] bg-white shadow-[-8px_0_28px_rgba(0,0,0,0.06)] transition-[width] duration-150 dark:border-[#374151] dark:bg-cl-dark-panel ${inspectorExpanded ? 'w-[920px]' : inspectorTab === 'workflow' ? 'w-[508px]' : 'w-[392px]'}`}
-            onPointerDown={event => event.stopPropagation()}
-            style={{ maxWidth: 'calc(100% - 90px)' }}
-          >
-            <div className="flex h-14 shrink-0 items-center justify-between border-b border-[#eeeeef] px-4 dark:border-[#374151]">
-              <h2 className="text-[16px] font-semibold text-[#252525] dark:text-white">Inspector</h2>
-              <div className="flex items-center gap-1">
-                <button type="button" title={inspectorExpanded ? 'Restore inspector width' : 'Expand inspector'}
-                  aria-label={inspectorExpanded ? 'Restore inspector width' : 'Expand inspector'}
-                  onClick={() => setInspectorExpanded(value => !value)}
-                  className="grid size-8 place-items-center rounded-lg text-[#666] hover:bg-[#f5f5f5] dark:text-[#b8bec7] dark:hover:bg-[#303744]">
-                  {inspectorExpanded ? <Minimize2 size={17}/> : <Maximize2 size={17}/>}
-                </button>
-                <button type="button" title="Close inspector" aria-label="Close inspector"
-                  onClick={() => {
-                    if (inspectorEditing && !window.confirm('Close Inspector and discard the un-applied JSON draft?')) return
-                    setSidePanelOpen(false)
-                    setInspectorEditing(false)
-                  }}
-                  className="grid size-8 place-items-center rounded-lg text-[#666] hover:bg-[#f5f5f5] dark:text-[#b8bec7] dark:hover:bg-[#303744]">
-                  <X size={19}/>
-                </button>
-              </div>
-            </div>
-            <div role="tablist" aria-label="Inspector view" className="grid shrink-0 grid-cols-2 gap-1 border-b border-[#eeeef0] p-2 dark:border-[#374151]">
-              <button role="tab" type="button" aria-selected={inspectorTab === 'node'}
-                onClick={() => setInspectorTab('node')}
-                className={`rounded-lg px-3 py-2 text-[12px] font-semibold transition-colors ${inspectorTab === 'node'
-                  ? 'bg-violet-50 text-violet-700 dark:bg-violet-950/40 dark:text-violet-300'
-                  : 'text-[#737782] hover:bg-[#f5f5f6] dark:text-[#b8bec7] dark:hover:bg-[#303744]'}`}>
-                Node Details
-              </button>
-              <button role="tab" type="button" aria-selected={inspectorTab === 'workflow'}
-                onClick={() => setInspectorTab('workflow')}
-                className={`rounded-lg px-3 py-2 text-[12px] font-semibold transition-colors ${inspectorTab === 'workflow'
-                  ? 'bg-violet-50 text-violet-700 dark:bg-violet-950/40 dark:text-violet-300'
-                  : 'text-[#737782] hover:bg-[#f5f5f6] dark:text-[#b8bec7] dark:hover:bg-[#303744]'}`}>
-                Workflow Details
-              </button>
-            </div>
-            {inspectorTab === 'node' ? (
-              <div className="flex min-h-0 flex-1 flex-col overflow-y-auto [scrollbar-width:thin]">
-            {selectedSideNode ? (
-              <>
-                <div className="flex items-center gap-3 border-b border-[#efeff0] dark:border-[#374151] px-5 py-4">
-                  <span className="grid size-10 shrink-0 place-items-center">
-                    <WorkflowToolIcon type={selectedSideNode.type} size={32} />
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-semibold text-[#252525] dark:text-[#f3f4f6]">
-                      {selectedSideMeta?.label ?? selectedSideNode.type}
-                    </p>
-                    <p className="mt-1 truncate text-xs text-[#4b5563] dark:text-[#999]">
-                      {selectedSideStatus || 'Not executed'} · {selectedSideNode.type}
-                    </p>
-                  </div>
-                </div>
-                <div className="grid grid-cols-2 gap-2 border-b border-[#efeff0] px-4 py-3 text-[11px] dark:border-[#374151]">
-                  <div className="min-w-0"><p className="text-[#8b8e99]">Node ID</p><p className="mt-1 truncate font-mono text-[#42444c] dark:text-white" title={selectedSideNode.id}>{selectedSideNode.id}</p></div>
-                  <div className="min-w-0"><p className="text-[#8b8e99]">Depends on</p><p className="mt-1 font-semibold text-[#42444c] dark:text-white">{selectedSideNode.depends_on.length} node(s)</p></div>
-                  <div className="min-w-0"><p className="text-[#8b8e99]">Downstream</p><p className="mt-1 font-semibold text-[#42444c] dark:text-white">{nodes.filter(node => node.depends_on.includes(selectedSideNode.id)).length} node(s)</p></div>
-                  <div className="min-w-0"><p className="text-[#8b8e99]">Position</p><p className="mt-1 font-mono text-[#42444c] dark:text-white">{Math.round(selectedSideNode.position?.x ?? 0)}, {Math.round(selectedSideNode.position?.y ?? 0)}</p></div>
-                </div>
-                <div className="flex flex-wrap gap-2 border-b border-[#efeff0] dark:border-[#374151] px-5 py-3">
-                  <button
-                    type="button"
-                    disabled={working}
-                    onClick={() => void testStep(selectedSideNode.id)}
-                    className="inline-flex items-center gap-2 rounded-lg bg-[#f8fafc] dark:bg-[#242424] px-3 py-2 text-xs font-semibold text-gray-900 dark:text-white disabled:opacity-40"
-                  >
-                    <Play size={14} /> Execute step
-                  </button>
-                  <button
-                    type="button"
-                    disabled={!onOpenNode}
-                    onClick={() => onOpenNode?.(selectedSideNode.id)}
-                    className="inline-flex items-center gap-2 rounded-lg border border-[#dedee2] dark:border-[#374151] px-3 py-2 text-xs font-semibold text-[#333] dark:text-[#f3f4f6] hover:bg-[#f7f7f7] dark:hover:bg-[#1f2937] disabled:opacity-40"
-                  >
-                    <ExternalLink size={14} /> Open editor
-                  </button>
-                </div>
-                <div className="flex min-h-0 flex-1 flex-col gap-3 p-5">
-                  <label htmlFor="ws-side-settings" className="text-sm font-semibold text-[#27272a] dark:text-[#f3f4f6]">
-                    Settings (JSON)
-                  </label>
-                  <p className="text-xs leading-5 text-[#85858d] dark:text-[#b8bec7]">
-                    Edit this node's saved settings. Credentials and other settings remain linked to the node.
-                  </p>
-                  <textarea
-                    id="ws-side-settings"
-                    spellCheck={false}
-                    value={sideSettingsDraft}
-                    onChange={event => {
-                      setSideSettingsDraft(event.target.value)
-                      setSideSettingsError('')
-                    }}
-                    className="min-h-40 flex-1 resize-none rounded-xl border border-[#dfdfe4] dark:border-[#374151] bg-[#fafafa] dark:bg-[#1f2937] p-3 font-mono text-[12px] leading-5 text-[#222] dark:text-[#f3f4f6] outline-none focus:border-violet-400"
-                  />
-                  {sideSettingsError && <p role="alert" className="text-xs text-red-600 dark:text-red-300">{sideSettingsError}</p>}
-                  <button
-                    type="button"
-                    disabled={working}
-                    onClick={saveSideSettings}
-                    className="self-end rounded-lg bg-[#f8fafc] dark:bg-[#252525] px-4 py-2 text-xs font-semibold text-gray-900 dark:text-white disabled:opacity-40"
-                  >
-                    Apply settings
-                  </button>
-                  <button type="button" aria-expanded={fullNodeJsonOpen} onClick={() => setFullNodeJsonOpen(value => !value)}
-                    className="flex items-center justify-between rounded-lg border border-[#e5e5ea] px-3 py-2 text-[12px] font-semibold text-[#444753] hover:bg-[#f7f7f9] dark:border-[#374151] dark:text-white dark:hover:bg-[#303744]">
-                    <span className="inline-flex items-center gap-2"><Braces size={15}/> Full Node JSON (read only)</span>
-                    <ChevronRight size={15} className={fullNodeJsonOpen ? 'rotate-90' : ''}/>
-                  </button>
-                  {fullNodeJsonOpen && <textarea readOnly spellCheck={false}
-                    aria-label="Complete selected node JSON" value={JSON.stringify(selectedSideNode, null, 2)}
-                    className="min-h-[180px] w-full resize-y rounded-lg border border-[#e5e5ea] bg-[#fafafa] p-3 font-mono text-[11px] leading-5 text-[#333743] outline-none dark:border-[#374151] dark:bg-[#1b2430] dark:text-white"/>}
-                </div>
-              </>
-            ) : (
-              <div className="flex flex-1 flex-col items-center justify-center gap-3 px-6 text-center text-[#888] dark:text-[#b8bec7]">
-                <PanelRight size={35} strokeWidth={1.5} />
-                <p className="text-sm font-medium text-[#454545] dark:text-[#b8bec7]">Select a node to inspect it</p>
-                <p className="text-xs leading-5">Click a node on the canvas to see its settings here.</p>
-              </div>
-            )}
-              </div>
-            ) : null}
-            <div className={inspectorTab === 'workflow' ? 'flex min-h-0 flex-1 flex-col' : 'hidden'}>
-              <WorkflowDetailsContent
-                studio={studio}
-                section={workflowSection}
-                onSectionChange={setWorkflowSection}
-                onEditingChange={setInspectorEditing}
-                onApplyDefinition={definition => {
-                  const available = new Set(definition.nodes.map(node => node.id))
-                  studio.setName(definition.name)
-                  setNodes(definition.nodes)
-                  if (selectedId && !available.has(selectedId)) {
-                    setSelectedId(null)
-                    setSelectedNodeIds([])
-                    setSelectedEdges([])
-                  } else {
-                    setSelectedNodeIds(previous => previous.filter(id => available.has(id)))
-                  }
-                  setMessage('Workflow JSON applied to canvas. Changes can be autosaved.')
-                }}
-                onSelectNode={id => {
-                  setSelectedId(id)
-                  setSelectedNodeIds([id])
-                  setSelectedEdges([])
-                  setInspectorTab('node')
-                }}
-              />
-            </div>
-          </aside>
+        {/* Both panels are fully encapsulated components; canvas only coordinates visibility and data. */}
+        {nodePanelOpen && (
+          <NodeDetailsPanel
+            expanded={nodePanelExpanded}
+            onToggleExpanded={() => setNodePanelExpanded(value => !value)}
+            onClose={() => {
+              if (nodeInspectorEditing && !window.confirm('Close Node Details with un-applied JSON changes?')) return
+              setNodePanelOpen(false)
+            }}
+            node={selectedSideNode}
+            nodes={nodes}
+            label={selectedSideMeta?.label}
+            status={selectedSideStatus}
+            result={selectedSideNode ? (studio.run?.results as Record<string, unknown> | null | undefined)?.[selectedSideNode.id] : undefined}
+            working={working}
+            onEditingChange={setNodeInspectorEditing}
+            onExecute={id => { void testStep(id) }}
+            onOpen={onOpenNode}
+            onSave={updated => {
+              setNodes(previous => previous.map(item => item.id === updated.id ? updated : item))
+              setJsonEditor(JSON.stringify(updated.settings, null, 2))
+              setMessage('Node JSON applied. Save workflow to persist changes.')
+            }}
+          />
+        )}
+
+        {workflowPanelOpen && (
+          <WorkflowDetailsPanel
+            studio={studio}
+            expanded={workflowPanelExpanded}
+            onToggleExpanded={() => setWorkflowPanelExpanded(value => !value)}
+            onClose={() => {
+              if (inspectorEditing && !window.confirm('Close Workflow Details with un-applied JSON changes?')) return
+              setWorkflowPanelOpen(false)
+            }}
+            onEditingChange={setInspectorEditing}
+            onApplyDefinition={definition => {
+              const available = new Set(definition.nodes.map(node => node.id))
+              studio.setName(definition.name)
+              setNodes(definition.nodes)
+              if (selectedId && !available.has(selectedId)) {
+                setSelectedId(null)
+                setSelectedNodeIds([])
+                setSelectedEdges([])
+              } else {
+                setSelectedNodeIds(previous => previous.filter(id => available.has(id)))
+              }
+              setMessage('Workflow JSON applied to canvas. Changes can be autosaved.')
+            }}
+            executionSubNodes={ghostNodes.flatMap(ghost => {
+              const task = ghost.data.task
+              if (!task) return []
+              const originId = ghost.data.originId
+              const label = `${ghost.data.originLabel} · ${task.collection_path || `Item ${task.index + 1}`}`
+              return [{
+                key: ghost.id, originId, label,
+                state: String(task.state ?? 'waiting'),
+                selection: {
+                  originId, originLabel: ghost.data.originLabel,
+                  mode: ghost.data.mode, total: ghost.data.total, task,
+                } as GhostSelection,
+              }]
+            })}
+            onSelectExecutionSubNode={selection => setGhostSelection(selection)}
+            onSelectNode={id => {
+              if (inspectorEditing && !window.confirm('Switch to Node Details and discard the un-applied workflow JSON draft?')) return
+              setSelectedId(id)
+              setSelectedNodeIds([id])
+              setSelectedEdges([])
+              setWorkflowPanelOpen(false)
+              setWorkflowPanelExpanded(false)
+              setNodePanelOpen(true)
+            }}
+          />
         )}
 
         {commandOpen && createPortal(
@@ -4652,7 +4069,7 @@ export function WorkflowCanvas({
             </span>
             <p className="mt-1 text-slate-600 dark:text-slate-300">
               {ghostNodes.length
-                ? `${ghostNodes.filter(node => Boolean(node.data.task) && node.data.task.state !== 'recorded').length} traced tasks and ${ghostNodes.filter(node => node.data.task?.state === 'recorded').length} output records visible. Filters and pagination are below each parent.`
+                ? `${ghostNodes.filter(node => node.data.task?.state !== undefined && node.data.task?.state !== 'recorded').length} traced tasks and ${ghostNodes.filter(node => node.data.task?.state === 'recorded').length} output records visible. Filters and pagination are below each parent.`
                 : studio.run?.state === 'running' || studio.run?.state === 'queued'
                   ? 'Waiting for a node to report individual tasks. Normal progress is still available.'
                   : studio.run

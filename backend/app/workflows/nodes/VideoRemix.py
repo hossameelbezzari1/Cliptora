@@ -190,7 +190,69 @@ def _word_aligned_edges(start: float, end: float, count: int,
     return edges, unsnapped
 
 def _manifest(outputs: dict[str, Any], path: str) -> dict:
-    value = _extract(outputs, path, 'clip_manifest')
+    value = None
+
+    if not path:
+        candidates = [
+            item['clip_manifest']
+            for item in outputs.values()
+            if (
+                isinstance(item, dict)
+                and isinstance(item.get('clip_manifest'), dict)
+            )
+        ]
+        voiced = [
+            manifest
+            for manifest in candidates
+            if any(
+                isinstance(group.get('voiceover'), dict)
+                for group in manifest.get('groups') or []
+                if isinstance(group, dict)
+            )
+        ]
+        silent = [manifest for manifest in candidates if manifest not in voiced]
+
+        if len(voiced) == 1 and silent:
+            def edit_score(manifest: dict) -> tuple[int, int, int]:
+                groups = manifest.get('groups') or []
+                clips = [
+                    clip
+                    for group in groups
+                    if isinstance(group, dict)
+                    for clip in group.get('clips') or []
+                    if isinstance(clip, dict)
+                ]
+                return (
+                    sum(bool(clip.get('transforms')) for clip in clips),
+                    sum(bool(clip.get('duplicate_of')) for clip in clips),
+                    len(clips),
+                )
+
+            value = copy.deepcopy(max(silent, key=edit_score))
+            voice_groups = {
+                str(group.get('group_id')): group
+                for group in voiced[0].get('groups') or []
+                if isinstance(group, dict)
+            }
+            expected = {
+                str(group.get('group_id'))
+                for group in value.get('groups') or []
+                if isinstance(group, dict)
+            }
+
+            if set(voice_groups) != expected:
+                raise ValueError(
+                    'Voice-over groups do not match the edited montage groups'
+                )
+
+            for group in value['groups']:
+                source_group = voice_groups[str(group.get('group_id'))]
+                group['voiceover'] = copy.deepcopy(source_group['voiceover'])
+                if source_group.get('narration_text'):
+                    group['narration_text'] = source_group['narration_text']
+
+    if value is None:
+        value = _extract(outputs, path, 'clip_manifest')
     if not isinstance(value, dict) or value.get('version') != 1 or not isinstance(value.get('groups'), list):
         raise ValueError('Expected clip_manifest version 1 with groups array')
     result = copy.deepcopy(value)

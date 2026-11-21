@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-labelledby="title">
+  <title id="title">Qwen</title>
+  <defs>
+    <linearGradient id="qwen-gradient" x1="10" y1="8" x2="55" y2="57" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#6F8CFF"/>
+      <stop offset="1" stop-color="#635BFF"/>
+    </linearGradient>
+  </defs>
+  <path fill="url(#qwen-gradient)" d="M32 4C16.54 4 4 16.54 4 32s12.54 28 28 28c5.15 0 9.97-1.39 14.12-3.82L55.94 60l-3.78-9.86A27.88 27.88 0 0 0 60 32C60 16.54 47.46 4 32 4Zm0 10c9.94 0 18 8.06 18 18 0 4.46-1.62 8.54-4.31 11.68l-5.21-13.57a9 9 0 1 0-5.64 10.4l3.25 8.48A17.92 17.92 0 0 1 32 50c-9.94 0-18-8.06-18-18s8.06-18 18-18Zm0 13a5 5 0 1 1 0 10 5 5 0 0 1 0-10Z"/>
+</svg>

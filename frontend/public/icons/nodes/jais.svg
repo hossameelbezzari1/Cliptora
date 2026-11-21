@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-labelledby="title">
+  <title id="title">Jais</title>
+  <defs>
+    <linearGradient id="jais-gradient" x1="8" y1="6" x2="57" y2="58" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#00A878"/>
+      <stop offset="1" stop-color="#007B63"/>
+    </linearGradient>
+  </defs>
+  <path fill="url(#jais-gradient)" d="M32 4 55.5 17.6v28.8L32 60 8.5 46.4V17.6L32 4Z"/>
+  <path fill="#fff" d="M20 18h10v19.2c0 4.3 1.6 6.3 5.1 6.3 2.2 0 4.1-.8 6-2.5l4.8 7.3c-3.5 3.2-7.6 4.8-12.4 4.8C24.6 53.1 20 48 20 38.2V18Zm20.8 0h4.8v9.2h-4.8V18Z"/>
+</svg>

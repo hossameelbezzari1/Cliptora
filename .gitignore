@@ -1,29 +1,66 @@
+
+# ==========================================
+# CLIPTORA - Dependencies & Build
+# ==========================================
 node_modules/
 frontend/dist/
+
+# ==========================================
+# Environment & Secrets
+# ==========================================
 frontend/.env
 backend/.env
+/backend/commands.env
+/.env.docker
+
+# ==========================================
+# Python
+# ==========================================
 backend/.venv/
+.venv-qwen/
 __pycache__/
 *.py[cod]
 .pytest_cache/
-.vscode/
+
+# ==========================================
+# AI Models - Local
+# ==========================================
+/models/
+*.gguf
+*.safetensors
+*.pth
+*.pt
+*.ckpt
+
+# ==========================================
+# AI Cache
+# ==========================================
+.gemini_highlights/
+.cache/huggingface/
+**/.cache/huggingface/
+
+# ==========================================
+# CLIPTORA Storage
+# ==========================================
 storage/media/
 storage/exports/
 storage/thumbnails/
 storage/transcripts/
-.DS_Store
-/backend/commands.env
-/.env.docker
+/storage/workflows/
+
+# ==========================================
+# Backend Logs
+# ==========================================
+/backend/storage/logs/*.log
+
+# ==========================================
+# Generated Files
+# ==========================================
+*.mp4
 /workflow-studio-*.png
-/storage/workflows/
 
-
-/backend/storage/logs/*.log
-
-*.mp4
-
-/backend/storage/logs/*.log
-
-/storage/workflows/
-
-*.mp4
+# ==========================================
+# IDE & System
+# ==========================================
+.vscode/
+.DS_Store
