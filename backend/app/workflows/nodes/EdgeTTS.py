@@ -1187,6 +1187,48 @@ def _cliptora_group_tts(node, outputs, workdir):
         raw = resolve_input_path(
             outputs, str(cfg["narrations_path"])
         )
+        # Accept CLIPTORA Universal Items as narration input.
+        if isinstance(raw, list) and raw and all(
+            isinstance(item, dict) and item.get("__cliptora_item") is True
+            for item in raw
+        ):
+            normalized = []
+
+            for item in raw:
+                data = item.get("data") or {}
+                payload = data.get("json") or {}
+
+                entries = payload.get("narration")
+
+                if not isinstance(entries, list):
+                    entries = data.get("narration")
+
+                if not isinstance(entries, list):
+                    raise ValueError(
+                        f"Item {item.get('id')} has no narration array"
+                    )
+
+                for entry in entries:
+                    if not isinstance(entry, dict):
+                        raise ValueError("Invalid narration entry")
+
+                    text = entry.get("text")
+
+                    if not isinstance(text, str) or not text.strip():
+                        raise ValueError(
+                            f"Item {item.get('id')} has empty narration"
+                        )
+
+                    normalized.append({
+                        "group_id": entry.get("group_id")
+                            or data.get("group_id"),
+                        "start": entry.get("start"),
+                        "end": entry.get("end"),
+                        "item_id": item.get("id"),
+                        "text": text.strip(),
+                    })
+
+            raw = normalized
         if not isinstance(raw, list):
             raise ValueError(
                 "AI narrations must be a list of {group_id, text}"

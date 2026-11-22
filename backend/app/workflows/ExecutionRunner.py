@@ -1,24 +1,24 @@
 
-"""CLIPTORA workflow execution with verified recovery.
-
-The original Engine.py owns execution, loops, retries, progress,
-artifact generation and SHA256 checkpoints.
-
-This runner never modifies cache flags or fabricates checkpoints.
-"""
+"""CLIPTORA workflow execution and verified database recovery."""
 
 from __future__ import annotations
+
+import json
 
 from copy import deepcopy
 from pathlib import Path
 from typing import Any, Callable, Literal
 
 from app.workflows.Engine import run_graph
-from app.workflows.ExecutionRecovery import recovery_outputs
 from app.workflows.Reuse import (
     STEP_TARGET_KEY,
+    _engine_fingerprint,
+    _source_fingerprint,
     collect_reusable_outputs,
+    rebase,
+    signature,
 )
+from app.workflows.WorkflowArtifactStore import load_record
 from app.workflows.Validation import (
     execution_nodes,
     validate_workflow,
@@ -34,128 +34,65 @@ ExecutionMode = Literal[
 ]
 
 
-def _descendants(
-    nodes: list[dict],
-    target_id: str,
-) -> set[str]:
-    affected = {target_id}
+def _without_step_markers(nodes: list[dict]) -> list[dict]:
+    copied = deepcopy(nodes)
+
+    for node in copied:
+        cfg = dict(node.get("settings") or {})
+        cfg.pop(STEP_TARGET_KEY, None)
+        node["settings"] = cfg
+
+    return copied
+
+
+def _descendants(nodes: list[dict], target: str) -> set[str]:
+    affected = {target}
 
     while True:
-        additions = {
+        added = {
             node["id"]
             for node in nodes
-            if (
-                node["id"] not in affected
-                and any(
-                    dependency in affected
-                    for dependency in node["depends_on"]
-                )
+            if node["id"] not in affected
+            and any(
+                dep in affected
+                for dep in node["depends_on"]
             )
         }
 
-        if not additions:
-            return affected
+        if not added:
+            break
 
-        affected.update(additions)
+        affected.update(added)
+
+    return affected
 
 
-def _ancestors(
-    nodes: list[dict],
-    target_id: str,
-) -> set[str]:
-    graph = {
-        node["id"]: node["depends_on"]
+def _ancestors(nodes: list[dict], target: str) -> set[str]:
+    by_id = {
+        node["id"]: node
         for node in nodes
     }
 
+    pending = list(by_id[target]["depends_on"])
     found: set[str] = set()
-    pending = list(graph[target_id])
 
     while pending:
-        current = pending.pop()
+        node_id = pending.pop()
 
-        if current in found:
+        if node_id in found:
             continue
 
-        found.add(current)
-        pending.extend(graph[current])
+        found.add(node_id)
+        pending.extend(
+            by_id[node_id]["depends_on"]
+        )
 
     return found
 
 
-def _without_step_markers(
-    nodes: list[dict],
-) -> list[dict]:
-    result = deepcopy(nodes)
-
-    for node in result:
-        settings = dict(node.get("settings") or {})
-        settings.pop(STEP_TARGET_KEY, None)
-        node["settings"] = settings
-
-    return result
-
-
-def _filter_reusable(
-    nodes: list[dict],
-    restored: dict[str, dict],
-) -> dict[str, dict]:
-    """Do not reuse cache-disabled nodes or their descendants.
-
-    Engine.py checks node.cache before accepting a reused output.
-    Keeping its original value preserves authentic SHA256 fingerprints.
-
-    If a dependency is re-executed, downstream results must not
-    be reused based on the old dependency output.
-    """
-
-    eligible = {
-        node_id
-        for node_id in restored
-    }
-
-    changed = True
-
-    while changed:
-        changed = False
-
-        for node in nodes:
-            node_id = node["id"]
-
-            if node_id not in eligible:
-                continue
-
-            if node.get("cache", True) is False:
-                eligible.remove(node_id)
-                changed = True
-                continue
-
-            if node["type"] == "ai.agent":
-                eligible.remove(node_id)
-                changed = True
-                continue
-
-            if any(
-                dependency not in eligible
-                for dependency in node["depends_on"]
-            ):
-                eligible.remove(node_id)
-                changed = True
-
-    return {
-        node_id: restored[node_id]
-        for node_id in eligible
-    }
-
-
-def _check_workspace(
-    workspace: Path,
-) -> Path:
+def _check_workspace(workspace: Path) -> Path:
     workspace = Path(workspace).resolve()
 
-    # Every execution has a unique run ID and directory.
-    # A nonempty directory could contain local cached outputs.
-    # Never erase it or silently reuse its data.
     if workspace.exists():
         if not workspace.is_dir():
             raise ValueError(
@@ -164,12 +101,117 @@ def _check_workspace(
 
         if any(workspace.iterdir()):
             raise ValueError(
-                "Execution workspace already contains files. "
-                "Create a new WorkflowRun instead of reusing "
-                "an existing execution directory."
+                "Execution workspace already contains files"
             )
 
     return workspace
+
+
+def _restore_from_parent(
+    *,
+    nodes: list[dict],
+    parent: Any,
+    workspace: Path,
+    source: Path | None,
+    source_id: int | None,
+    excluded: set[str],
+) -> dict[str, dict]:
+    if parent.source_id != source_id:
+        raise ValueError(
+            "Recovery source does not match previous run"
+        )
+
+    old_nodes = json.loads(parent.workflow_json)
+
+    if not isinstance(old_nodes, list):
+        raise ValueError(
+            "Previous workflow snapshot is invalid"
+        )
+
+    old_by_id = {
+        node["id"]: node
+        for node in old_nodes
+    }
+
+    old_summary = json.loads(
+        parent.results_json or "{}"
+    )
+
+    old_workspace = (
+        workspace.parent / str(parent.id)
+    ).resolve()
+
+    source_fingerprint = _source_fingerprint(source)
+    raw: dict[str, dict] = {}
+    restored: dict[str, dict] = {}
+
+    for node in nodes:
+        node_id = node["id"]
+
+        if node_id in excluded:
+            continue
+
+        old = old_by_id.get(node_id)
+
+        if old is None or signature(node) != signature(old):
+            continue
+
+        if node.get("cache", True) is False:
+            continue
+
+        if node["type"] == "ai.agent":
+            continue
+
+        if any(
+            dep not in raw
+            for dep in node["depends_on"]
+        ):
+            continue
+
+        if (
+            old_summary.get(node_id, {}).get("state")
+            != "completed"
+        ):
+            continue
+
+        saved = load_record(
+            run_id=int(parent.id),
+            node_id=node_id,
+        )
+
+        if saved is None:
+            continue
+
+        artifact, stored_fingerprint = saved
+
+        dependencies = {
+            dep: raw[dep]
+            for dep in node["depends_on"]
+        }
+
+        expected = _engine_fingerprint(
+            old,
+            dependencies,
+            source_fingerprint,
+        )
+
+        if stored_fingerprint != expected:
+            continue
+
+        raw[node_id] = artifact
+
+        value = rebase(
+            artifact,
+            old_workspace,
+            workspace,
+        )
+
+        restored[node_id] = {
+            "result": value,
+            "run_id": int(parent.id),
+        }
+
+    return restored
 
 
 def execute_workflow(
@@ -185,14 +227,6 @@ def execute_workflow(
     target_node_id: str | None = None,
     previous_runs: list[Any] | None = None,
 ) -> dict:
-    """Execute a new run with an explicit cache policy.
-
-    The caller is responsible for checking ownership of:
-    workflow, project, user, parent run and media source.
-
-    A separate, initially empty workspace is mandatory.
-    """
-
     valid_modes = {
         "fresh",
         "resume",
@@ -206,23 +240,21 @@ def execute_workflow(
             f"Unsupported execution mode: {mode}"
         )
 
-    is_recovery = mode in {
-        "resume",
-        "retry_failed",
-        "from_node",
+    recovery = mode in {
+        "resume", "retry_failed", "from_node"
     }
 
-    if is_recovery and parent_run is None:
+    if recovery and parent_run is None:
         raise ValueError(
-            f"{mode} requires an explicit parent run"
+            f"{mode} requires a previous run"
         )
 
-    if not is_recovery and parent_run is not None:
+    if not recovery and parent_run is not None:
         raise ValueError(
             f"{mode} does not accept a parent run"
         )
 
-    if mode in {"from_node", "step"}:
+    if mode in {"step", "from_node"}:
         if not target_node_id:
             raise ValueError(
                 f"{mode} requires target_node_id"
@@ -232,7 +264,6 @@ def execute_workflow(
             f"{mode} does not accept target_node_id"
         )
 
-    # Validation preserves dependency order.
     canonical = validate_workflow(
         _without_step_markers(nodes)
     )
@@ -253,8 +284,6 @@ def execute_workflow(
     workspace = _check_workspace(workspace)
 
     if mode == "fresh":
-        # No prior outputs are provided.
-        # The new workspace has no local cache.
         return run_graph(
             canonical,
             source,
@@ -265,12 +294,12 @@ def execute_workflow(
         )
 
     if mode == "step":
-        subset = execution_nodes(
+        prepared = execution_nodes(
             canonical,
             target_node_id,
         )
 
-        prepared = deepcopy(subset)
+        prepared = deepcopy(prepared)
 
         for node in prepared:
             if node["id"] == target_node_id:
@@ -279,8 +308,7 @@ def execute_workflow(
                     STEP_TARGET_KEY: True,
                 }
 
-        # Keep Engine's existing strict Execute Step behavior.
-        verified = collect_reusable_outputs(
+        reusable = collect_reusable_outputs(
             prepared,
             previous_runs or [],
             workspace,
@@ -294,35 +322,24 @@ def execute_workflow(
             workspace,
             update,
             cancelled,
-            reused=verified,
+            reused=reusable,
         )
 
-    restored = recovery_outputs(
-        mode=mode,
+    assert parent_run is not None
+
+    affected = (
+        _descendants(canonical, target_node_id)
+        if mode == "from_node"
+        else set()
+    )
+
+    reusable = _restore_from_parent(
         nodes=canonical,
         parent=parent_run,
         workspace=workspace,
-        source_id=source_id,
         source=source,
-        target_node_id=target_node_id,
-    )
-
-    if mode == "from_node":
-        affected = _descendants(
-            canonical,
-            target_node_id,
-        )
-
-        restored = {
-            node_id: value
-            for node_id, value in restored.items()
-            if node_id not in affected
-        }
-
-    # Leave the original node cache settings untouched.
-    verified = _filter_reusable(
-        canonical,
-        restored,
+        source_id=source_id,
+        excluded=affected,
     )
 
     if mode == "from_node":
@@ -331,12 +348,12 @@ def execute_workflow(
             target_node_id,
         )
 
-        missing = required - set(verified)
+        missing = required - set(reusable)
 
         if missing:
             raise ValueError(
-                "Start from Node requires verified, reusable "
-                "upstream outputs. Missing: "
+                "Start from Node requires verified upstream "
+                "results. Missing: "
                 + ", ".join(sorted(missing))
             )
 
@@ -346,5 +363,5 @@ def execute_workflow(
         workspace,
         update,
         cancelled,
-        reused=verified,
+        reused=reusable,
     )

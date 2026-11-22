@@ -1,9 +1,15 @@
-"""Project-owned audio previews for workflow runs.
 
-Lists playable files already saved by the workflow engine or browser tools.
-No client-controlled filesystem paths are ever accepted. Audio generation
-itself remains the responsibility of the workflow nodes.
+"""CLIPTORA workflow audio inventory and secure playback.
+
+Supports:
+- Audio stored inside a workflow workspace.
+- Audio stored inside storage/media.
+- Existing opaque audio IDs embedded in node result JSON.
+- MP3, WAV, M4A, FLAC, OGG and MKA.
+
+The calling service must authorize the user, project and run.
 """
+
 from __future__ import annotations
 
 import hashlib
@@ -12,129 +18,347 @@ import re
 from pathlib import Path
 from typing import Any
 
-from app.workflows.MediaStorage import run_media_dir
 
 AUDIO_TYPES = {
-    '.mp3': 'audio/mpeg',
-    '.wav': 'audio/wav',
-    '.m4a': 'audio/mp4',
-    '.ogg': 'audio/ogg',
-    '.flac': 'audio/flac',
-    '.aac': 'audio/aac',
-    '.opus': 'audio/ogg',
+    ".mp3": "audio/mpeg",
+    ".wav": "audio/wav",
+    ".m4a": "audio/mp4",
+    ".flac": "audio/flac",
+    ".ogg": "audio/ogg",
+    ".mka": "audio/x-matroska",
 }
-MAX_AUDIO_FILES = 320
-MAX_BYTES = 260 * 1024 * 1024
-GROUP_PATTERN = re.compile(r'group[_-]([0-9]{1,8})', re.I)
+
+_AUDIO_ID = re.compile(r"^[a-f0-9]{24}$")
+_AUDIO_URL = re.compile(r"/audios/([a-f0-9]{24})(?:\?|$)")
+_MAX_JSON_BYTES = 16 * 1024 * 1024
+_MAX_AUDIO_FILES = 2000
+
+PROJECT_ROOT = Path(__file__).resolve().parents[3]
 
 
-def _metadata(workspace: Path) -> dict[str, dict[str, str]]:
-    """Match known artifact filenames to group and producing node, if provided."""
-    result: dict[str, dict[str, str]] = {}
-    bytes_read = 0
-    for artifact in sorted(workspace.glob('*.json'))[:105]:
-        if not artifact.is_file() or artifact.is_symlink():
-            continue
-        try:
-            size = artifact.stat().st_size
-            if size > 3 * 1024 * 1024 or bytes_read + size > 12 * 1024 * 1024:
-                continue
-            bytes_read += size
-            payload = json.loads(artifact.read_text(encoding='utf8'))
-        except (OSError, ValueError, UnicodeError):
-            continue
-        if not isinstance(payload, dict):
-            continue
-        node = artifact.stem
+def _allowed_roots(workspace: Path) -> list[Path]:
+    """Find both legacy workflow and media storage folders."""
+    workspace = Path(workspace).resolve()
 
-        def walk(data: Any, group: str | None = None, depth: int = 0) -> None:
-            if depth > 5:
-                return
-            if isinstance(data, dict):
-                assigned = data.get('group_id')
-                group = str(assigned)[:80] if isinstance(assigned, (str, int)) else group
-                names = [data.get(k) for k in ('file', 'filename', 'audio_path', 'file_path', 'path', 'media_path', 'local_path', 'downloaded_file', 'audio_file')]
-                for name in names:
-                    if not isinstance(name, str) or not name or len(name) > 1024:
-                        continue
-                    basename = Path(name.replace('\\', '/')).name
-                    if basename.lower().endswith(tuple(AUDIO_TYPES)):
-                        result[basename] = {'node_id': node, **({'group_id': group} if group else {})}
-                for key in ('voiceovers', 'downloads', 'audio_files', 'generated_audio', 'files', 'result', 'agent'):
-                    if key in data:
-                        walk(data[key], group, depth + 1)
-            elif isinstance(data, list):
-                for item in data[:160]:
-                    walk(item, group, depth + 1)
+    roots = [
+        (workspace / "audio").resolve(),
+    ]
 
-        walk(payload)
-    return result
+    # Workspace layout:
+    # storage/workflows/{user_id}/{project_id}/runs/{run_id}
+    try:
+        if (
+            workspace.parent.name == "runs"
+            and workspace.name.isdigit()
+            and workspace.parent.parent.name.isdigit()
+            and workspace.parent.parent.parent.name.isdigit()
+        ):
+            run_id = workspace.name
+            project_id = workspace.parent.parent.name
+            user_id = workspace.parent.parent.parent.name
+
+            media_root = (
+                PROJECT_ROOT
+                / "storage"
+                / "media"
+                / user_id
+                / project_id
+                / "workflow-runs"
+                / run_id
+                / "audio"
+            ).resolve()
+
+            roots.append(media_root)
+    except (ValueError, OSError):
+        pass
+
+    return roots
 
 
-def scan_run_audio(workspace: Path) -> list[tuple[dict[str, Any], Path]]:
-    """Enumerate audio in strictly owned per-run folders, no symlink escapes."""
-    workspace = workspace.resolve()
-    media = run_media_dir(workspace).resolve()
-    roots = (media, workspace / 'audio', workspace / 'browser', workspace / 'voiceovers')
-    metadata = _metadata(workspace)
-    found: dict[str, tuple[dict[str, Any], Path]] = {}
+def _is_allowed(path: Path, roots: list[Path]) -> bool:
+    target = path.resolve()
+
+    return any(
+        target.is_relative_to(root)
+        for root in roots
+    )
+
+
+def _audio_files(roots: list[Path]) -> list[Path]:
+    files: list[Path] = []
+    seen: set[Path] = set()
 
     for root in roots:
-        if not root.is_dir() or root.is_symlink():
+        if not root.is_dir():
             continue
-        # rglob never follows directory symlinks by default. Resolved path
-        # confinement additionally rejects links and external targets.
-        for examined, path in enumerate(root.rglob('*')):
-            if len(found) >= MAX_AUDIO_FILES or examined > 5000:
-                break
-            if path.suffix.casefold() not in AUDIO_TYPES or path.is_symlink() or not path.is_file():
+
+        for path in root.rglob("*"):
+            if len(files) >= _MAX_AUDIO_FILES:
+                return files
+
+            if not path.is_file():
                 continue
+
+            if path.suffix.lower() not in AUDIO_TYPES:
+                continue
+
             resolved = path.resolve()
-            if not resolved.is_relative_to(root.resolve()):
-                continue
-            try:
-                size = resolved.stat().st_size
-            except OSError:
-                continue
-            if not 0 < size <= MAX_BYTES:
-                continue
-            key = str(resolved)
-            if key in found:
-                continue
-            relative = resolved.relative_to(root.resolve()).as_posix()
-            file_id = hashlib.sha256(key.encode('utf8')).hexdigest()[:24]
-            saved = metadata.get(resolved.name, {})
-            group_id = saved.get('group_id')
-            match = GROUP_PATTERN.search(resolved.name)
-            if not group_id and match:
-                group_id = f'group_{match.group(1)}'
-            node_id = saved.get('node_id')
-            path_parts = {part.lower() for part in resolved.relative_to(root.resolve()).parts[:-1]}
-            origin = root.name.lower()
-            is_voiceover = bool(group_id) or origin in {'browser', 'voiceovers'} or bool(path_parts & {'browser', 'voiceovers', 'generated', 'agent', 'downloads'})
-            if node_id and (node_id.startswith('ai_agent') or node_id.startswith('browser_')):
-                is_voiceover = True
-            category = 'voiceover' if is_voiceover else 'extracted'
-            label = f'{group_id.replace("_", " ").title()} · {resolved.name}' if group_id else resolved.name
-            info: dict[str, Any] = {
-                'id': file_id,
-                'name': label,
-                'filename': resolved.name,
-                'category': category,
-                'format': resolved.suffix[1:].upper(),
-                'size_bytes': size,
-                'group_id': group_id,
-                'node_id': node_id,
-            }
-            found[key] = (info, resolved)
 
-    return sorted(found.values(), key=lambda row: (row[0]['category'] != 'voiceover', row[0]['group_id'] or '', row[0]['filename']))
+            if resolved in seen:
+                continue
+
+            if not _is_allowed(resolved, roots):
+                continue
+
+            seen.add(resolved)
+            files.append(resolved)
+
+    return sorted(files, key=lambda p: str(p).lower())
 
 
-def get_audio_by_id(workspace: Path, file_id: str) -> tuple[dict[str, Any], Path] | None:
-    if not re.fullmatch(r'[a-f0-9]{24}', file_id):
+def _read_json(path: Path) -> Any:
+    try:
+        if not path.is_file():
+            return None
+
+        if path.stat().st_size > _MAX_JSON_BYTES:
+            return None
+
+        with path.open("r", encoding="utf-8") as handle:
+            return json.load(handle)
+
+    except (OSError, UnicodeError, ValueError):
         return None
+
+
+def _result_files(workspace: Path) -> list[Path]:
+    """Locate persisted node outputs without reading binary files."""
+    candidates: list[Path] = []
+
+    if workspace.is_dir():
+        candidates.extend(workspace.glob("*.json"))
+
+        artifact_dir = workspace / "artifacts"
+        if artifact_dir.is_dir():
+            candidates.extend(artifact_dir.glob("*.json"))
+
+    return sorted(set(candidates))
+
+
+def _audio_entries(value: Any):
+    """Walk known output containers, including Universal Items."""
+    if isinstance(value, list):
+        for item in value:
+            yield from _audio_entries(item)
+        return
+
+    if not isinstance(value, dict):
+        return
+
+    if isinstance(value.get("url"), str) and (
+        isinstance(value.get("path"), str)
+        or isinstance(value.get("filename"), str)
+    ):
+        yield value
+
+    for key in (
+        "voiceovers",
+        "audio_files",
+        "audio_file",
+        "voiceover",
+        "clip_manifest",
+        "groups",
+        "items",
+        "data",
+        "json",
+        "result",
+        "output",
+    ):
+        child = value.get(key)
+
+        if isinstance(child, (list, dict)):
+            yield from _audio_entries(child)
+
+
+def _entry_file(
+    entry: dict,
+    roots: list[Path],
+    files_by_name: dict[str, list[Path]],
+) -> Path | None:
+    raw_path = entry.get("path")
+
+    if isinstance(raw_path, str) and raw_path.strip():
+        path = Path(raw_path).resolve()
+
+        if (
+            _is_allowed(path, roots)
+            and path.is_file()
+            and path.suffix.lower() in AUDIO_TYPES
+        ):
+            return path
+
+    filename = entry.get("filename")
+
+    if isinstance(filename, str):
+        # Never treat user-provided filenames as paths.
+        if Path(filename).name != filename:
+            return None
+
+        matches = files_by_name.get(filename.lower(), [])
+
+        # Only resolve by filename when unambiguous.
+        if len(matches) == 1:
+            return matches[0]
+
+    return None
+
+
+def _fallback_id(path: Path, roots: list[Path]) -> str:
+    """Stable ID for audio without a persisted public ID."""
+    for index, root in enumerate(roots):
+        if path.is_relative_to(root):
+            relative = path.relative_to(root).as_posix()
+            identity = f"{index}:{relative}".encode("utf-8")
+
+            return hashlib.sha256(identity).hexdigest()[:24]
+
+    raise ValueError("Audio file outside authorized roots")
+
+
+def _category(path: Path) -> str:
+    parts = {part.lower() for part in path.parts}
+
+    if "voiceovers" in parts or "tts" in parts:
+        return "voiceover"
+
+    return "extracted"
+
+
+def scan_run_audio(
+    workspace: Path,
+) -> list[tuple[dict[str, Any], Path]]:
+    """
+    Return [(public_info, absolute_path), ...].
+
+    Existing opaque IDs from saved node outputs are preserved.
+    Only files inside the authorized run's audio roots are exposed.
+    """
+    workspace = Path(workspace).resolve()
+    roots = _allowed_roots(workspace)
+    paths = _audio_files(roots)
+
+    files_by_name: dict[str, list[Path]] = {}
+
+    for path in paths:
+        files_by_name.setdefault(
+            path.name.lower(), []
+        ).append(path)
+
+    metadata: dict[Path, dict[str, Any]] = {}
+
+    for result_file in _result_files(workspace):
+        content = _read_json(result_file)
+
+        for entry in _audio_entries(content):
+            path = _entry_file(
+                entry,
+                roots,
+                files_by_name,
+            )
+
+            if path is None:
+                continue
+
+            raw_url = entry.get("url", "")
+            match = _AUDIO_URL.search(
+                raw_url if isinstance(raw_url, str) else ""
+            )
+
+            existing = metadata.get(path, {})
+
+            item = {
+                **existing,
+                "filename": path.name,
+                "group_id": entry.get("group_id")
+                    or existing.get("group_id"),
+                "duration": entry.get("duration")
+                    or existing.get("duration"),
+                "text": entry.get("text")
+                    or existing.get("text"),
+                "status": entry.get("status")
+                    or existing.get("status"),
+            }
+
+            if match:
+                item["id"] = match.group(1)
+
+            if result_file.stem not in (
+                "run",
+                "metadata",
+                "manifest",
+            ):
+                item["node_id"] = result_file.stem
+
+            metadata[path] = item
+
+    inventory: list[tuple[dict[str, Any], Path]] = []
+    seen_ids: set[str] = set()
+
+    for path in paths:
+        stored = metadata.get(path, {})
+        file_id = stored.get("id")
+
+        if not isinstance(file_id, str) or not _AUDIO_ID.fullmatch(file_id):
+            file_id = _fallback_id(path, roots)
+
+        if file_id in seen_ids:
+            continue
+
+        seen_ids.add(file_id)
+
+        try:
+            size = path.stat().st_size
+        except OSError:
+            continue
+
+        category = _category(path)
+
+        if stored.get("group_id"):
+            category = "voiceover"
+
+        info: dict[str, Any] = {
+            "id": file_id,
+            "name": path.stem,
+            "filename": path.name,
+            "category": category,
+            "format": path.suffix.lstrip(".").lower(),
+            "size_bytes": size,
+            "group_id": stored.get("group_id"),
+            "node_id": stored.get("node_id"),
+            "mime_type": AUDIO_TYPES[path.suffix.lower()],
+            "duration": stored.get("duration"),
+            "text": stored.get("text"),
+            "status": stored.get("status", "ready"),
+        }
+
+        inventory.append((info, path))
+
+    return inventory
+
+
+def get_audio_by_id(
+    workspace: Path,
+    file_id: str,
+) -> tuple[dict[str, Any], Path] | None:
+    """Resolve one opaque ID to a run-owned audio file."""
+    if not isinstance(file_id, str):
+        return None
+
+    if not _AUDIO_ID.fullmatch(file_id):
+        return None
+
     for info, path in scan_run_audio(workspace):
-        if info['id'] == file_id:
+        if info["id"] == file_id:
             return info, path
+
     return None

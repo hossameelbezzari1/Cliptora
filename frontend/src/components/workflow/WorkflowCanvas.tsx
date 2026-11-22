@@ -12,6 +12,10 @@ import {
   type PointerEvent as ReactPointerEvent,
 } from 'react'
 import { createPortal } from 'react-dom'
+import {
+  WorkflowNodeStack,
+  type WorkflowStackInfo,
+} from './WorkflowNodeStack'
 import { tidyWorkflowNodes } from './workflowTidyLayout'
 import {
   Background,
@@ -704,6 +708,8 @@ type WorkflowNodeToolbarActions = {
 
 const WorkflowNodeToolbarContext =
   createContext<WorkflowNodeToolbarActions | null>(null)
+const WorkflowStackContext =
+  createContext<Record<string, WorkflowStackInfo>>({})
 
 const actionButton =
   'nodrag nopan nowheel grid size-8 place-items-center rounded-md text-[#191919] dark:text-[#f3f4f6] transition-colors duration-150 hover:bg-white dark:hover:bg-cl-dark-panel/90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-violet-500 disabled:cursor-not-allowed disabled:opacity-30'
@@ -713,6 +719,8 @@ function StudioNodeWithToolbar(props: NodeProps<StudioFlowNode>) {
   const inactive = actions?.isDeactivated(props.id) ?? false
   const disabled = actions?.working ?? false
   const StudioCard = flowNodeTypes.studio
+  const stackLookup = useContext(WorkflowStackContext)
+  const stackInfo = stackLookup[props.id]
 
   return (
     <>
@@ -818,7 +826,14 @@ function StudioNodeWithToolbar(props: NodeProps<StudioFlowNode>) {
         className={`transition-opacity duration-150 ${inactive ? 'opacity-45 grayscale-[.65]' : ''
           }`}
       >
-        <StudioCard {...props} />
+        <WorkflowNodeStack info={stackInfo}>
+          <div
+            className={`transition-opacity duration-150 ${inactive ? 'opacity-45 grayscale-[.65]' : ''
+              }`}
+          >
+            <StudioCard {...props} />
+          </div>
+        </WorkflowNodeStack>
       </div>
     </>
   )
@@ -1368,6 +1383,21 @@ export function WorkflowCanvas({
     })
   }, [selectedId])
 
+  const nodeStackLookup = useMemo<Record<string, WorkflowStackInfo>>(() => {
+    const results = (studio.run?.results ?? {}) as Record<string, unknown>
+
+    return Object.fromEntries(
+      nodes.map(node => [
+        node.id,
+        {
+          settings: node.settings,
+          nodeType: node.type,
+          result: results[node.id],
+        },
+      ]),
+    )
+  }, [nodes, studio.run?.results])
+
   const ungroupFrame = useCallback((frameId: string) => {
     setNodes(previous => previous.map(node => {
       if (frameIdOf(node) !== frameId) return node
@@ -1433,24 +1463,24 @@ export function WorkflowCanvas({
 
   const ghostNodes = useMemo(() => studio.liveLoopView
     ? buildGhostNodes(nodes, studio.run?.results, node => {
-        const custom = node.settings.__cliptora_ui_label
-        return typeof custom === 'string' && custom.trim()
-          ? custom.trim()
-          : catalog.find(item => item.type === node.type)?.label ?? node.type
-      }, ghostPreferences, ghostActions, ghostSizes)
+      const custom = node.settings.__cliptora_ui_label
+      return typeof custom === 'string' && custom.trim()
+        ? custom.trim()
+        : catalog.find(item => item.type === node.type)?.label ?? node.type
+    }, ghostPreferences, ghostActions, ghostSizes)
     : [], [studio.liveLoopView, studio.run?.results, nodes, catalog, ghostPreferences, ghostActions, ghostSizes])
 
   // Select from the current live snapshot, so the details follow progress polling.
   const currentGhostSelection = ghostSelection
     ? (() => {
-        const current = ghostNodes.find(node =>
-          node.data.originId === ghostSelection.originId &&
-          node.data.task?.index === ghostSelection.task.index &&
-          node.data.task?.collection_path === ghostSelection.task.collection_path)
-        return current?.data.task
-          ? { ...ghostSelection, task: current.data.task }
-          : ghostSelection
-      })()
+      const current = ghostNodes.find(node =>
+        node.data.originId === ghostSelection.originId &&
+        node.data.task?.index === ghostSelection.task.index &&
+        node.data.task?.collection_path === ghostSelection.task.collection_path)
+      return current?.data.task
+        ? { ...ghostSelection, task: current.data.task }
+        : ghostSelection
+    })()
     : null
 
   useEffect(() => { setGhostSelection(null); setGhostPreferences({}) }, [studio.run?.id])
@@ -1876,30 +1906,30 @@ export function WorkflowCanvas({
         if (decision.status !== 'compatible') notice += ` ${decision.message}`
       }
       setNodes(previous => previous.map(node => {
-      if (node.id !== target) return node
-      const isBranch = sourceNode.type === 'flow.if'
-      const sourceHandles = isBranch
-        ? { ...handlesFor(node), [source]: sourceHandle === 'false' ? 'false' : 'true' }
-        : handlesFor(node)
-      const previousTyped = node.settings[typedConnectionKey]
-      const typed = previousTyped && typeof previousTyped === 'object' && !Array.isArray(previousTyped)
-        ? { ...previousTyped as Record<string, string> } : {}
-      if (isAgentPort && targetHandle) typed[source] = targetHandle
-      else delete typed[source]
-      // Chat Model is a single provider, not an arbitrary list of models.
-      const existingModels = isAgentPort && targetHandle === 'chat_model'
-        ? Object.keys(typed).filter(id => id !== source && typed[id] === 'chat_model') : []
-      for (const oldId of existingModels) delete typed[oldId]
-      return {
-        ...node,
-        depends_on: [...new Set([...node.depends_on.filter(id => !existingModels.includes(id)), source])],
-        when: isBranch ? sourceHandle === 'false' ? 'condition_false' : 'condition_true' : node.when,
-        settings: {
-          ...node.settings,
-          ...(isBranch ? { [connectionKey]: sourceHandles } : {}),
-          [typedConnectionKey]: typed,
-        },
-      }
+        if (node.id !== target) return node
+        const isBranch = sourceNode.type === 'flow.if'
+        const sourceHandles = isBranch
+          ? { ...handlesFor(node), [source]: sourceHandle === 'false' ? 'false' : 'true' }
+          : handlesFor(node)
+        const previousTyped = node.settings[typedConnectionKey]
+        const typed = previousTyped && typeof previousTyped === 'object' && !Array.isArray(previousTyped)
+          ? { ...previousTyped as Record<string, string> } : {}
+        if (isAgentPort && targetHandle) typed[source] = targetHandle
+        else delete typed[source]
+        // Chat Model is a single provider, not an arbitrary list of models.
+        const existingModels = isAgentPort && targetHandle === 'chat_model'
+          ? Object.keys(typed).filter(id => id !== source && typed[id] === 'chat_model') : []
+        for (const oldId of existingModels) delete typed[oldId]
+        return {
+          ...node,
+          depends_on: [...new Set([...node.depends_on.filter(id => !existingModels.includes(id)), source])],
+          when: isBranch ? sourceHandle === 'false' ? 'condition_false' : 'condition_true' : node.when,
+          settings: {
+            ...node.settings,
+            ...(isBranch ? { [connectionKey]: sourceHandles } : {}),
+            [typedConnectionKey]: typed,
+          },
+        }
       }))
       setMessage(notice)
     })()
@@ -2984,7 +3014,7 @@ export function WorkflowCanvas({
           : interactionMode === 'connect'
             ? '[&_.react-flow__pane]:!cursor-crosshair [&_.react-flow__node]:!cursor-crosshair'
             : '[&_.react-flow__pane]:!cursor-default'
-        } [&_.react-flow__attribution]:!hidden [&_.react-flow__node]:!border-0 [&_.react-flow__node]:!bg-transparent [&_.react-flow__node]:!shadow-none [&_.react-flow__node]:!overflow-visible [&_.react-flow__handle]:!transition-all [&_.react-flow__handle:hover]:!scale-125 [&_.react-flow__handle-connecting]:!ring-4 [&_.react-flow__handle-connecting]:!ring-violet-200 dark:ring-violet-900/70`}
+          } [&_.react-flow__attribution]:!hidden [&_.react-flow__node]:!border-0 [&_.react-flow__node]:!bg-transparent [&_.react-flow__node]:!shadow-none [&_.react-flow__node]:!overflow-visible [&_.react-flow__handle]:!transition-all [&_.react-flow__handle:hover]:!scale-125 [&_.react-flow__handle-connecting]:!ring-4 [&_.react-flow__handle-connecting]:!ring-violet-200 dark:ring-violet-900/70`}
         onDragOver={event => {
           event.preventDefault()
           event.dataTransfer.dropEffect = 'copy'
@@ -3001,370 +3031,374 @@ export function WorkflowCanvas({
         >
           <WorkflowQuickAddContext.Provider value={openQuickAdd}>
             <WorkflowNodeToolbarContext.Provider value={nodeToolbarActions}>
-              <ReactFlow<CanvasFlowNode, Edge>
-                nodes={visualNodes}
-                edges={visibleGraphEdges}
-                defaultViewport={START_VIEWPORT}
-                onMoveEnd={(_, next) => {
-                  updateZoomSlider(next.zoom)
-                  if (!zoomSliderInteractingRef.current) {
-                    setZoom(current => Math.abs(current - next.zoom) < 0.0001 ? current : next.zoom)
-                  }
-                }}
-                minZoom={0.25}
-                maxZoom={1.25}
-                fitView={false}
-                nodeTypes={workflowNodeTypes}
-                edgeTypes={workflowEdgeTypes}
-                onInit={instance => {
-                  flow.current = instance as unknown as ReactFlowInstance<StudioFlowNode, Edge>
-                }}
-                onNodesChange={onNodesChange}
-                onEdgesChange={onEdgesChange}
-                onConnect={onConnect}
-                isValidConnection={connection =>
-                  Boolean(
-                    connection.source &&
-                    connection.target &&
-                    !createsCycle(
-                      nodes,
-                      connection.source,
-                      connection.target,
-                    ) &&
-                    !flowEdges.some(edge =>
-                      edge.source === connection.source &&
-                      edge.target === connection.target,
-                    ) &&
-                    (() => {
-                      const sourceNode = nodes.find(item => item.id === connection.source)
-                      const targetNode = nodes.find(item => item.id === connection.target)
-                      if (!sourceNode || !targetNode) return false
-                      if (targetNode.type === 'ai.agent' && agentPortTypes.has(connection.targetHandle ?? '')) return true
-                      return studio.localTypeDecision(
-                        sourceNode.type, targetNode.type, targetNode.settings, sourceNode.settings,
-                      ).allowed
-                    })(),
-                  )
-                }
-                connectionLineComponent={AnimatedConnectionLine}
-                connectionRadius={32}
-                onConnectEnd={(event, state) => {
-                  if (
-                    state.isValid ||
-                    !state.fromNode ||
-                    state.fromHandle?.type !== 'source'
-                  ) return
-
-                  const pointer = 'changedTouches' in event
-                    ? event.changedTouches[0]
-                    : event
-
-                  const rect = canvasRef.current?.getBoundingClientRect()
-                  if (!rect || !pointer) return
-
-                  if (
-                    pointer.clientX < rect.left ||
-                    pointer.clientX > rect.right ||
-                    pointer.clientY < rect.top ||
-                    pointer.clientY > rect.bottom
-                  ) return
-
-                  const position = flow.current?.screenToFlowPosition({
-                    x: pointer.clientX,
-                    y: pointer.clientY,
-                  })
-
-                  setQuickSearch('')
-                  setQuickAdd({
-                    sourceId: state.fromNode.id,
-                    sourceHandle: state.fromHandle.id ?? 'main',
-                    left: Math.max(
-                      12,
-                      Math.min(
-                        pointer.clientX - rect.left + 12,
-                        rect.width - 302,
-                      ),
-                    ),
-                    top: Math.max(
-                      12,
-                      Math.min(
-                        pointer.clientY - rect.top - 30,
-                        rect.height - 330,
-                      ),
-                    ),
-                    dropPosition: position
-                      ? {
-                        x: position.x - 80,
-                        y: position.y - 50,
-                      }
-                      : undefined,
-                  })
-                }}
-                nodesDraggable={interactionMode === 'mouse' || interactionMode === 'connect'}
-                autoPanOnNodeDrag={false}
-                nodesConnectable={interactionMode === 'mouse' || interactionMode === 'connect'}
-                elementsSelectable={interactionMode === 'mouse' || interactionMode === 'connect'}
-                selectionOnDrag={interactionMode === 'mouse'}
-                snapToGrid={snapToGridEnabled}
-                snapGrid={[SNAP_STEP, SNAP_STEP]}
-                panOnDrag={interactionMode === 'hand'}
-                zoomOnScroll={false}
-                panOnScroll
-                zoomOnPinch
-                zoomOnDoubleClick={false}
-                deleteKeyCode={null}
-                colorMode="light"
-                onNodeContextMenu={(event, node) => {
-                  event.preventDefault()
-                  event.stopPropagation()
-                  if (node.id.startsWith(GHOST_PREFIX)) return
-                  if (node.id.startsWith(FRAME_PREFIX)) {
-                    const frame = frameRects.get(node.id.slice(FRAME_PREFIX.length))
-                    setSelectedNodeIds(frame?.ids ?? [])
-                    setSelectedId(frame?.ids[0] ?? null)
-                    return
-                  }
-                  setSelectedNodeIds(previous =>
-                    previous.includes(node.id) ? previous : [node.id],
-                  )
-                  setSelectedId(node.id)
-                  openContextMenu(
-                    'node',
-                    node.id,
-                    event.clientX,
-                    event.clientY,
-                  )
-                }}
-                onPaneContextMenu={event => {
-                  event.preventDefault()
-                  openContextMenu(
-                    'pane',
-                    undefined,
-                    event.clientX,
-                    event.clientY,
-                  )
-                }}
-                onEdgeClick={(_, edge) => {
-                  if (edge.id.startsWith(GHOST_EDGE_PREFIX)) return
-                  if (interactionMode === 'hand') return
-                  closeContextMenu()
-                  setSelectedNodeIds([])
-                  setSelectedId(null)
-                  setSelectedEdges([edge.id])
-                }}
-                onEdgeDoubleClick={(event, edge) => {
-                  if (edge.id.startsWith(GHOST_EDGE_PREFIX)) return
-                  if (interactionMode === 'hand') return
-                  event.preventDefault()
-                  renameEdge(edge.source, edge.target)
-                }}
-                onEdgeContextMenu={(event, edge) => {
-                  if (edge.id.startsWith(GHOST_EDGE_PREFIX)) return
-                  event.preventDefault()
-                  event.stopPropagation()
-                  setSelectedNodeIds([])
-                  setSelectedId(null)
-                  setSelectedEdges([edge.id])
-                  openContextMenu(
-                    'edge',
-                    edge.id,
-                    event.clientX,
-                    event.clientY,
-                  )
-                }}
-
-                onPaneClick={() => {
-                  setAlignOpen(false)
-                  if (interactionMode === 'connect') setConnectSourceId(null)
-                  closeContextMenu()
-                  stickyNotesRef.current?.clearSelection()
-                  setQuickAdd(null)
-                  setSelectedId(null)
-                  setSelectedNodeIds([])
-                  setSelectedEdges([])
-                }}
-
-                onNodeClick={(_, node) => {
-                  if (node.id.startsWith(GHOST_PREFIX)) {
-                    const ghost = node as GhostFlowNode
-                    if (ghost.data.panel) return
-                    if (ghost.data.task) {
-                      setGhostSelection({
-                        originId: ghost.data.originId, originLabel: ghost.data.originLabel,
-                        mode: ghost.data.mode, total: ghost.data.total, task: ghost.data.task,
-                      })
+              <WorkflowStackContext.Provider value={nodeStackLookup}>
+                <ReactFlow<CanvasFlowNode, Edge>
+                  nodes={visualNodes}
+                  edges={visibleGraphEdges}
+                  defaultViewport={START_VIEWPORT}
+                  onMoveEnd={(_, next) => {
+                    updateZoomSlider(next.zoom)
+                    if (!zoomSliderInteractingRef.current) {
+                      setZoom(current => Math.abs(current - next.zoom) < 0.0001 ? current : next.zoom)
                     }
-                    return
+                  }}
+                  minZoom={0.25}
+                  maxZoom={1.25}
+                  fitView={false}
+                  nodeTypes={workflowNodeTypes}
+                  edgeTypes={workflowEdgeTypes}
+                  onInit={instance => {
+                    flow.current = instance as unknown as ReactFlowInstance<StudioFlowNode, Edge>
+                  }}
+                  onNodesChange={onNodesChange}
+                  onEdgesChange={onEdgesChange}
+                  onConnect={onConnect}
+                  isValidConnection={connection =>
+                    Boolean(
+                      connection.source &&
+                      connection.target &&
+                      !createsCycle(
+                        nodes,
+                        connection.source,
+                        connection.target,
+                      ) &&
+                      !flowEdges.some(edge =>
+                        edge.source === connection.source &&
+                        edge.target === connection.target,
+                      ) &&
+                      (() => {
+                        const sourceNode = nodes.find(item => item.id === connection.source)
+                        const targetNode = nodes.find(item => item.id === connection.target)
+                        if (!sourceNode || !targetNode) return false
+                        if (targetNode.type === 'ai.agent' && agentPortTypes.has(connection.targetHandle ?? '')) return true
+                        return studio.localTypeDecision(
+                          sourceNode.type, targetNode.type, targetNode.settings, sourceNode.settings,
+                        ).allowed
+                      })(),
+                    )
                   }
-                  if (interactionMode === 'hand') return
-                  if (node.id.startsWith(FRAME_PREFIX)) {
-                    const frame = frameRects.get(node.id.slice(FRAME_PREFIX.length))
-                    setSelectedNodeIds(frame?.ids ?? [])
-                    setSelectedId(frame?.ids[0] ?? null)
-                    return
-                  }
-                  if (interactionMode === 'connect') {
-                    if (!connectSourceId) {
-                      setConnectSourceId(node.id)
-                      setMessage('Connect: click the target node, or drag from a connection handle.')
-                      return
-                    }
-                    if (connectSourceId === node.id) {
-                      setConnectSourceId(null)
-                      return
-                    }
-                    const source = nodes.find(item => item.id === connectSourceId)
-                    if (!source || createsCycle(nodes, connectSourceId, node.id) ||
-                      nodes.find(item => item.id === node.id)?.depends_on.includes(connectSourceId)) {
-                      setMessage('Invalid or duplicate connection.')
-                      setConnectSourceId(null)
-                      return
-                    }
-                    const targetNode = nodes.find(item => item.id === node.id)
-                    onConnect({
-                      source: connectSourceId,
-                      target: node.id,
-                      sourceHandle: source.type === 'flow.if' ? 'true' : 'main',
-                      targetHandle: targetNode?.type === 'ai.agent' ? inferredAgentHandle(source.type) : 'input',
+                  connectionLineComponent={AnimatedConnectionLine}
+                  connectionRadius={32}
+                  onConnectEnd={(event, state) => {
+                    if (
+                      state.isValid ||
+                      !state.fromNode ||
+                      state.fromHandle?.type !== 'source'
+                    ) return
+
+                    const pointer = 'changedTouches' in event
+                      ? event.changedTouches[0]
+                      : event
+
+                    const rect = canvasRef.current?.getBoundingClientRect()
+                    if (!rect || !pointer) return
+
+                    if (
+                      pointer.clientX < rect.left ||
+                      pointer.clientX > rect.right ||
+                      pointer.clientY < rect.top ||
+                      pointer.clientY > rect.bottom
+                    ) return
+
+                    const position = flow.current?.screenToFlowPosition({
+                      x: pointer.clientX,
+                      y: pointer.clientY,
                     })
-                    // The asynchronous type preflight decides whether this link is committed.
-                    setConnectSourceId(null)
-                    return
-                  }
-                  closeContextMenu()
-                  // Selecting a node never switches or replaces the workflow panel.
-                  stickyNotesRef.current?.clearSelection()
-                  setSelectedEdges([])
-                  setSelectedId(node.id)
-                  setJsonEditor(JSON.stringify(nodes.find(item => item.id === node.id)?.settings ?? {}, null, 2))
-                }}
-                onNodeDoubleClick={(_, node) => {
-                  if (interactionMode !== 'mouse' || node.id.startsWith(FRAME_PREFIX) || node.id.startsWith(GHOST_PREFIX) || Date.now() - draggedAt.current < 250) return
 
-                  setSelectedId(node.id)
-                  setJsonEditor(
-                    JSON.stringify(
-                      nodes.find(item => item.id === node.id)?.settings ?? {},
-                      null,
-                      2,
-                    ),
-                  )
-                  onOpenNode?.(node.id)
-                }}
-                onNodeDragStart={(_, node) => {
-                  nodeDragActive.current = true
-                  setCanvasDragging(true)
-                  setDraggingNodeId(node.id)
-                  draggedAt.current = Date.now()
-                }}
-                onNodeDragStop={(_, node) => {
-                  draggedAt.current = Date.now()
-
-                  if (node.id.startsWith(GHOST_PREFIX)) return
-                  if (node.id.startsWith(FRAME_PREFIX)) {
-                    const id = node.id.slice(FRAME_PREFIX.length)
-                    const original = frameRects.get(id)
-                    if (original) {
-                      const dx = node.position.x - original.x
-                      const dy = node.position.y - original.y
-                      if (dx || dy) setNodes(previous => previous.map(item =>
-                        frameIdOf(item) === id && item.settings[pinKey] !== true
-                          ? { ...item, position: {
-                              x: snap((item.position?.x ?? 80) + dx, snapToGridEnabled),
-                              y: snap((item.position?.y ?? 80) + dy, snapToGridEnabled),
-                            } }
-                          : item))
-                    }
-                  } else {
-                    const positions = new Map<string, Position>()
-                    for (const item of flow.current?.getNodes() ?? [node]) {
-                      if (item.id.startsWith(FRAME_PREFIX) || item.id.startsWith(GHOST_PREFIX) || (item.id !== node.id && !item.selected)) continue
-                      const parentId = item.parentId?.startsWith(FRAME_PREFIX)
-                        ? item.parentId.slice(FRAME_PREFIX.length) : null
-                      const parent = parentId ? frameRects.get(parentId) : undefined
-                      const position = item.id === node.id ? node.position : item.position
-                      positions.set(item.id, {
-                        x: snap(position.x + (parent?.x ?? 0), snapToGridEnabled),
-                        y: snap(position.y + (parent?.y ?? 0), snapToGridEnabled),
-                      })
-                    }
-                    setNodes(previous => previous.map(item => {
-                      const position = positions.get(item.id)
-                      if (!position || item.settings[pinKey] === true ||
-                        (position.x === item.position?.x && position.y === item.position?.y)) return item
-                      return { ...item, position }
-                    }))
-                  }
-
-                  nodeDragActive.current = false
-                  setCanvasDragging(false)
-                  setDraggingNodeId(null)
-                }}
-                onEdgesDelete={deleted => {
-                  setNodes(previous =>
-                    previous.map(node => {
-                      const removed = deleted
-                        .filter(edge => edge.target === node.id && !edge.id.startsWith(GHOST_EDGE_PREFIX))
-                        .map(edge => edge.source)
-
-                      if (!removed.length) return node
-
-                      const handles = handlesFor(node)
-                      const labels = edgeLabelsFor(node)
-                      const removedBranch = removed.some(source =>
-                        /^(true|false)$/.test(handles[source] ?? ''),
-                      )
-
-                      removed.forEach(source => {
-                        delete handles[source]
-                        delete labels[source]
-                      })
-
-                      return {
-                        ...node,
-                        depends_on: node.depends_on.filter(
-                          id => !removed.includes(id),
+                    setQuickSearch('')
+                    setQuickAdd({
+                      sourceId: state.fromNode.id,
+                      sourceHandle: state.fromHandle.id ?? 'main',
+                      left: Math.max(
+                        12,
+                        Math.min(
+                          pointer.clientX - rect.left + 12,
+                          rect.width - 302,
                         ),
-                        when:
-                          removedBranch &&
-                            /^condition_(true|false)$/.test(node.when)
-                            ? 'always'
-                            : node.when,
-                        settings: {
-                          ...node.settings,
-                          [connectionKey]: handles,
-                          [edgeLabelKey]: labels,
-                        },
+                      ),
+                      top: Math.max(
+                        12,
+                        Math.min(
+                          pointer.clientY - rect.top - 30,
+                          rect.height - 330,
+                        ),
+                      ),
+                      dropPosition: position
+                        ? {
+                          x: position.x - 80,
+                          y: position.y - 50,
+                        }
+                        : undefined,
+                    })
+                  }}
+                  nodesDraggable={interactionMode === 'mouse' || interactionMode === 'connect'}
+                  autoPanOnNodeDrag={false}
+                  nodesConnectable={interactionMode === 'mouse' || interactionMode === 'connect'}
+                  elementsSelectable={interactionMode === 'mouse' || interactionMode === 'connect'}
+                  selectionOnDrag={interactionMode === 'mouse'}
+                  snapToGrid={snapToGridEnabled}
+                  snapGrid={[SNAP_STEP, SNAP_STEP]}
+                  panOnDrag={interactionMode === 'hand'}
+                  zoomOnScroll={false}
+                  panOnScroll
+                  zoomOnPinch
+                  zoomOnDoubleClick={false}
+                  deleteKeyCode={null}
+                  colorMode="light"
+                  onNodeContextMenu={(event, node) => {
+                    event.preventDefault()
+                    event.stopPropagation()
+                    if (node.id.startsWith(GHOST_PREFIX)) return
+                    if (node.id.startsWith(FRAME_PREFIX)) {
+                      const frame = frameRects.get(node.id.slice(FRAME_PREFIX.length))
+                      setSelectedNodeIds(frame?.ids ?? [])
+                      setSelectedId(frame?.ids[0] ?? null)
+                      return
+                    }
+                    setSelectedNodeIds(previous =>
+                      previous.includes(node.id) ? previous : [node.id],
+                    )
+                    setSelectedId(node.id)
+                    openContextMenu(
+                      'node',
+                      node.id,
+                      event.clientX,
+                      event.clientY,
+                    )
+                  }}
+                  onPaneContextMenu={event => {
+                    event.preventDefault()
+                    openContextMenu(
+                      'pane',
+                      undefined,
+                      event.clientX,
+                      event.clientY,
+                    )
+                  }}
+                  onEdgeClick={(_, edge) => {
+                    if (edge.id.startsWith(GHOST_EDGE_PREFIX)) return
+                    if (interactionMode === 'hand') return
+                    closeContextMenu()
+                    setSelectedNodeIds([])
+                    setSelectedId(null)
+                    setSelectedEdges([edge.id])
+                  }}
+                  onEdgeDoubleClick={(event, edge) => {
+                    if (edge.id.startsWith(GHOST_EDGE_PREFIX)) return
+                    if (interactionMode === 'hand') return
+                    event.preventDefault()
+                    renameEdge(edge.source, edge.target)
+                  }}
+                  onEdgeContextMenu={(event, edge) => {
+                    if (edge.id.startsWith(GHOST_EDGE_PREFIX)) return
+                    event.preventDefault()
+                    event.stopPropagation()
+                    setSelectedNodeIds([])
+                    setSelectedId(null)
+                    setSelectedEdges([edge.id])
+                    openContextMenu(
+                      'edge',
+                      edge.id,
+                      event.clientX,
+                      event.clientY,
+                    )
+                  }}
+
+                  onPaneClick={() => {
+                    setAlignOpen(false)
+                    if (interactionMode === 'connect') setConnectSourceId(null)
+                    closeContextMenu()
+                    stickyNotesRef.current?.clearSelection()
+                    setQuickAdd(null)
+                    setSelectedId(null)
+                    setSelectedNodeIds([])
+                    setSelectedEdges([])
+                  }}
+
+                  onNodeClick={(_, node) => {
+                    if (node.id.startsWith(GHOST_PREFIX)) {
+                      const ghost = node as GhostFlowNode
+                      if (ghost.data.panel) return
+                      if (ghost.data.task) {
+                        setGhostSelection({
+                          originId: ghost.data.originId, originLabel: ghost.data.originLabel,
+                          mode: ghost.data.mode, total: ghost.data.total, task: ghost.data.task,
+                        })
                       }
-                    }),
-                  )
-                }}
-                onNodesDelete={deleted => {
-                  deleted.filter(node => !node.id.startsWith(GHOST_PREFIX)).forEach(node => removeNode(node.id))
-                }}
-                fitViewOptions={{
-                  padding: 0.32,
-                  maxZoom: 0.8,
-                }}
-              >
-                <Background
-                  color="#ced4dc"
-                  gap={24}
-                  size={1.3}
-                />
-                <CanvasStickyNotes
-                  ref={stickyNotesRef}
-                  scope={noteScope}
-                  zoom={zoom}
-                  searchOpen={commandOpen}
-                />
-                <MiniMap
-                  zoomable
-                  pannable
-                  className="!hidden !rounded-xl !border !border-[#ddd] dark:border-[#374151] !bg-white dark:bg-cl-dark-panel 2xl:!block"
-                  nodeColor="#ded8ed"
-                />
-              </ReactFlow>
+                      return
+                    }
+                    if (interactionMode === 'hand') return
+                    if (node.id.startsWith(FRAME_PREFIX)) {
+                      const frame = frameRects.get(node.id.slice(FRAME_PREFIX.length))
+                      setSelectedNodeIds(frame?.ids ?? [])
+                      setSelectedId(frame?.ids[0] ?? null)
+                      return
+                    }
+                    if (interactionMode === 'connect') {
+                      if (!connectSourceId) {
+                        setConnectSourceId(node.id)
+                        setMessage('Connect: click the target node, or drag from a connection handle.')
+                        return
+                      }
+                      if (connectSourceId === node.id) {
+                        setConnectSourceId(null)
+                        return
+                      }
+                      const source = nodes.find(item => item.id === connectSourceId)
+                      if (!source || createsCycle(nodes, connectSourceId, node.id) ||
+                        nodes.find(item => item.id === node.id)?.depends_on.includes(connectSourceId)) {
+                        setMessage('Invalid or duplicate connection.')
+                        setConnectSourceId(null)
+                        return
+                      }
+                      const targetNode = nodes.find(item => item.id === node.id)
+                      onConnect({
+                        source: connectSourceId,
+                        target: node.id,
+                        sourceHandle: source.type === 'flow.if' ? 'true' : 'main',
+                        targetHandle: targetNode?.type === 'ai.agent' ? inferredAgentHandle(source.type) : 'input',
+                      })
+                      // The asynchronous type preflight decides whether this link is committed.
+                      setConnectSourceId(null)
+                      return
+                    }
+                    closeContextMenu()
+                    // Selecting a node never switches or replaces the workflow panel.
+                    stickyNotesRef.current?.clearSelection()
+                    setSelectedEdges([])
+                    setSelectedId(node.id)
+                    setJsonEditor(JSON.stringify(nodes.find(item => item.id === node.id)?.settings ?? {}, null, 2))
+                  }}
+                  onNodeDoubleClick={(_, node) => {
+                    if (interactionMode !== 'mouse' || node.id.startsWith(FRAME_PREFIX) || node.id.startsWith(GHOST_PREFIX) || Date.now() - draggedAt.current < 250) return
+
+                    setSelectedId(node.id)
+                    setJsonEditor(
+                      JSON.stringify(
+                        nodes.find(item => item.id === node.id)?.settings ?? {},
+                        null,
+                        2,
+                      ),
+                    )
+                    onOpenNode?.(node.id)
+                  }}
+                  onNodeDragStart={(_, node) => {
+                    nodeDragActive.current = true
+                    setCanvasDragging(true)
+                    setDraggingNodeId(node.id)
+                    draggedAt.current = Date.now()
+                  }}
+                  onNodeDragStop={(_, node) => {
+                    draggedAt.current = Date.now()
+
+                    if (node.id.startsWith(GHOST_PREFIX)) return
+                    if (node.id.startsWith(FRAME_PREFIX)) {
+                      const id = node.id.slice(FRAME_PREFIX.length)
+                      const original = frameRects.get(id)
+                      if (original) {
+                        const dx = node.position.x - original.x
+                        const dy = node.position.y - original.y
+                        if (dx || dy) setNodes(previous => previous.map(item =>
+                          frameIdOf(item) === id && item.settings[pinKey] !== true
+                            ? {
+                              ...item, position: {
+                                x: snap((item.position?.x ?? 80) + dx, snapToGridEnabled),
+                                y: snap((item.position?.y ?? 80) + dy, snapToGridEnabled),
+                              }
+                            }
+                            : item))
+                      }
+                    } else {
+                      const positions = new Map<string, Position>()
+                      for (const item of flow.current?.getNodes() ?? [node]) {
+                        if (item.id.startsWith(FRAME_PREFIX) || item.id.startsWith(GHOST_PREFIX) || (item.id !== node.id && !item.selected)) continue
+                        const parentId = item.parentId?.startsWith(FRAME_PREFIX)
+                          ? item.parentId.slice(FRAME_PREFIX.length) : null
+                        const parent = parentId ? frameRects.get(parentId) : undefined
+                        const position = item.id === node.id ? node.position : item.position
+                        positions.set(item.id, {
+                          x: snap(position.x + (parent?.x ?? 0), snapToGridEnabled),
+                          y: snap(position.y + (parent?.y ?? 0), snapToGridEnabled),
+                        })
+                      }
+                      setNodes(previous => previous.map(item => {
+                        const position = positions.get(item.id)
+                        if (!position || item.settings[pinKey] === true ||
+                          (position.x === item.position?.x && position.y === item.position?.y)) return item
+                        return { ...item, position }
+                      }))
+                    }
+
+                    nodeDragActive.current = false
+                    setCanvasDragging(false)
+                    setDraggingNodeId(null)
+                  }}
+                  onEdgesDelete={deleted => {
+                    setNodes(previous =>
+                      previous.map(node => {
+                        const removed = deleted
+                          .filter(edge => edge.target === node.id && !edge.id.startsWith(GHOST_EDGE_PREFIX))
+                          .map(edge => edge.source)
+
+                        if (!removed.length) return node
+
+                        const handles = handlesFor(node)
+                        const labels = edgeLabelsFor(node)
+                        const removedBranch = removed.some(source =>
+                          /^(true|false)$/.test(handles[source] ?? ''),
+                        )
+
+                        removed.forEach(source => {
+                          delete handles[source]
+                          delete labels[source]
+                        })
+
+                        return {
+                          ...node,
+                          depends_on: node.depends_on.filter(
+                            id => !removed.includes(id),
+                          ),
+                          when:
+                            removedBranch &&
+                              /^condition_(true|false)$/.test(node.when)
+                              ? 'always'
+                              : node.when,
+                          settings: {
+                            ...node.settings,
+                            [connectionKey]: handles,
+                            [edgeLabelKey]: labels,
+                          },
+                        }
+                      }),
+                    )
+                  }}
+                  onNodesDelete={deleted => {
+                    deleted.filter(node => !node.id.startsWith(GHOST_PREFIX)).forEach(node => removeNode(node.id))
+                  }}
+                  fitViewOptions={{
+                    padding: 0.32,
+                    maxZoom: 0.8,
+                  }}
+                >
+                  <Background
+                    color="#ced4dc"
+                    gap={24}
+                    size={1.3}
+                  />
+                  <CanvasStickyNotes
+                    ref={stickyNotesRef}
+                    scope={noteScope}
+                    zoom={zoom}
+                    searchOpen={commandOpen}
+                  />
+                  <MiniMap
+                    zoomable
+                    pannable
+                    className="!hidden !rounded-xl !border !border-[#ddd] dark:border-[#374151] !bg-white dark:bg-cl-dark-panel 2xl:!block"
+                    nodeColor="#ded8ed"
+                  />
+                </ReactFlow>
+              </WorkflowStackContext.Provider>
               {(interactionMode === 'lasso' || interactionMode === 'frame') &&
                 <CanvasGestureOverlay mode={interactionMode} onDone={onCanvasGestureComplete} />}
             </WorkflowNodeToolbarContext.Provider>
@@ -3390,7 +3424,7 @@ export function WorkflowCanvas({
               className={`grid size-9 place-items-center rounded-full transition-colors ${interactionMode === 'mouse'
                 ? 'bg-violet-100 text-violet-700 dark:bg-violet-950/60 dark:text-violet-300'
                 : 'text-[#202020] dark:text-[#f3f4f6] hover:bg-[#f4f4f5] dark:hover:bg-[#1f2937]'
-              }`}
+                }`}
             >
               <MousePointer2 size={20} strokeWidth={2} />
             </button>
@@ -3403,7 +3437,7 @@ export function WorkflowCanvas({
               className={`grid size-9 place-items-center rounded-full transition-colors ${interactionMode === 'hand'
                 ? 'bg-violet-100 text-violet-700 dark:bg-violet-950/60 dark:text-violet-300'
                 : 'text-[#202020] dark:text-[#f3f4f6] hover:bg-[#f4f4f5] dark:hover:bg-[#1f2937]'
-              }`}
+                }`}
             >
               <Hand size={20} strokeWidth={2} />
             </button>

@@ -1,6 +1,7 @@
 
 from __future__ import annotations
 
+import math
 import re
 from typing import Any
 
@@ -16,7 +17,10 @@ _ARABIC_PATTERN = re.compile(r"[\u0600-\u06FF]")
 
 
 def _has_arabic(value: str) -> bool:
-    return bool(_ARABIC_PATTERN.search(value))
+    return bool(
+        isinstance(value, str)
+        and _ARABIC_PATTERN.search(value)
+    )
 
 
 def _is_empty_json(value: Any) -> bool:
@@ -33,12 +37,6 @@ def _is_empty_json(value: Any) -> bool:
 
 
 def _arabic_narration_required(settings: dict) -> bool:
-    """
-    Detect an Arabic narration task from its configured prompts.
-
-    Normal Qwen tasks, including highlights, are not
-    forced to return Arabic narration.
-    """
     prompt = " ".join(
         str(settings.get(key) or "")
         for key in ("prompt", "system_prompt")
@@ -49,7 +47,6 @@ def _arabic_narration_required(settings: dict) -> bool:
         "voiceover",
         "voice-over",
         "arabic script",
-        "arabic narration",
         "تعليق صوتي",
         "السرد",
         "الراوي",
@@ -71,10 +68,16 @@ def _arabic_narration_required(settings: dict) -> bool:
 
 def _collect_arabic_text(value: Any) -> list[str]:
     """
-    Collect Arabic text only from narration-like fields.
+    Find Arabic narration in supported JSON structures.
 
-    Metadata such as model, provider, reason and IDs
-    cannot accidentally count as narration.
+    Supports:
+      {"narration": [{"text": "..."}]}
+      {"narrations": [{"text": "..."}]}
+      {"segments": [{"text": "..."}]}
+      {"items": [{"data": {"narration": [...]}}]}
+      {"parts": [{"json": {"narration": [...]}}]}
+
+    Does not interpret unrelated metadata as narration.
     """
     texts: list[str] = []
 
@@ -89,6 +92,7 @@ def _collect_arabic_text(value: Any) -> list[str]:
     }
 
     container_keys = {
+        "narration",
         "narrations",
         "segments",
         "clips",
@@ -96,10 +100,12 @@ def _collect_arabic_text(value: Any) -> list[str]:
         "parts",
         "groups",
         "results",
+        "data",
+        "json",
     }
 
     def visit(item: Any, depth: int = 0) -> None:
-        if depth > 12:
+        if depth > 16:
             return
 
         if isinstance(item, list):
@@ -113,24 +119,129 @@ def _collect_arabic_text(value: Any) -> list[str]:
         for key, child in item.items():
             normalized = str(key).lower()
 
-            if (
-                normalized in text_keys
-                and isinstance(child, str)
-                and child.strip()
-                and _has_arabic(child)
-            ):
-                texts.append(child.strip())
+            if normalized in text_keys:
+                if isinstance(child, str):
+                    cleaned = child.strip()
+
+                    if cleaned and _has_arabic(cleaned):
+                        texts.append(cleaned)
+
+                elif isinstance(child, (list, dict)):
+                    visit(child, depth + 1)
 
             elif normalized in container_keys:
-                visit(child, depth + 1)
-
-            elif normalized == "json" and isinstance(
-                child, (dict, list)
-            ):
-                visit(child, depth + 1)
+                if isinstance(child, (list, dict)):
+                    visit(child, depth + 1)
 
     visit(value)
+
     return texts
+
+
+def _valid_time(value: Any) -> float | None:
+    if isinstance(value, bool):
+        return None
+
+    try:
+        number = float(value)
+    except (TypeError, ValueError, OverflowError):
+        return None
+
+    if not math.isfinite(number):
+        return None
+
+    return number
+
+
+def _extract_narration(
+    value: Any,
+    depth: int = 0,
+) -> list[dict[str, Any]]:
+    """
+    Extract narration arrays without altering their timestamps.
+
+    This also accepts nested JSON batch results.
+    """
+    if depth > 16:
+        return []
+
+    if isinstance(value, list):
+        rows: list[dict[str, Any]] = []
+
+        for entry in value:
+            if not isinstance(entry, dict):
+                continue
+
+            # A narration row normally has a text field.
+            text = entry.get("text")
+
+            if not isinstance(text, str):
+                text = entry.get("narration_text")
+
+            if not isinstance(text, str):
+                text = entry.get("arabic_text")
+
+            if (
+                isinstance(text, str)
+                and text.strip()
+                and _has_arabic(text)
+            ):
+                start = _valid_time(entry.get("start"))
+                end = _valid_time(entry.get("end"))
+
+                if (
+                    start is not None
+                    and end is not None
+                    and 0 <= start < end
+                ):
+                    rows.append({
+                        **entry,
+                        "start": start,
+                        "end": end,
+                        "text": text.strip(),
+                    })
+
+            else:
+                rows.extend(
+                    _extract_narration(entry, depth + 1)
+                )
+
+        return rows
+
+    if not isinstance(value, dict):
+        return []
+
+    for key in ("narration", "narrations"):
+        candidate = value.get(key)
+
+        if isinstance(candidate, list):
+            return _extract_narration(
+                candidate,
+                depth + 1,
+            )
+
+    rows = []
+
+    for key in (
+        "json",
+        "data",
+        "items",
+        "parts",
+        "segments",
+        "results",
+        "clips",
+    ):
+        candidate = value.get(key)
+
+        if isinstance(candidate, (dict, list)):
+            rows.extend(
+                _extract_narration(
+                    candidate,
+                    depth + 1,
+                )
+            )
+
+    return rows
 
 
 def _validate_result(
@@ -161,9 +272,8 @@ def _validate_result(
 
     if _is_empty_json(parsed):
         raise ValueError(
-            "Qwen returned an empty JSON object or array. "
-            "The node cannot be marked Completed. "
-            "Check input_path, prompt and output format."
+            "Qwen returned empty JSON. "
+            "Check input_path, prompt and model output."
         )
 
     if not isinstance(parsed, (dict, list)):
@@ -171,15 +281,48 @@ def _validate_result(
             "Qwen JSON response must be an object or array."
         )
 
-    if _arabic_narration_required(settings):
-        arabic_texts = _collect_arabic_text(parsed)
+    if not _arabic_narration_required(settings):
+        return result
 
-        if not arabic_texts:
-            raise ValueError(
-                "Qwen Arabic returned no Arabic narration. "
-                "Check the upstream highlights, input_path "
-                "and Arabic narration prompt."
-            )
+    # Validate the actual Arabic narration.
+    arabic_texts = _collect_arabic_text(parsed)
+
+    if not arabic_texts:
+        keys = (
+            list(parsed.keys())[:12]
+            if isinstance(parsed, dict)
+            else ["array"]
+        )
+
+        raise ValueError(
+            "Qwen Arabic returned no Arabic narration. "
+            f"JSON keys: {keys}. "
+            f"Finish reason: {result.get('finish_reason')}. "
+            "Inspect the generated JSON and prompt."
+        )
+
+    # Normalize the documented narration-array contract.
+    narration = _extract_narration(parsed)
+
+    if narration:
+        # Expose a direct narration array in addition
+        # to the original JSON result.
+        result = {
+            **result,
+            "narration": narration,
+            "narration_count": len(narration),
+        }
+
+    else:
+        # Arabic text exists but there is no valid timed
+        # narration structure. Do not silently mark success
+        # when the configured task expects timed narration.
+        raise ValueError(
+            "Qwen produced Arabic text but no valid timed "
+            "narration entries. Expected JSON: "
+            '{"narration":[{"start":0,"end":10,'
+            '"text":"نص عربي"}]}.'
+        )
 
     return result
 
@@ -226,4 +369,7 @@ class QwenNode(Node):
             cancelled=node.get("_cancelled_callback"),
         )
 
-        return _validate_result(result, settings)
+        return _validate_result(
+            result,
+            settings,
+        )

@@ -1,97 +1,129 @@
 
-"""Authenticated editor -> CLIPTORA Timeline Trigger dispatch.
+"""Authenticated CLIPTORA node artifact API."""
 
-Mount this router in app/http/Routes.py (see README). No public media URLs,
-raw disk paths or Telegram tokens are accepted here.
-"""
 from __future__ import annotations
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
-from pydantic import BaseModel, Field
-from sqlalchemy import select
+import json
+import re
+
+from fastapi import APIRouter, Depends, HTTPException
+from fastapi.responses import JSONResponse
 from sqlalchemy.orm import Session
 
 from app.core.Security import current_user
 from app.models import User, WorkflowRun
-from app.services.WorkflowService import wf_db, enqueue_run, authorize
-from app.services.WorkflowExternalEvents import (
-    launch_external_event,
-    timeline_render_result,
-    publish_timeline_render,
+from app.services.WorkflowService import (
+    authorize,
+    owner,
+    project_dir,
+    wf_db,
+)
+from app.workflows.WorkflowArtifactStore import (
+    load_artifact,
+    node_records,
 )
 
-router = APIRouter(prefix="/workflow-events", tags=["Workflow Triggers"])
+
+router = APIRouter(tags=["Workflow Artifacts"])
+
+NODE_ID_PATTERN = re.compile(
+    r"[A-Za-z][A-Za-z0-9_-]{0,47}\Z"
+)
 
 
-class TimelineLaunchRequest(BaseModel):
-    media_id: int = Field(gt=0)
-    target_clip_client_id: str | None = Field(default=None, min_length=1, max_length=120)
-
-
-@router.post("/projects/{project_id}/timeline/{workflow_id}", status_code=202)
-def launch_from_timeline(
+def get_owned_run(
     project_id: int,
-    workflow_id: int,
-    body: TimelineLaunchRequest,
-    background: BackgroundTasks,
+    run_id: int,
+    db: Session,
+    user: User,
+) -> WorkflowRun:
+    authorize(db, project_id, user.id)
+
+    return owner(
+        db,
+        WorkflowRun,
+        run_id,
+        user.id,
+        project_id,
+    )
+
+
+@router.get(
+    "/workflows/{project_id}/runs/{run_id}/artifacts/{node_id}"
+)
+def read_node_artifact(
+    project_id: int,
+    run_id: int,
+    node_id: str,
     db: Session = Depends(wf_db),
     user: User = Depends(current_user),
 ):
-    authorize(db, project_id, user.id)
-    event = {"target_clip_client_id": body.target_clip_client_id}
-    run = launch_external_event(
-        db, workflow_id=workflow_id, origin="timeline",
-        event=event, user_id=user.id, project_id=project_id,
-        media_id=body.media_id,
+    run = get_owned_run(project_id, run_id, db, user)
+
+    if NODE_ID_PATTERN.fullmatch(node_id) is None:
+        raise HTTPException(422, "Invalid node identifier")
+
+    try:
+        value = load_artifact(
+            run_id=run.id,
+            node_id=node_id,
+            user_id=user.id,
+            project_id=project_id,
+        )
+    except ValueError as exc:
+        raise HTTPException(
+            409, "Stored artifact integrity check failed"
+        ) from exc
+
+    if value is not None:
+        return JSONResponse(
+            value,
+            headers={"Cache-Control": "private, no-store"},
+        )
+
+    # Read-only compatibility for historical disk-backed runs.
+    path = (
+        project_dir(user.id, project_id)
+        / "runs"
+        / str(run_id)
+        / f"{node_id}.json"
     )
-    enqueue_run(run, background, db)
+
+    if not path.is_file() or path.is_symlink():
+        raise HTTPException(404, "Artifact is not available")
+
+    try:
+        value = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        raise HTTPException(
+            404, "Historical artifact is invalid"
+        ) from exc
+
+    if not isinstance(value, dict):
+        raise HTTPException(404, "Artifact is not a JSON object")
+
+    return JSONResponse(
+        value,
+        headers={"Cache-Control": "private, no-store"},
+    )
+
+
+@router.get(
+    "/workflows/{project_id}/runs/{run_id}/node-artifacts"
+)
+def list_node_artifacts(
+    project_id: int,
+    run_id: int,
+    db: Session = Depends(wf_db),
+    user: User = Depends(current_user),
+):
+    run = get_owned_run(project_id, run_id, db, user)
+
     return {
         "run_id": run.id,
-        "workflow_id": workflow_id,
-        "state": run.state,
-        "target_clip_client_id": body.target_clip_client_id,
+        "artifacts": node_records(
+            run_id=run.id,
+            user_id=user.id,
+            project_id=project_id,
+        ),
     }
-
-
-@router.get("/projects/{project_id}/timeline-runs/{run_id}")
-def get_timeline_result(
-    project_id: int,
-    run_id: int,
-    db: Session = Depends(wf_db),
-    user: User = Depends(current_user),
-):
-    authorize(db, project_id, user.id)
-    run = db.scalar(select(WorkflowRun).where(
-        WorkflowRun.id == run_id,
-        WorkflowRun.project_id == project_id,
-        WorkflowRun.user_id == user.id,
-    ))
-    if run is None:
-        raise HTTPException(404, "Run not found")
-    result = timeline_render_result(db, run)
-    if result is None:
-        raise HTTPException(404, "This run was not launched by Timeline Trigger")
-    return result
-
-
-@router.post("/projects/{project_id}/timeline-runs/{run_id}/apply")
-def apply_timeline_result(
-    project_id: int,
-    run_id: int,
-    db: Session = Depends(wf_db),
-    user: User = Depends(current_user),
-):
-    authorize(db, project_id, user.id)
-    run = db.scalar(select(WorkflowRun).where(
-        WorkflowRun.id == run_id,
-        WorkflowRun.project_id == project_id,
-        WorkflowRun.user_id == user.id,
-    ))
-    if run is None:
-        raise HTTPException(404, "Run not found")
-    if run.state != "completed":
-        raise HTTPException(409, "Render is not complete")
-    result = publish_timeline_render(run.id)
-    if result is None:
-        raise HTTPException(422, "No valid timeline render output")
-    return result

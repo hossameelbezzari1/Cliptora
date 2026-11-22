@@ -11,15 +11,23 @@ from app.http.controllers.MediaController import router as media_router
 from app.http.controllers.TimelineController import router as timeline_router
 from app.http.controllers.LibraryController import router as library_router
 from app.http.controllers.CommandsController import router as commands_router
-from app.http.controllers.WorkflowController import router as workflow_router
-from app.http.controllers.CredentialsController import router as credentials_router
-from app.http.controllers.WorkflowExternalController import router as workflow_external_router
+
+from app.http.controllers.WorkflowArtifactController import (
+    router as workflow_artifact_router,
+)
+from app.http.controllers.WorkflowController import (
+    router as workflow_router,
+)
+from app.http.controllers.CredentialsController import (
+    router as credentials_router,
+)
+from app.http.controllers.WorkflowExternalController import (
+    router as workflow_external_router,
+)
 
 from app.core.Security import current_user
 from app.workflows.ListNodes import get_nodes, get_families
-from app.services.GeneralAIModels import (
-    discover_models,
-)
+from app.services.GeneralAIModels import discover_models
 
 
 router = APIRouter(prefix="/api/v1")
@@ -33,6 +41,7 @@ for child in (
     media_router,
     library_router,
     commands_router,
+    workflow_artifact_router,
     workflow_router,
     credentials_router,
     workflow_external_router,
@@ -42,21 +51,14 @@ for child in (
 
 @router.get("/workflow-node-list", tags=["Workflows"])
 def workflow_node_list():
-    """Return all registered node metadata and sub-nodes."""
-    return {
-        "nodes": get_nodes(),
-    }
+    return {"nodes": get_nodes()}
 
 
 @router.get("/workflow-node-families", tags=["Workflows"])
 def workflow_node_families():
-    """Return the same catalog grouped by family."""
-    return {
-        "families": get_families(),
-    }
+    return {"families": get_families()}
 
 
-# DTE V3 — Backend remains the authoritative source of node contracts.
 class WorkflowTypeCompatibilityRequest(BaseModel):
     source_type: str = Field(min_length=1, max_length=128)
     target_type: str = Field(min_length=1, max_length=128)
@@ -66,26 +68,33 @@ class WorkflowTypeCompatibilityRequest(BaseModel):
 
 @router.get("/workflow-type-catalog", tags=["Workflows"])
 def workflow_type_catalog():
-    """Return live structural contracts for the Workflow Canvas."""
     from app.workflows.Registry import node_metadata
     from app.workflows.TypeRegistry import node_type_catalog
 
-    entries = node_type_catalog(node_metadata(), include_unknown=True)
+    entries = node_type_catalog(
+        node_metadata(),
+        include_unknown=True,
+    )
+
     return {
         "version": 3,
         "nodes": entries,
         "total_nodes": len(entries),
         "declared_contract_nodes": sum(
-            row["contract_status"] == "declared" for row in entries
+            row["contract_status"] == "declared"
+            for row in entries
         ),
     }
 
 
 @router.post("/workflow-type-compatibility", tags=["Workflows"])
-def workflow_type_compatibility(body: WorkflowTypeCompatibilityRequest):
-    """Conservatively validate a proposed typed workflow connection."""
+def workflow_type_compatibility(
+    body: WorkflowTypeCompatibilityRequest,
+):
     from app.workflows.TypeEngine import TypeContractError
-    from app.workflows.TypeRegistry import registered_connection_report
+    from app.workflows.TypeRegistry import (
+        registered_connection_report,
+    )
 
     try:
         return registered_connection_report(
@@ -95,7 +104,10 @@ def workflow_type_compatibility(body: WorkflowTypeCompatibilityRequest):
             target_path=body.target_path,
         )
     except (TypeContractError, ValueError) as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
+        raise HTTPException(
+            status_code=422,
+            detail=str(exc),
+        ) from exc
 
 
 @router.get(
@@ -113,22 +125,8 @@ def available_ai_models(
         pattern="^(local|api)$",
     ),
 ):
-    """
-    Discover models for a selected AI node.
-
-    Local:
-        Scan models/<provider> recursively for GGUF.
-
-    API:
-        Query the configured provider /models endpoint.
-
-    API credentials are never returned to the browser.
-    """
     try:
-        models = discover_models(
-            provider,
-            source,
-        )
+        models = discover_models(provider, source)
     except (ValueError, RuntimeError) as exc:
         raise HTTPException(
             status_code=422,
