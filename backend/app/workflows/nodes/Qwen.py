@@ -66,6 +66,34 @@ def _arabic_narration_required(settings: dict) -> bool:
     )
 
 
+def _duration_aware_arabic_settings(settings: dict) -> dict:
+    if (
+        not _arabic_narration_required(settings)
+        or settings.get('duration_aware_narration', True) is False
+    ):
+        return settings
+
+    copied = dict(settings)
+    system = str(copied.get('system_prompt') or '').strip()
+    prompt = str(copied.get('prompt') or '').strip()
+    rules = (
+        'The narration is audio-first. Read the supplied highlight start/end '
+        'timestamps and use their difference as the target speaking duration. '
+        'Write information-dense Modern Standard Arabic at roughly 1.7 to 2.2 '
+        'spoken words per second. Use only facts present in the supplied video '
+        'highlight, transcript, or source fields. Never invent details, repeat '
+        'sentences, add filler, or cut an idea mid-sentence merely to hit time. '
+        'Keep the exact input start/end timestamps and return the documented '
+        'single-entry narration JSON contract.'
+    )
+    copied['system_prompt'] = f'{system}\n\n{rules}'.strip()
+    copied['prompt'] = (
+        f'{prompt}\n\nMake the Arabic narration rich enough for the target '
+        'duration while remaining factual and non-repetitive.'
+    ).strip()
+    return copied
+
+
 def _collect_arabic_text(value: Any) -> list[str]:
     """
     Find Arabic narration in supported JSON structures.
@@ -336,14 +364,23 @@ class QwenNode(Node):
         "ai.qwen_local": {
             "label": "Qwen",
             "icon": "brand:qwen",
-            "settings": general_settings(),
+            "settings": {
+                **general_settings(),
+                "duration_aware_narration": True,
+            },
             "input_types": ["text", "json"],
             "output_types": ["json"],
         }
     }
 
     parameter_fields = {
-        "ai.qwen_local": general_fields()
+        "ai.qwen_local": {
+            **general_fields(),
+            "duration_aware_narration": {
+                "type": "boolean",
+                "title": "Duration-Aware Arabic Narration",
+            },
+        }
     }
 
     def execute_operation(
@@ -359,7 +396,9 @@ class QwenNode(Node):
                 f"Unsupported Qwen operation: {operation}"
             )
 
-        settings = node.get("settings") or {}
+        settings = _duration_aware_arabic_settings(
+            node.get("settings") or {}
+        )
 
         result = execute_ai(
             provider="qwen",

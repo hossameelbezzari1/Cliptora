@@ -39,6 +39,7 @@ TICKS_PER_SECOND = 10_000_000
 # This is a curated UI list, not the entire service catalog. With voice_mode
 # 'auto', edge_tts.list_voices() discovers available voices at EXECUTION time.
 VOICE_CHOICES = [
+    ("ar-BH-AliNeural", "Arabic / Bahrain - Ali (Male)"),
     ("ar-MA-JamalNeural", "Arabic / Morocco - Jamal (Male)"),
     ("ar-MA-MounaNeural", "Arabic / Morocco - Mouna (Female)"),
     ("ar-SA-HamedNeural", "Arabic / Saudi Arabia - Hamed (Male)"),
@@ -1313,7 +1314,8 @@ def _cliptora_group_tts(node, outputs, workdir):
     cache_enabled = bool(
         cfg.get("cache_generated_audio", True)
     )
-    fit = bool(cfg.get("fit_to_group", True))
+    audio_first = bool(cfg.get("audio_first", True))
+    fit = False if audio_first else bool(cfg.get("fit_to_group", True))
     progress = node.get("_progress_callback")
     cancelled = node.get("_cancelled_callback")
     tracker = LiveItemTracker("edge_tts_groups", [
@@ -1400,7 +1402,8 @@ def _cliptora_group_tts(node, outputs, workdir):
             json.dumps(
                 {
                     "text": text,
-                    "duration": round(group_seconds, 4),
+                    "duration": None if audio_first else round(group_seconds, 4),
+                    "audio_first": audio_first,
                     "voice": voice,
                     "rate": rate,
                     "pitch": pitch,
@@ -1429,7 +1432,10 @@ def _cliptora_group_tts(node, outputs, workdir):
                 reusable = (
                     metadata.get("signature") == signature
                     and length is not None
-                    and length <= group_seconds + 0.12
+                    and (
+                        audio_first
+                        or length <= group_seconds + 0.12
+                    )
                 )
             except (ValueError, OSError):
                 reusable = False
@@ -1528,7 +1534,10 @@ def _cliptora_group_tts(node, outputs, workdir):
 
                 candidate = joined
 
-                if original_seconds > group_seconds + 0.12:
+                if (
+                    not audio_first
+                    and original_seconds > group_seconds + 0.12
+                ):
                     required_speed = (
                         original_seconds / group_seconds
                     )
@@ -1564,9 +1573,9 @@ def _cliptora_group_tts(node, outputs, workdir):
 
                 length = _duration(candidate)
 
-                if (
-                    length is None
-                    or length > group_seconds + 0.12
+                if length is None or (
+                    not audio_first
+                    and length > group_seconds + 0.12
                 ):
                     raise ValueError(
                         f"Narration {gid} still "
@@ -1613,9 +1622,10 @@ def _cliptora_group_tts(node, outputs, workdir):
             "filename": destination.name,
             "url": url,
             "duration": round(length, 4),
+            "measured_duration": round(length, 4),
             "mime_type": "audio/mpeg",
             "timeline_duration": round(
-                group_seconds, 4
+                length if audio_first else group_seconds, 4
             ),
             "text": text,
             "status": status,
@@ -1631,6 +1641,7 @@ def _cliptora_group_tts(node, outputs, workdir):
             "filename": destination.name,
             "url": url,
             "duration": round(length, 4),
+            "measured_duration": round(length, 4),
             "format": "mp3",
             "mime_type": "audio/mpeg",
             "track": len(files),
@@ -1661,7 +1672,7 @@ EdgeTTSNode.operations["audio.edge_tts_groups"] = {
         "input_path": "",
         "narrations_path": "",
         "voice_mode": "selected",
-        "voice": DEFAULT_VOICE,
+        "voice": "ar-BH-AliNeural",
         "voice_profile": "natural",
         "rate": 0,
         "pitch": 0,
@@ -1670,7 +1681,8 @@ EdgeTTSNode.operations["audio.edge_tts_groups"] = {
         "chunk_size": 2000,
         "group_limit": 100,
         "max_chars_per_group": 20000,
-        "fit_to_group": True,
+        "audio_first": True,
+        "fit_to_group": False,
         "max_speedup": 1.5,
         "cache_generated_audio": True,
         "boundary_mode": "word",
@@ -1707,6 +1719,10 @@ EdgeTTSNode.parameter_fields["audio.edge_tts_groups"] = {
         "type": "string",
         "title": "Voice Profile",
         "enum": list(VOICE_PROFILES),
+    },
+    "audio_first": {
+        "type": "boolean",
+        "title": "Audio-First (Keep Natural Voice Duration)",
     },
     "max_speedup": {
         "type": "number",

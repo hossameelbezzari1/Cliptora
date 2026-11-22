@@ -274,6 +274,256 @@ def _manifest(outputs: dict[str, Any], path: str) -> dict:
     return result
 
 
+def _clip_seconds(clip: dict) -> float:
+    value = clip.get('timeline_duration')
+    if value is not None:
+        return _num(value, 'Clip timeline duration', 1 / 240, 86400)
+    return _num(clip.get('source_end'), 'Clip end') - _num(
+        clip.get('source_start'), 'Clip start'
+    )
+
+
+def _set_clip_seconds(clip: dict, seconds: float) -> None:
+    seconds = _num(seconds, 'Clip timeline duration', 1 / 240, 86400)
+    if (clip.get('transforms') or {}).get('freeze_frame'):
+        clip['timeline_duration'] = round(seconds, 6)
+    else:
+        clip['source_end'] = round(float(clip['source_start']) + seconds, 6)
+        clip.pop('timeline_duration', None)
+    clip['duration'] = round(seconds, 6)
+
+
+def _source_video_duration(source: Path | None) -> float | None:
+    if source is None or not source.is_file():
+        return None
+    try:
+        probe = subprocess.run(
+            ['ffprobe', '-v', 'error', '-show_entries', 'format=duration',
+             '-of', 'default=noprint_wrappers=1:nokey=1', str(source)],
+            capture_output=True, text=True, timeout=20, check=True,
+        )
+        return _num(probe.stdout.strip(), 'Source duration', 0.001, 86400)
+    except (OSError, subprocess.SubprocessError, ValueError):
+        return None
+
+
+def _match_montage_to_audio(
+    manifest: dict,
+    *,
+    source_duration: float | None,
+    cfg: dict,
+) -> tuple[dict, dict]:
+    """Make every group timeline follow its measured narration duration."""
+    result = copy.deepcopy(manifest)
+    fps = _num(cfg.get('target_fps', 30), 'Target FPS', 1, 240)
+    frame = 1.0 / fps
+    min_clip = _num(cfg.get('minimum_visual_seconds', 0.35),
+                    'Minimum visual seconds', frame, 10)
+    context_window = _num(cfg.get('context_window_seconds', 12),
+                          'Context window seconds', 0, 120)
+    max_context_clip = _num(cfg.get('max_context_clip_seconds', 3),
+                            'Maximum context clip seconds', frame, 30)
+    max_freeze = _num(cfg.get('max_freeze_seconds', 0.6),
+                      'Maximum freeze seconds', 0, 5)
+    seed = _int(cfg.get('smart_seed', 42), 'Smart montage seed',
+                -2147483648, 2147483647)
+    reports = []
+
+    for group in result['groups']:
+        gid = str(group.get('group_id') or '')
+        voice = group.get('voiceover')
+        if not isinstance(voice, dict):
+            raise ValueError(f'Audio-first montage requires voice-over for {gid}')
+
+        target = _num(
+            voice.get('measured_duration', voice.get('duration')),
+            f'Voice duration for {gid}', frame, 86400,
+        )
+        clips = [copy.deepcopy(clip) for clip in group['clips']]
+        if not clips:
+            raise ValueError(f'Group {gid} has no visual clips')
+
+        before = sum(_clip_seconds(clip) for clip in clips)
+        actions = {'trimmed': 0, 'context_added': 0,
+                   'duplicated': 0, 'freeze_frames': 0, 'removed': 0}
+
+        # Audio is shorter: discard expendable duplicates first, then shorten
+        # the longest remaining shots without changing their instance IDs.
+        excess = before - target
+        if excess > frame:
+            for index in range(len(clips) - 1, -1, -1):
+                clip = clips[index]
+                duration = _clip_seconds(clip)
+                if (
+                    clip.get('duplicate_of') is not None
+                    and len(clips) > 1
+                    and duration <= excess + frame
+                ):
+                    excess -= duration
+                    clips.pop(index)
+                    actions['removed'] += 1
+
+            while excess > frame and len(clips) > 1:
+                removable = [
+                    clip for clip in clips
+                    if _clip_seconds(clip) <= excess + frame
+                ]
+                if not removable:
+                    break
+                clip = max(removable, key=_clip_seconds)
+                excess -= _clip_seconds(clip)
+                clips.remove(clip)
+                actions['removed'] += 1
+
+            while excess > frame:
+                candidates = [
+                    clip for clip in clips
+                    if _clip_seconds(clip) > min_clip + frame
+                ]
+                if not candidates:
+                    if len(clips) <= 1:
+                        raise ValueError(
+                            f'Cannot shorten {gid} to its narration duration'
+                        )
+                    removed = clips.pop()
+                    excess -= _clip_seconds(removed)
+                    actions['removed'] += 1
+                    continue
+
+                clip = max(candidates, key=_clip_seconds)
+                available = _clip_seconds(clip) - min_clip
+                change = min(excess, available)
+                _set_clip_seconds(clip, _clip_seconds(clip) - change)
+                clip.setdefault('audio_first', {})['trimmed_seconds'] = round(change, 6)
+                actions['trimmed'] += 1
+                excess -= change
+
+        current = sum(_clip_seconds(clip) for clip in clips)
+        gap = target - current
+
+        # Audio is longer: use adjacent source context from the same highlight
+        # before creating any synthetic repetition.
+        if gap > frame and source_duration is not None and context_window > 0:
+            source_left = min(float(clip['source_start']) for clip in clips)
+            source_right = max(float(clip['source_end']) for clip in clips)
+            after_limit = min(source_duration, source_right + context_window)
+            before_limit = max(0.0, source_left - context_window)
+            context_ranges = [(source_right, after_limit), (before_limit, source_left)]
+            context_index = 0
+
+            for start, end in context_ranges:
+                cursor = start
+                while gap > frame and end - cursor > frame:
+                    seconds = min(gap, max_context_clip, end - cursor)
+                    if seconds <= frame:
+                        break
+                    context_index += 1
+                    template = clips[-1] if start == source_right else clips[0]
+                    context = copy.deepcopy(template)
+                    context['instance_id'] = f'{gid}_context_{context_index:04d}'
+                    context['clip_id'] = context['instance_id']
+                    context['original_clip_id'] = context['instance_id']
+                    context['duplicate_of'] = None
+                    context['source_start'] = round(cursor, 6)
+                    context['source_end'] = round(cursor + seconds, 6)
+                    context['selected_text'] = ''
+                    context['text_source'] = 'adjacent_context'
+                    context['transforms'] = dict(context.get('transforms') or {})
+                    context['audio_first'] = {'strategy': 'adjacent_context'}
+                    _set_clip_seconds(context, seconds)
+                    clips.append(context)
+                    actions['context_added'] += 1
+                    gap -= seconds
+                    cursor += seconds
+
+        # If contextual source is exhausted, repeat a relevant clip from this
+        # group with deterministic zoom/reframe variation.
+        rng = _rng(seed, gid)
+        duplicate_index = 0
+        originals = [clip for clip in clips if clip.get('duplicate_of') is None]
+        while gap > max(max_freeze, frame) and originals:
+            source_clip = originals[duplicate_index % len(originals)]
+            seconds = min(gap, _clip_seconds(source_clip))
+            duplicate_index += 1
+            duplicate = copy.deepcopy(source_clip)
+            duplicate['instance_id'] = f'{source_clip["instance_id"]}_audiofit_{duplicate_index:04d}'
+            duplicate['duplicate_of'] = source_clip['instance_id']
+            duplicate['selected_text'] = ''
+            duplicate['text_source'] = 'audio_first_duplicate'
+            transforms = dict(duplicate.get('transforms') or {})
+            transforms.update({
+                'zoom': round(max(1.04, float(transforms.get('zoom') or 1))
+                              + rng.uniform(0.03, 0.10), 5),
+                'position_x': round(rng.uniform(0.42, 0.58), 4),
+                'position_y': round(rng.uniform(0.42, 0.58), 4),
+            })
+            duplicate['transforms'] = transforms
+            duplicate['audio_first'] = {'strategy': 'smart_duplicate'}
+            _set_clip_seconds(duplicate, seconds)
+            clips.append(duplicate)
+            actions['duplicated'] += 1
+            gap -= seconds
+
+        # A sub-second residual may use a still frame. Render understands the
+        # explicit timeline_duration and clones the final frame.
+        if gap > frame:
+            if gap > max_freeze + frame:
+                raise ValueError(f'Cannot fill {gap:.3f}s visual gap for {gid}')
+            base = clips[-1]
+            freeze = copy.deepcopy(base)
+            freeze['instance_id'] = f'{base["instance_id"]}_freeze'
+            freeze['clip_id'] = freeze['instance_id']
+            freeze['duplicate_of'] = base['instance_id']
+            freeze['source_start'] = round(max(
+                float(base['source_start']), float(base['source_end']) - frame
+            ), 6)
+            freeze['source_end'] = round(float(base['source_end']), 6)
+            freeze['selected_text'] = ''
+            freeze['text_source'] = 'audio_first_freeze'
+            freeze['transforms'] = {
+                **dict(freeze.get('transforms') or {}),
+                'freeze_frame': True,
+            }
+            freeze['audio_first'] = {'strategy': 'freeze_frame'}
+            _set_clip_seconds(freeze, gap)
+            clips.append(freeze)
+            actions['freeze_frames'] += 1
+
+        final = sum(_clip_seconds(clip) for clip in clips)
+        drift = target - final
+        if abs(drift) > frame:
+            raise ValueError(
+                f'Audio-first sync failed for {gid}: drift {drift:.4f}s'
+            )
+        if abs(drift) > 1e-6:
+            last = clips[-1]
+            _set_clip_seconds(last, _clip_seconds(last) + drift)
+            final = sum(_clip_seconds(clip) for clip in clips)
+
+        for order, clip in enumerate(clips):
+            clip['order'] = order
+        voice['timeline_duration'] = round(target, 6)
+        voice['measured_duration'] = round(target, 6)
+        group['clips'] = clips
+        group['audio_first'] = {
+            'target_audio_seconds': round(target, 6),
+            'video_seconds_before': round(before, 6),
+            'video_seconds_after': round(final, 6),
+            'drift_seconds': round(final - target, 6),
+            'drift_frames': round((final - target) * fps, 4),
+            **actions,
+        }
+        reports.append({'group_id': gid, **group['audio_first']})
+
+    return result, {
+        'mode': 'audio_first',
+        'fps': fps,
+        'frame_tolerance_seconds': round(frame, 8),
+        'groups': reports,
+        'ready': all(abs(item['drift_frames']) <= 1 for item in reports),
+    }
+
+
 def _inspect_preview_audio(path: Path) -> float:
     """Cheap decode sanity check. Never transcodes or writes to the MP3."""
     try:
@@ -327,7 +577,7 @@ def _preview_timeline(manifest: dict, workdir: Path, cfg: dict) -> dict[str, Any
     for group in manifest['groups']:
         for clip in group['clips']:
             ident = str(clip['instance_id'])
-            length = _num(clip['source_end'], 'Clip end') - _num(clip['source_start'], 'Clip start')
+            length = _clip_seconds(clip)
             script = str(clip.get('selected_text') or '').strip()
             event: dict[str, Any] = {
                 'instance_id': ident,
@@ -419,7 +669,7 @@ def _stats(manifest: dict) -> dict:
     clips = [clip for group in groups for clip in group['clips']]
     return {
         'groups': len(groups), 'clips': len(clips),
-        'duration': round(sum(clip['source_end'] - clip['source_start'] for clip in clips), 3),
+        'duration': round(sum(_clip_seconds(clip) for clip in clips), 3),
         'duplicates': sum(bool(clip.get('duplicate_of')) for clip in clips),
     }
 
@@ -428,7 +678,7 @@ def _finish(manifest: dict, **extra: Any) -> dict:
     for group in manifest['groups']:
         for index, clip in enumerate(group['clips']):
             clip['order'] = index
-            clip['duration'] = round(clip['source_end'] - clip['source_start'], 3)
+            clip['duration'] = round(_clip_seconds(clip), 6)
     return {'clip_manifest': manifest, 'stats': _stats(manifest), **extra}
 
 
@@ -464,7 +714,7 @@ def _cut_plan(manifest: dict) -> list[dict]:
     at = 0.0
     for group in manifest['groups']:
         for clip in group['clips']:
-            duration = clip['source_end'] - clip['source_start']
+            duration = _clip_seconds(clip)
             result.append({
                 'instance_id': clip['instance_id'],
                 'group_id': group['group_id'],
@@ -473,6 +723,9 @@ def _cut_plan(manifest: dict) -> list[dict]:
                 'duration': round(duration, 3),
                 'timeline_start': round(at, 3),
                 'transforms': clip.get('transforms', {}),
+                'freeze_frame': bool(
+                    (clip.get('transforms') or {}).get('freeze_frame')
+                ),
                 'selected_text': str(clip.get('selected_text') or ''),
                 'voiceover_status': clip.get('voiceover_status'),
                 'voiceover': copy.deepcopy(clip.get('voiceover')) if isinstance(clip.get('voiceover'), dict) else None,
@@ -500,8 +753,19 @@ class VideoRemixNode(Node):
         PREFIX + 'zoom': _op.__func__('zoom', 'lucide:zoom-in', 'Zoom & Reframe', {'min_zoom_percent': 10.0, 'max_zoom_percent': 20.0, 'seed': 42}),
         PREFIX + 'merge': _op.__func__('merge', 'lucide:combine', 'Merge Clips', {}),
         PREFIX + 'attach_voice': _op.__func__('attach_voice', 'lucide:audio-lines', 'Attach Voice-over to Groups', {}),
-        PREFIX + 'preview': _op.__func__('preview', 'lucide:monitor-play', 'Preview Montage', {'include_audio': True, 'original_audio_volume': 0.18, 'require_clip_voiceovers': False}),
-        PREFIX + 'render': _op.__func__('render', 'lucide:film', 'Render Remix MP4', {'include_audio': True, 'original_audio_volume': 0.18, 'require_group_voiceovers': False, 'require_clip_voiceovers': False}),
+        PREFIX + 'preview': _op.__func__('preview', 'lucide:monitor-play', 'Preview Montage', {
+            'include_audio': True, 'original_audio_volume': 0.18,
+            'require_clip_voiceovers': False, 'require_group_voiceovers': True,
+            'audio_first': True, 'target_fps': 30,
+            'minimum_visual_seconds': 0.35, 'context_window_seconds': 12,
+            'max_context_clip_seconds': 3, 'max_freeze_seconds': 0.6,
+            'smart_seed': 42,
+        }),
+        PREFIX + 'render': _op.__func__('render', 'lucide:film', 'Render Remix MP4', {
+            'include_audio': True, 'original_audio_volume': 0.18,
+            'require_group_voiceovers': True, 'require_clip_voiceovers': False,
+            'validate_audio_sync': True, 'target_fps': 30,
+        }),
     }
 
     for _action in ('cut', 'split', 'duplicate', 'shuffle', 'zoom', 'merge', 'attach_voice'):
@@ -546,12 +810,22 @@ class VideoRemixNode(Node):
         'original_audio_volume': {'type': 'number', 'title': 'Original Audio Volume with Voice-over',
                                   'minimum': 0, 'maximum': 1, 'default': 0.18},
         'require_clip_voiceovers': {'type': 'boolean', 'title': 'Require Voice-over for Every Clip with Text'},
+        'require_group_voiceovers': {'type': 'boolean', 'title': 'Require Voice-over for Every Group'},
+        'audio_first': {'type': 'boolean', 'title': 'Audio-First Smart Duration Matching'},
+        'target_fps': {'type': 'number', 'title': 'Target FPS', 'minimum': 1, 'maximum': 240},
+        'minimum_visual_seconds': {'type': 'number', 'title': 'Minimum Visual Clip Seconds', 'minimum': 0.05, 'maximum': 10},
+        'context_window_seconds': {'type': 'number', 'title': 'Adjacent Context Window', 'minimum': 0, 'maximum': 120},
+        'max_context_clip_seconds': {'type': 'number', 'title': 'Maximum Added Context Clip', 'minimum': 0.05, 'maximum': 30},
+        'max_freeze_seconds': {'type': 'number', 'title': 'Maximum Final Freeze Frame', 'minimum': 0, 'maximum': 5},
+        'smart_seed': {'type': 'integer', 'title': 'Smart Matching Seed'},
     })
 
     parameter_fields[PREFIX + 'render'].update({
         'include_audio': {'type': 'boolean', 'title': 'Include Original Audio'},
         'require_group_voiceovers': {'type': 'boolean', 'title': 'Require Voice-over for Every Group'},
         'require_clip_voiceovers': {'type': 'boolean', 'title': 'Require Voice-over for Every Clip with Text'},
+        'validate_audio_sync': {'type': 'boolean', 'title': 'Validate Audio/Video Frame Sync'},
+        'target_fps': {'type': 'number', 'title': 'Target FPS', 'minimum': 1, 'maximum': 240},
         'original_audio_volume': {'type': 'number', 'title': 'Original Audio Volume with Voice-over',
                                   'minimum': 0, 'maximum': 1, 'default': 0.18},
     })
@@ -949,17 +1223,36 @@ class VideoRemixNode(Node):
             return _finish(manifest, cut_plan=_cut_plan(manifest), voiceovers_attached=len(entries))
 
         elif action in {'merge', 'preview'}:
-            plan = _cut_plan(manifest)
-            output = _finish(manifest, cut_plan=plan)
-
             if action == 'preview':
+                sync = None
+                if cfg.get('require_group_voiceovers', True) and any(
+                    not isinstance(group.get('voiceover'), dict)
+                    for group in manifest['groups']
+                ):
+                    raise ValueError(
+                        'Audio-first Preview requires one Edge-TTS MP3 per group'
+                    )
+                if cfg.get('audio_first', True):
+                    manifest, sync = _match_montage_to_audio(
+                        manifest,
+                        source_duration=_source_video_duration(source),
+                        cfg=cfg,
+                    )
+                plan = _cut_plan(manifest)
+                output = _finish(
+                    manifest,
+                    cut_plan=plan,
+                    audio_first_sync=sync,
+                )
                 schedule = _preview_timeline(manifest, workdir, cfg)
                 if cfg.get('require_clip_voiceovers') and not schedule['ready']:
                     raise ValueError('Preview cannot verify all clip voiceovers: '
                                      + '; '.join(schedule['issues']))
                 output['preview'] = schedule
+                return output
 
-            return output
+            plan = _cut_plan(manifest)
+            return _finish(manifest, cut_plan=plan)
 
         elif action == 'render':
             return self._render(
@@ -994,6 +1287,24 @@ class VideoRemixNode(Node):
         if cfg.get('require_group_voiceovers') and any(
                 not isinstance(group.get('voiceover'), dict) for group in manifest['groups']):
             raise ValueError('Voice-over is required for every group. Connect Attach Voice-over to Groups before Render.')
+        if cfg.get('validate_audio_sync', True):
+            fps = _num(cfg.get('target_fps', 30), 'Target FPS', 1, 240)
+            tolerance = 1.0 / fps
+            for group in manifest['groups']:
+                voice = group.get('voiceover')
+                if not isinstance(voice, dict):
+                    continue
+                audio_seconds = _num(
+                    voice.get('measured_duration', voice.get('duration')),
+                    'Measured voice-over duration', tolerance, 86400,
+                )
+                video_seconds = sum(_clip_seconds(clip) for clip in group['clips'])
+                if abs(video_seconds - audio_seconds) > tolerance + 1e-6:
+                    raise ValueError(
+                        f'Final synchronization failed for {group.get("group_id")}: '
+                        f'video={video_seconds:.4f}s, audio={audio_seconds:.4f}s, '
+                        f'tolerance={tolerance:.4f}s'
+                    )
         missing_clip_voiceovers = [
             str(clip.get('instance_id'))
             for group in manifest['groups']
@@ -1069,6 +1380,14 @@ class VideoRemixNode(Node):
                 'setpts=PTS-STARTPTS'
             )
 
+            if clip.get('freeze_frame'):
+                source_seconds = max(1 / 240, b - a)
+                padding = max(0.0, float(clip['duration']) - source_seconds)
+                video_chain += (
+                    f',tpad=stop_mode=clone:stop_duration={padding:.6f},'
+                    f'trim=duration={float(clip["duration"]):.6f},setpts=PTS-STARTPTS'
+                )
+
             if zoom > 1:
                 video_chain += (
                     f',crop=trunc(iw/{zoom:.6f}/2)*2:'
@@ -1085,10 +1404,16 @@ class VideoRemixNode(Node):
             concat.append(f'[v{i}]')
 
             if audio:
-                filters.append(
+                audio_chain = (
                     f'[0:a:0]atrim=start={a:.6f}:end={b:.6f},'
-                    f'asetpts=PTS-STARTPTS,aresample=48000[a{i}]'
+                    'asetpts=PTS-STARTPTS,aresample=48000'
                 )
+                if clip.get('freeze_frame'):
+                    audio_chain += (
+                        f',apad=whole_dur={float(clip["duration"]):.6f},'
+                        f'atrim=duration={float(clip["duration"]):.6f}'
+                    )
+                filters.append(audio_chain + f'[a{i}]')
                 concat.append(f'[a{i}]')
 
         filters.append(
@@ -1260,7 +1585,7 @@ class VideoRemixNode(Node):
                 cursor = 0.0
                 for group in manifest['groups']:
                     gid = str(group['group_id'])
-                    duration = sum(float(c['source_end']) - float(c['source_start']) for c in group['clips'])
+                    duration = sum(_clip_seconds(c) for c in group['clips'])
                     starts[gid] = (cursor, duration)
                     cursor += duration
                 audio_inputs = []
@@ -1272,7 +1597,7 @@ class VideoRemixNode(Node):
                     start, duration = starts[str(group['group_id'])]
                     audio_inputs.extend(['-i', str(candidate)])
                     delay = round(start * 1000)
-                    lines.append(f'[{j}:a:0]atrim=duration={duration:.6f},asetpts=PTS-STARTPTS,'
+                    lines.append(f'[{j}:a:0]asetpts=PTS-STARTPTS,'
                                  f'adelay={delay}|{delay},apad=whole_dur={total_duration:.6f},'
                                  f'atrim=duration={total_duration:.6f}[v{j}]')
                 if audio:
@@ -1292,6 +1617,24 @@ class VideoRemixNode(Node):
                 if not merged.is_file() or merged.stat().st_size <= 0:
                     raise RuntimeError('FFmpeg could not merge group voice-overs')
                 merged.replace(output)
+
+            if cfg.get('validate_audio_sync', True):
+                probe = subprocess.run(
+                    ['ffprobe', '-v', 'error', '-show_entries', 'format=duration',
+                     '-of', 'default=noprint_wrappers=1:nokey=1', str(output)],
+                    capture_output=True, text=True, timeout=30, check=True,
+                )
+                rendered_seconds = _num(
+                    probe.stdout.strip(), 'Rendered duration', 0.001, 86400
+                )
+                tolerance = 1.0 / _num(
+                    cfg.get('target_fps', 30), 'Target FPS', 1, 240
+                )
+                if abs(rendered_seconds - total_duration) > tolerance + 0.02:
+                    raise RuntimeError(
+                        'Rendered video duration is outside frame tolerance: '
+                        f'expected {total_duration:.4f}s, got {rendered_seconds:.4f}s'
+                    )
             output.replace(target)
 
         return _finish(
@@ -1382,8 +1725,7 @@ def _preview_timeline(
         clips = group["clips"]
 
         group_seconds = sum(
-            float(clip["source_end"])
-            - float(clip["source_start"])
+            _clip_seconds(clip)
             for clip in clips
         )
 
@@ -1470,10 +1812,7 @@ def _preview_timeline(
         for clip in clips:
             identity = str(clip["instance_id"])
 
-            seconds = (
-                float(clip["source_end"])
-                - float(clip["source_start"])
-            )
+            seconds = _clip_seconds(clip)
 
             script = str(
                 clip.get("selected_text") or ""
