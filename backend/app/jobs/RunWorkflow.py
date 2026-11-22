@@ -198,9 +198,8 @@ def _step_history(
     session,
     row: WorkflowRun,
 ) -> list[WorkflowRun]:
-    # Legacy Execute Step requires compatible completed
-    # upstream checkpoints. This remains separate from
-    # normal fresh execution.
+    # Execute Step may reuse compatible completed database artifacts.
+    # Missing or changed upstream nodes execute normally.
     return list(
         session.scalars(
             select(WorkflowRun).where(

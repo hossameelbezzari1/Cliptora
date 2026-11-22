@@ -31,10 +31,20 @@ class ExecuteStepTests(unittest.TestCase):
         self.new = self.runs / '13'
         self.old.mkdir(parents=True)
         self.new.mkdir()
+        self.records = {}
+        original = reuse.load_record
+        reuse.load_record = lambda *, run_id, node_id: self.records.get(
+            (run_id, node_id)
+        )
+        self.addCleanup(setattr, reuse, 'load_record', original)
 
     def make_old_run(self, nodes, artifacts, source_id=None):
         self.prev = SimpleNamespace(id=12, source_id=source_id,
-                                    workflow_json=json.dumps(nodes))
+                                    workflow_json=json.dumps(nodes),
+                                    results_json=json.dumps({
+                                        n['id']: {'state': 'completed'}
+                                        for n in nodes
+                                    }))
         outputs = {}
         for n in nodes:
             ident = n['id']
@@ -42,9 +52,10 @@ class ExecuteStepTests(unittest.TestCase):
                 continue
             result = artifacts[ident]
             deps = {dep: outputs[dep] for dep in n['depends_on'] if dep in outputs}
-            self.old.joinpath(f'{ident}.json').write_text(json.dumps(result))
-            self.old.joinpath(f'.{ident}.sha256').write_text(
-                reuse._engine_fingerprint(n, deps, None))
+            self.records[(12, ident)] = (
+                result,
+                reuse._engine_fingerprint(n, deps, None),
+            )
             outputs[ident] = result
 
     def test_strict_resume_reuses_older_outputs_and_does_not_reuse_target(self):
@@ -74,12 +85,39 @@ class ExecuteStepTests(unittest.TestCase):
 
         self.assertEqual(set(result), {'schedule', 'probe', 'audio', 'transcript'})
 
-    def test_strict_missing_upstream_fails_without_running(self):
+    def test_missing_database_upstream_is_left_for_execution(self):
         nodes = [node('video'), node('merge', ['video']),
                  node('agent', ['merge'], kind='ai.agent', settings={reuse.STEP_TARGET_KEY: True})]
         self.make_old_run(nodes, {'video': {'duration': 2}})
-        with self.assertRaisesRegex(ValueError, r'merge: saved JSON artifact missing'):
-            reuse.collect_reusable_outputs(nodes, [self.prev], self.new, None)
+        result = reuse.collect_reusable_outputs(
+            nodes, [self.prev], self.new, None
+        )
+        self.assertEqual(set(result), {'video'})
+
+    def test_legacy_json_files_are_not_used_as_execution_state(self):
+        nodes = [node('video'), node('agent', ['video'], settings={
+            reuse.STEP_TARGET_KEY: True,
+        })]
+        self.prev = SimpleNamespace(
+            id=12,
+            source_id=None,
+            workflow_json=json.dumps(nodes),
+            results_json=json.dumps({
+                'video': {'state': 'completed'},
+            }),
+        )
+        self.old.joinpath('video.json').write_text(
+            json.dumps({'duration': 2})
+        )
+        self.old.joinpath('.video.sha256').write_text('0' * 64)
+
+        result = reuse.collect_reusable_outputs(
+            nodes,
+            [self.prev],
+            self.new,
+            None,
+        )
+        self.assertEqual(result, {})
 
     def test_changed_input_is_not_reused(self):
         old_nodes = [node('video'), node('merge', ['video'], settings={'cut': 1}),
@@ -87,8 +125,10 @@ class ExecuteStepTests(unittest.TestCase):
         self.make_old_run(old_nodes, {'video': {'duration': 2}, 'merge': {'groups': [1]}})
         nodes = [node('video'), node('merge', ['video'], settings={'cut': 2}),
                  node('agent', ['merge'], kind='ai.agent', settings={reuse.STEP_TARGET_KEY: True})]
-        with self.assertRaisesRegex(ValueError, r'merge: node configuration changed'):
-            reuse.collect_reusable_outputs(nodes, [self.prev], self.new, None)
+        result = reuse.collect_reusable_outputs(
+            nodes, [self.prev], self.new, None
+        )
+        self.assertEqual(set(result), {'video'})
 
     def test_changed_agent_chat_model_is_reconstructed_from_current_settings(self):
         old = [node('video'), node('merge',['video']),
@@ -113,8 +153,10 @@ class ExecuteStepTests(unittest.TestCase):
         self.make_old_run(old,{'video':{'a':1},'model':{'chat_model':{'model':'old'}},'processor':{'v':1}})
         new = [node('video'), node('model',kind='ai.chat_model',settings={'model':'new'}),
                node('processor',['model']),node('agent',['processor'],kind='ai.agent',settings={reuse.STEP_TARGET_KEY:True})]
-        with self.assertRaisesRegex(ValueError,'model: node configuration changed'):
-            reuse.collect_reusable_outputs(new,[self.prev],self.new,None)
+        result = reuse.collect_reusable_outputs(
+            new, [self.prev], self.new, None
+        )
+        self.assertEqual(set(result), {'video'})
 
     def test_browser_tool_requires_no_previous_browser_artifact(self):
         nodes = [node('video'), node('browser', kind='browser.playwright'),
@@ -170,8 +212,10 @@ class ExecuteStepTests(unittest.TestCase):
             node('browser', ['commands'], kind='browser.playwright', settings={reuse.STEP_TARGET_KEY: True}),
         ]
 
-        with self.assertRaisesRegex(ValueError, r'commands: node configuration changed'):
-            reuse.collect_reusable_outputs(current, [self.prev], self.new, None)
+        result = reuse.collect_reusable_outputs(
+            current, [self.prev], self.new, None
+        )
+        self.assertEqual(set(result), {'input'})
 
 if __name__ == '__main__': unittest.main()
 
@@ -227,9 +271,11 @@ class EngineStrictTests(unittest.TestCase):
         self.assertEqual(self.calls,['agent'])
         self.assertEqual(outcome['status'],'completed')
 
-    def test_missing_upstream_is_blocked_before_first_node(self):
+    def test_missing_upstream_executes_before_target(self):
         nodes = [node('video'),node('merge',['video']),
                  node('agent',['merge'],kind='ai.agent',settings={reuse.STEP_TARGET_KEY: True})]
-        with self.assertRaisesRegex(ValueError, 'compatible upstream results missing'):
-            self.engine.run_graph(nodes,None,self.workdir,lambda *args:None,reused={})
-        self.assertEqual(self.calls,[])
+        outcome = self.engine.run_graph(
+            nodes, None, self.workdir, lambda *args: None, reused={}
+        )
+        self.assertEqual(self.calls, ['video', 'merge', 'agent'])
+        self.assertEqual(outcome['status'], 'completed')

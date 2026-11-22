@@ -707,9 +707,9 @@ class WorkflowService:
                 body.target_node_id,
             )
 
-            # Execute Step is intentionally strict: saved compatible upstream
-            # outputs are restored, never silently re-executed. This marker is
-            # stored only in the run snapshot, NOT in the workflow definition.
+            # Execute Step restores compatible upstream database outputs and
+            # executes any missing/changed dependencies before the target.
+            # The marker lives only in the run snapshot.
             if body.target_node_id is not None:
                 for step_node in nodes:
                     if step_node["id"] == body.target_node_id:

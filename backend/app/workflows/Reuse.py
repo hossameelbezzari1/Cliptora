@@ -1,16 +1,14 @@
 
-"""CLIPTORA verified reuse of saved workflow node outputs.
+"""CLIPTORA verified reuse of database-backed workflow outputs.
 
-Primary artifact backend: MySQL.
-Historical JSON files: read-only compatibility.
-Media files: copied into the new run when required.
+Node payloads and fingerprints come exclusively from MySQL. Media files
+referenced by those payloads are copied into the new run when required.
 """
 
 from __future__ import annotations
 
 import hashlib
 import json
-import re
 import shutil
 
 from pathlib import Path
@@ -21,7 +19,6 @@ from app.workflows.WorkflowArtifactStore import load_record
 
 STEP_TARGET_KEY = "__cliptora_execute_step_target"
 
-MAX_ARTIFACT_BYTES = 64 * 1024 * 1024
 MAX_FILE_BYTES = 1024 * 1024 * 1024
 
 REUSABLE_TYPES = frozenset({
@@ -69,27 +66,6 @@ def signature(node: dict) -> dict:
             "cache",
         )
     }
-
-
-def read_artifact(path: Path) -> dict | None:
-    """Historical disk artifact compatibility only."""
-    try:
-        if path.is_symlink() or not path.is_file():
-            return None
-
-        size = path.stat().st_size
-
-        if not 0 < size <= MAX_ARTIFACT_BYTES:
-            return None
-
-        value = json.loads(
-            path.read_text(encoding="utf-8")
-        )
-
-        return value if isinstance(value, dict) else None
-
-    except (OSError, ValueError, UnicodeError):
-        return None
 
 
 def _source_fingerprint(
@@ -263,37 +239,12 @@ def _verified_previous_output(
     *,
     run_id: int,
     node_id: str,
-    old_dir: Path,
 ) -> tuple[dict, str | None] | None:
-    """MySQL first, then verified legacy disk checkpoint."""
-    record = load_record(
+    """Read a node payload and fingerprint exclusively from MySQL."""
+    return load_record(
         run_id=run_id,
         node_id=node_id,
     )
-
-    if record is not None:
-        return record
-
-    artifact = read_artifact(
-        old_dir / f"{node_id}.json"
-    )
-
-    if artifact is None:
-        return None
-
-    checkpoint = old_dir / f".{node_id}.sha256"
-
-    try:
-        saved_hash = checkpoint.read_text(
-            encoding="ascii"
-        ).strip()
-    except (OSError, UnicodeError):
-        return None
-
-    if re.fullmatch(r"[a-f0-9]{64}", saved_hash) is None:
-        return None
-
-    return artifact, saved_hash
 
 
 def _candidate(
@@ -391,12 +342,11 @@ def _candidate(
         saved = _verified_previous_output(
             run_id=int(previous.id),
             node_id=node_id,
-            old_dir=old_dir,
         )
 
         if saved is None:
             reasons[node_id] = (
-                "saved artifact/checkpoint missing"
+                "database artifact/checkpoint missing"
             )
             continue
 
@@ -436,7 +386,11 @@ def collect_reusable_outputs(
     source_id: int | None,
     source: Path | None = None,
 ) -> dict[str, dict]:
-    """Restore verified artifacts without executing upstream nodes."""
+    """Restore compatible database artifacts for the execution engine.
+
+    Missing or changed upstream nodes are intentionally omitted so the
+    engine can execute them before the requested step.
+    """
     workspace = Path(workspace).resolve()
 
     targets = [
@@ -468,11 +422,10 @@ def collect_reusable_outputs(
     }
 
     selected: dict[str, tuple] = {}
-    selected_reasons: dict[str, str] = {}
     best_count = -1
 
     for previous in previous_runs:
-        candidate, reasons = _candidate(
+        candidate, _ = _candidate(
             current_nodes,
             previous,
             workspace,
@@ -483,7 +436,6 @@ def collect_reusable_outputs(
 
         if len(candidate) > best_count:
             selected = candidate
-            selected_reasons = reasons
             best_count = len(candidate)
 
         if target_id is not None and required.issubset(
@@ -613,20 +565,6 @@ def collect_reusable_outputs(
                         workspace,
                         None,
                     )
-
-        missing = required - selected.keys()
-
-        if missing:
-            details = "; ".join(
-                f"{node_id}: "
-                f"{selected_reasons.get(node_id, 'no matching run')}"
-                for node_id in sorted(missing)
-            )
-
-            raise ValueError(
-                "Execute Step cannot reuse upstream data: "
-                + details
-            )
 
     result: dict[str, dict] = {}
 

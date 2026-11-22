@@ -332,23 +332,6 @@ def run_graph(
         ).get(dependency) != "tool"
     }
 
-    if step_target is not None:
-        required = {
-            node["id"]
-            for node in ordered
-            if node["id"] != step_target
-        }
-
-        required -= agent_tool_ids - main_consumers
-
-        missing = required - set(reused or {})
-
-        if missing:
-            raise ValueError(
-                "Execute Step missing compatible saved results: "
-                + ", ".join(sorted(missing))
-            )
-
     total_nodes = max(1, len(ordered))
 
     for index, node in enumerate(ordered):
@@ -786,7 +769,7 @@ def run_graph(
             "type": node_type,
             "stage": "completed",
             "message": (
-                "Finished (cached)" if cached
+                "Reused from database" if cached
                 else "Execution completed"
             ),
             "progress": 100,
