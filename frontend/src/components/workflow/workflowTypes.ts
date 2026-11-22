@@ -36,6 +36,9 @@ export type WorkflowCatalogItem = {
 export type WorkflowSource = { id: number; media_id: number | null; filename: string; size_bytes: number; created_at: string }
 export type WorkflowRun = {
   id: number; workflow_id: number; source_id: number | null
+  execution_mode?: 'fresh' | 'resume' | 'retry_failed' | 'from_node' | 'step'
+  parent_run_id?: number | null
+  target_node_id?: string | null
   state: 'queued' | 'running' | 'cancelling' | 'cancelled' | 'completed' | 'failed'
   progress: number; current_node: string | null
   results: Record<string, { state: string; type: string; artifact?: boolean; [key: string]: unknown }>

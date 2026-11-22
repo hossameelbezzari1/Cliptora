@@ -9,18 +9,29 @@ import { WorkflowBrowserPreview } from './WorkflowBrowserPreview'
 import { WorkflowRemixPreview, type RemixPreviewData } from './WorkflowRemixPreview'
 
 export function WorkflowBottomDeck({ studio }: { studio: WorkflowStudioState }) {
-  const { nodes, run, catalog, completedNodes, cancel, previewMedia, applyCutPlan } = studio
+  const { nodes, run, runs, displayedResults, catalog, completedNodes, cancel, previewMedia, applyCutPlan } = studio
   const [tab, setTab] = useState<'execution' | 'logs' | 'results' | 'audio' | 'browser'>('execution')
   const [previewTab, setPreviewTab] = useState<'video' | 'montage' | 'browser'>('video')
   const videoRef = useRef<HTMLVideoElement>(null)
   const activeNode = nodes.find(node => node.id === run?.current_node)
-  const results = Object.entries(run?.results ?? {})
+  const results = Object.entries(displayedResults)
   const includesBrowser = nodes.some(node => node.type === 'ai.agent' || node.type.startsWith('browser.'))
   // Workflow run summaries contain counts, not the actual cut_plan/voiceover paths.
   // Read the authorized JSON artifact of the completed Preview Montage node.
   const previewNodeId = [...nodes].reverse().find(node =>
-    node.type === 'video.remix_preview' && run?.results?.[node.id]?.state === 'completed'
+    node.type === 'video.remix_preview'
   )?.id
+  const previewRun = previewNodeId
+    ? [run, ...runs]
+      .filter((item): item is NonNullable<typeof run> => Boolean(item))
+      .filter((item, index, items) =>
+        items.findIndex(candidate => candidate.id === item.id) === index &&
+        item.workflow_id === run?.workflow_id &&
+        item.source_id === run?.source_id &&
+        item.results?.[previewNodeId]?.state === 'completed',
+      )
+      .sort((left, right) => right.id - left.id)[0] ?? null
+    : null
   const [remixPreview, setRemixPreview] = useState<RemixPreviewData | null>(null)
   const [remixError, setRemixError] = useState('')
 
@@ -28,11 +39,11 @@ export function WorkflowBottomDeck({ studio }: { studio: WorkflowStudioState }) 
     let active = true
     setRemixPreview(null)
     setRemixError('')
-    if (run?.id == null || !previewNodeId) return () => { active = false }
+    if (previewRun?.id == null || !previewNodeId) return () => { active = false }
     const fetchPreview = async () => {
       try {
         const artifact = await api<{ preview?: RemixPreviewData }>(
-          `/workflows/${studio.projectId}/runs/${run.id}/artifacts/${previewNodeId}`
+          `/workflows/${studio.projectId}/runs/${previewRun.id}/artifacts/${previewNodeId}`
         )
         if (!active) return
         if (artifact.preview?.mode !== 'browser' || !Array.isArray(artifact.preview.timeline)) {
@@ -47,7 +58,7 @@ export function WorkflowBottomDeck({ studio }: { studio: WorkflowStudioState }) 
     }
     void fetchPreview()
     return () => { active = false }
-  }, [run?.id, previewNodeId, studio.projectId])
+  }, [previewRun?.id, previewNodeId, studio.projectId])
   useEffect(() => {
     if (run?.id && includesBrowser) setPreviewTab('browser')
   }, [run?.id, includesBrowser])
@@ -66,7 +77,7 @@ export function WorkflowBottomDeck({ studio }: { studio: WorkflowStudioState }) 
           <div className="flex min-h-0 flex-1 overflow-hidden">
             <div className="hidden w-[190px] shrink-0 overflow-y-auto border-r border-[#f0f0f0] dark:border-[#374151] p-2 lg:block">
               {nodes.map(node => {
-                const result = run?.results?.[node.id]
+                const result = displayedResults[node.id]
                 const current = run?.state === 'running' && run.current_node === node.id
                 return (
                   <div key={node.id} className={`mb-1 flex items-center gap-2 rounded-md p-2 text-[11px] ${current ? 'bg-violet-50 dark:bg-violet-950/40 text-violet-700 dark:text-violet-300' : 'text-[#626262] dark:text-[#b8bec7]'}`}>
@@ -136,7 +147,7 @@ export function WorkflowBottomDeck({ studio }: { studio: WorkflowStudioState }) 
           </div>
         ) : previewTab === 'montage' && remixPreview ? (
           <WorkflowRemixPreview
-            key={`${run?.id}-${previewNodeId}`}
+            key={`${previewRun?.id}-${previewNodeId}`}
             preview={remixPreview}
             sourceUrl={previewMedia ? fileUrl(previewMedia.id) : null}
           />

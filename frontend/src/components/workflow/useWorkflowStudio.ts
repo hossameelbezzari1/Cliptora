@@ -71,6 +71,25 @@ const workflowIdOfRun = (item: WorkflowRun): number | null => {
   return typeof id === 'number' && Number.isInteger(id) ? id : null
 }
 
+const upstreamNodeIds = (
+  nodes: WorkflowNode[],
+  targetNodeId: string,
+): string[] => {
+  const byId = new Map(nodes.map(node => [node.id, node]))
+  const found = new Set<string>()
+  const pending = [...(byId.get(targetNodeId)?.depends_on ?? [])]
+
+  while (pending.length) {
+    const nodeId = pending.pop()
+    if (!nodeId || found.has(nodeId)) continue
+
+    found.add(nodeId)
+    pending.push(...(byId.get(nodeId)?.depends_on ?? []))
+  }
+
+  return [...found]
+}
+
 /**
  * Run summaries are diagnostics, not the JSON output.
  * A field like retry_count or failed_item_count must never be
@@ -594,8 +613,24 @@ export function useWorkflowStudio({
     )
 
     const persistedId = savedRunId(projectId, workflowId)
+    const persisted = matching.find(item => item.id === persistedId)
+    const active = matching.find(item =>
+      ['queued', 'running', 'cancelling'].includes(item.state),
+    )
+    const richest = [...matching].sort((left, right) => {
+      const completed = (item: WorkflowRun) => Object.values(
+        item.results,
+      ).filter(result => result.state === 'completed').length
+
+      return completed(right) - completed(left) || right.id - left.id
+    })[0]
+    const persistedHasExecutionData = Boolean(
+      persisted && Object.keys(persisted.results).length,
+    )
     const preferred =
-      matching.find(item => item.id === persistedId) ??
+      active ??
+      (persistedHasExecutionData ? persisted : null) ??
+      richest ??
       matching[0] ??
       null
 
@@ -1030,23 +1065,66 @@ export function useWorkflowStudio({
    *
    * No fake count is shown when the artifact cannot be read.
    */
+  const effectiveStepDisplayBaseline = useMemo(() => {
+    if (!run) return null
+
+    if (stepDisplayBaseline?.stepRunId === run.id) {
+      return stepDisplayBaseline
+    }
+
+    if (
+      run.execution_mode !== 'step' ||
+      !run.target_node_id
+    ) {
+      return null
+    }
+
+    const upstream = upstreamNodeIds(nodes, run.target_node_id)
+    const upstreamSet = new Set(upstream)
+
+    const baseline = runs
+      .filter(item =>
+        item.id !== run.id &&
+        workflowIdOfRun(item) === workflowIdOfRun(run) &&
+        item.source_id === run.source_id,
+      )
+      .sort((left, right) => {
+        const completed = (item: WorkflowRun) => Object.entries(
+          item.results,
+        ).filter(([nodeId, result]) =>
+          upstreamSet.has(nodeId) && result.state === 'completed',
+        ).length
+
+        return completed(right) - completed(left) || right.id - left.id
+      })[0]
+
+    if (!baseline) return null
+
+    return {
+      stepRunId: run.id,
+      targetNodeId: run.target_node_id,
+      upstreamNodeIds: upstream,
+      run: baseline,
+    }
+  }, [run, runs, nodes, stepDisplayBaseline])
+
   const displayedResults = useMemo(() => {
     const current = run?.results ?? {}
 
     if (
       !run ||
-      !stepDisplayBaseline ||
-      stepDisplayBaseline.stepRunId !== run.id
+      !effectiveStepDisplayBaseline ||
+      effectiveStepDisplayBaseline.stepRunId !== run.id
     ) {
       return current
     }
 
     const merged = { ...current }
 
-    for (const nodeId of stepDisplayBaseline.upstreamNodeIds) {
+    for (const nodeId of effectiveStepDisplayBaseline.upstreamNodeIds) {
       if (merged[nodeId]) continue
 
-      const historical = stepDisplayBaseline.run.results[nodeId]
+      const historical = effectiveStepDisplayBaseline.run.results[nodeId]
 
       if (historical?.state === 'completed') {
         merged[nodeId] = historical
@@ -1054,20 +1132,20 @@ export function useWorkflowStudio({
     }
 
     return merged
-  }, [run, stepDisplayBaseline])
+  }, [run, effectiveStepDisplayBaseline])
 
   const displayedResultRunId = useCallback((nodeId: string) => {
     if (
       run &&
-      stepDisplayBaseline?.stepRunId === run.id &&
+      effectiveStepDisplayBaseline?.stepRunId === run.id &&
       !run.results[nodeId] &&
-      stepDisplayBaseline.upstreamNodeIds.includes(nodeId)
+      effectiveStepDisplayBaseline.upstreamNodeIds.includes(nodeId)
     ) {
-      return stepDisplayBaseline.run.id
+      return effectiveStepDisplayBaseline.run.id
     }
 
     return run?.id ?? 0
-  }, [run, stepDisplayBaseline])
+  }, [run, effectiveStepDisplayBaseline])
 
   useEffect(() => {
     if (!run?.id) return
@@ -1135,8 +1213,8 @@ export function useWorkflowStudio({
                 (
                   run.current_node === node.id ||
                   (
-                    stepDisplayBaseline?.stepRunId === run.id &&
-                    stepDisplayBaseline.targetNodeId === node.id
+                    effectiveStepDisplayBaseline?.stepRunId === run.id &&
+                    effectiveStepDisplayBaseline.targetNodeId === node.id
                   )
                 ))
               ? 'failed'
@@ -1234,7 +1312,7 @@ export function useWorkflowStudio({
       run,
       displayedResults,
       displayedResultRunId,
-      stepDisplayBaseline,
+      effectiveStepDisplayBaseline,
       sources,
       artifactItemCounts,
     ],
@@ -2253,6 +2331,7 @@ export function useWorkflowStudio({
     sourceId,
     setSourceId: setWorkflowSourceId,
     run,
+    displayedResults,
     setRun,
     working,
     canvasDragging,
