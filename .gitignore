@@ -64,3 +64,14 @@ storage/transcripts/
 # ==========================================
 .vscode/
 .DS_Store
+
+
+# ==========================================
+# Python
+# ==========================================
+.venv/
+.venv-qwen/
+backend/.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/

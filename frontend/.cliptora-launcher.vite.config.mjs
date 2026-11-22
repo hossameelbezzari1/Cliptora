@@ -12,7 +12,6 @@ import {
 } from 'node:path';
 
 export default defineConfig(async (env) => {
-
   const root = process.cwd();
 
   const candidates = [
@@ -66,13 +65,9 @@ export default defineConfig(async (env) => {
   };
 
   const oldProxy = server.proxy || {};
-
   const otherProxies = {};
 
-  // Preserve non-API proxies.
-  // Remove old rules that intercept /api.
   for (const [key, value] of Object.entries(oldProxy)) {
-
     const normalized = key
       .replace(/^\^/, '')
       .replace(/\\\//g, '/');
@@ -89,8 +84,6 @@ export default defineConfig(async (env) => {
     }
   }
 
-  // This is a complete replacement of API proxy rules.
-  // It is NOT a merge with the previous /api target.
   server.proxy = {
     '/api': {
       target: apiTarget,
@@ -116,12 +109,7 @@ export default defineConfig(async (env) => {
   console.log('======================================');
   console.log(' Target:', apiTarget);
   console.log(' Frontend port:', frontendPort);
-  console.log(
-    ' Active API proxy:',
-    finalConfig.server.proxy['/api'].target
-  );
   console.log('======================================');
-  console.log('');
 
   return finalConfig;
 });

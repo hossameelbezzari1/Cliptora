@@ -14,7 +14,7 @@ set "RESULT=%ERRORLEVEL%"
 
 if not "%RESULT%"=="0" (
     echo.
-    echo CLIPTORA launcher stopped.
+    echo CLIPTORA launcher stopped with an error.
     pause
 )
 
@@ -36,14 +36,16 @@ $script:frontendDir = Join-Path $script:root 'frontend'
 $script:appDir = Join-Path $script:backendDir 'app'
 $script:workersDir = Join-Path $script:appDir 'workers'
 
+# One standard Python environment for all CLIPTORA services.
+$script:venvDir = Join-Path $script:root '.venv'
+$script:venvScripts = Join-Path $script:venvDir 'Scripts'
+$script:python = Join-Path $script:venvScripts 'python.exe'
+
 $script:vite = Join-Path `
     $script:frontendDir 'node_modules\vite\bin\vite.js'
 
 $script:viteOverlay = Join-Path `
     $script:frontendDir '.cliptora-launcher.vite.config.mjs'
-
-$script:qwenPython = Join-Path `
-    $script:root '.venv-qwen\Scripts\python.exe'
 
 $script:backendHost = '127.0.0.1'
 $script:frontendHost = '127.0.0.1'
@@ -57,14 +59,11 @@ $script:frontendPort = 0
 $script:backendUrl = ''
 $script:frontendUrl = ''
 
-$script:python = $null
 $script:node = $null
 
 $script:backendProcess = $null
 $script:frontendProcess = $null
 $script:schedulerProcess = $null
-
-$script:schedulerExternal = $false
 
 $script:nextBackendAttempt = [datetime]::MinValue
 $script:nextFrontendAttempt = [datetime]::MinValue
@@ -104,7 +103,144 @@ function Require-File {
 }
 
 # ==================================================
-# PORT DETECTION
+# UNIFIED PYTHON ENVIRONMENT
+# ==================================================
+
+function Configure-Python {
+
+    Step 'Configuring standard Python environment...'
+
+    Require-File $script:python
+
+    $env:VIRTUAL_ENV = $script:venvDir
+
+    Remove-Item Env:PYTHONHOME -ErrorAction SilentlyContinue
+    Remove-Item Env:PYTHONPATH -ErrorAction SilentlyContinue
+
+    $env:PYTHONNOUSERSITE = '1'
+    $env:PYTHONUTF8 = '1'
+    $env:PYTHONIOENCODING = 'utf-8'
+    $env:PYTHONUNBUFFERED = '1'
+
+    $env:HF_HUB_DISABLE_XET = '1'
+
+    $env:PATH = "$script:venvScripts;$env:PATH"
+
+    # Check the real environment and core dependencies.
+    $check = @'
+import sys
+from pathlib import Path
+
+expected = Path(sys.argv[1]).resolve()
+actual = Path(sys.prefix).resolve()
+
+print("Python:", sys.executable)
+print("Environment:", actual)
+
+if actual != expected:
+    raise SystemExit(
+        "CLIPTORA must use its standard .venv environment"
+    )
+
+import fastapi
+import uvicorn
+import av
+import faster_whisper
+
+print("FastAPI:", fastapi.__version__)
+print("Uvicorn:", uvicorn.__version__)
+print("PyAV:", av.__version__)
+print("Faster Whisper:", faster_whisper.__version__)
+print("PyAV path:", av.__file__)
+
+# Ensure the PyAV version accepts metadata_errors.
+import io
+
+try:
+    av.open(
+        io.BytesIO(b""),
+        mode="r",
+        metadata_errors="ignore"
+    )
+except TypeError as exc:
+    raise SystemExit(
+        "Incompatible PyAV: " + str(exc)
+    )
+except av.error.InvalidDataError:
+    pass
+
+print("PyAV metadata_errors: compatible")
+print("Python environment: OK")
+'@
+
+    $check | & $script:python - $script:venvDir
+
+    if ($LASTEXITCODE -ne 0) {
+        throw 'Python environment validation failed.'
+    }
+
+    Success "Unified Python: $script:python"
+}
+
+# ==================================================
+# LOCAL AI RUNTIME
+# ==================================================
+
+function Check-AIRuntime {
+
+    Step 'Checking local AI runtime...'
+
+    $check = @'
+from importlib.util import find_spec
+
+modules = [
+    "llama_cpp",
+    "torch",
+    "ctranslate2",
+    "edge_tts",
+]
+
+for module in modules:
+    status = "OK" if find_spec(module) else "MISSING"
+    print(f"{module}: {status}")
+'@
+
+    try {
+        $check | & $script:python -
+
+        if ($LASTEXITCODE -ne 0) {
+            Warning 'Optional AI runtime check failed.'
+        }
+    }
+    catch {
+        Warning 'Optional AI runtime check failed.'
+    }
+}
+
+# ==================================================
+# FFMPEG
+# ==================================================
+
+function Configure-FFmpeg {
+
+    Step 'Checking FFmpeg...'
+
+    $ffmpegBin = 'C:\ffmpeg\bin'
+
+    if (Test-Path -LiteralPath $ffmpegBin) {
+        $env:PATH = "$ffmpegBin;$env:PATH"
+    }
+
+    if (Get-Command ffmpeg.exe -ErrorAction SilentlyContinue) {
+        Success 'FFmpeg available'
+    }
+    else {
+        Warning 'FFmpeg not found'
+    }
+}
+
+# ==================================================
+# DYNAMIC PORTS
 # ==================================================
 
 function Test-PortAvailable {
@@ -163,7 +299,7 @@ function Find-FreePort {
         }
     }
 
-    throw "No free TCP port found."
+    throw 'No available TCP port found.'
 }
 
 function Configure-Ports {
@@ -189,17 +325,15 @@ function Configure-Ports {
 
     Success "Backend Port: $script:backendPort"
     Success "Frontend Port: $script:frontendPort"
-    Success "Backend URL: $script:backendUrl"
-    Success "Frontend URL: $script:frontendUrl"
 }
 
 # ==================================================
-# ENVIRONMENT
+# ENVIRONMENT VARIABLES
 # ==================================================
 
 function Configure-Environment {
 
-    Step 'Configuring environment...'
+    Step 'Configuring CLIPTORA environment...'
 
     $env:CLIPTORA_API_URL = $script:backendUrl
 
@@ -214,115 +348,17 @@ function Configure-Environment {
     $env:VITE_PROXY_TARGET = $script:backendUrl
     $env:API_PROXY_TARGET = $script:backendUrl
 
-    # Use relative /api requests through Vite.
+    # Requests use Vite's relative /api proxy.
     $env:VITE_API_BASE_URL = ''
     $env:VITE_BACKEND_URL = $script:backendUrl
 
     $env:FRONTEND_ORIGIN = $script:frontendUrl
 
-    $env:HF_HUB_DISABLE_XET = '1'
-
     Success 'Environment configured'
 }
 
 # ==================================================
-# PYTHON
-# ==================================================
-
-function Test-Python {
-    param([string]$Candidate)
-
-    if (-not (Test-Path -LiteralPath $Candidate -PathType Leaf)) {
-        return $false
-    }
-
-    try {
-        & $Candidate -c 'import fastapi, uvicorn' `
-            2>$null | Out-Null
-
-        return ($LASTEXITCODE -eq 0)
-    }
-    catch {
-        return $false
-    }
-}
-
-function Find-Python {
-
-    $candidates = @(
-        $script:qwenPython,
-        (Join-Path $script:backendDir '.venv\Scripts\python.exe'),
-        (Join-Path $script:root '.venv\Scripts\python.exe'),
-        (Join-Path $script:backendDir 'venv\Scripts\python.exe'),
-        (Join-Path $script:root 'venv\Scripts\python.exe')
-    )
-
-    $systemPython = Get-Command python.exe `
-        -ErrorAction SilentlyContinue
-
-    if ($systemPython) {
-        $candidates += $systemPython.Source
-    }
-
-    foreach ($candidate in $candidates) {
-
-        if (Test-Python $candidate) {
-            return $candidate
-        }
-    }
-
-    return $null
-}
-
-function Check-AIRuntime {
-
-    Step 'Checking local AI runtime...'
-
-    try {
-        & $script:python -c 'from llama_cpp import Llama' `
-            2>$null | Out-Null
-
-        if ($LASTEXITCODE -eq 0) {
-            Success 'llama-cpp-python available'
-        }
-        else {
-            Warning 'llama-cpp-python unavailable'
-        }
-    }
-    catch {
-        Warning 'AI runtime check failed'
-    }
-}
-
-# ==================================================
-# FFMPEG
-# ==================================================
-
-function Configure-FFmpeg {
-
-    Step 'Checking FFmpeg...'
-
-    $ffmpegBin = 'C:\ffmpeg\bin'
-
-    if (Test-Path -LiteralPath $ffmpegBin) {
-        $env:PATH = "$ffmpegBin;$env:PATH"
-    }
-
-    if (Get-Command ffmpeg.exe -ErrorAction SilentlyContinue) {
-        Success 'FFmpeg available'
-    }
-    else {
-        Warning 'FFmpeg not found'
-    }
-}
-
-# ==================================================
-# VITE PROXY OVERRIDE
-#
-# Important:
-# Load original Vite config.
-# Replace the API proxy instead of merging it.
-# Preserve plugins, aliases and other config.
+# VITE PROXY CONFIGURATION
 # ==================================================
 
 function Configure-ViteProxy {
@@ -344,7 +380,6 @@ import {
 } from 'node:path';
 
 export default defineConfig(async (env) => {
-
   const root = process.cwd();
 
   const candidates = [
@@ -398,13 +433,9 @@ export default defineConfig(async (env) => {
   };
 
   const oldProxy = server.proxy || {};
-
   const otherProxies = {};
 
-  // Preserve non-API proxies.
-  // Remove old rules that intercept /api.
   for (const [key, value] of Object.entries(oldProxy)) {
-
     const normalized = key
       .replace(/^\^/, '')
       .replace(/\\\//g, '/');
@@ -421,8 +452,6 @@ export default defineConfig(async (env) => {
     }
   }
 
-  // This is a complete replacement of API proxy rules.
-  // It is NOT a merge with the previous /api target.
   server.proxy = {
     '/api': {
       target: apiTarget,
@@ -448,12 +477,7 @@ export default defineConfig(async (env) => {
   console.log('======================================');
   console.log(' Target:', apiTarget);
   console.log(' Frontend port:', frontendPort);
-  console.log(
-    ' Active API proxy:',
-    finalConfig.server.proxy['/api'].target
-  );
   console.log('======================================');
-  console.log('');
 
   return finalConfig;
 });
@@ -465,8 +489,7 @@ export default defineConfig(async (env) => {
         [System.Text.UTF8Encoding]::new($false)
     )
 
-    Success "API proxy forced to: $script:backendUrl"
-    Success 'Original vite.config preserved'
+    Success "API proxy: $script:backendUrl"
 }
 
 # ==================================================
@@ -502,7 +525,8 @@ function Stop-ProcessTree {
     }
 
     try {
-        Write-Host "Stopping $Name..." -ForegroundColor Yellow
+        Write-Host "Stopping $Name..." `
+            -ForegroundColor Yellow
 
         $taskkill = Join-Path `
             $env:SystemRoot 'System32\taskkill.exe'
@@ -516,39 +540,43 @@ function Stop-ProcessTree {
 }
 
 # ==================================================
-# SOURCE WATCHER
+# SCHEDULER DISCOVERY
 # ==================================================
 
-function Get-SourceStamp {
-    param([string]$Directory)
+function Find-ExistingSchedulers {
 
-    if (-not (Test-Path -LiteralPath $Directory)) {
-        return ''
-    }
-
-    $files = @(
-        Get-ChildItem `
-            -LiteralPath $Directory `
-            -Recurse `
-            -File `
-            -Filter '*.py' `
+    return @(
+        Get-CimInstance Win32_Process `
+            -Filter "Name = 'python.exe' OR Name = 'pythonw.exe'" `
             -ErrorAction SilentlyContinue |
-        Sort-Object FullName
+        Where-Object {
+            $_.CommandLine -match `
+                'app\.workers\.ScheduleRunner'
+        }
     )
+}
 
-    $items = foreach ($file in $files) {
+function Assert-NoExternalScheduler {
 
-        '{0}|{1}|{2}' -f `
-            $file.FullName, `
-            $file.LastWriteTimeUtc.Ticks, `
-            $file.Length
+    $existing = @(Find-ExistingSchedulers)
+
+    if ($existing.Count -gt 0) {
+
+        $ids = (
+            $existing |
+            ForEach-Object { $_.ProcessId } |
+            Sort-Object -Unique
+        ) -join ', '
+
+        throw (
+            "Existing ScheduleRunner detected (PID: $ids). " +
+            "Close the previous CLIPTORA instance first."
+        )
     }
-
-    return ($items -join "`n")
 }
 
 # ==================================================
-# START FASTAPI
+# FASTAPI
 # ==================================================
 
 function Start-Backend {
@@ -584,7 +612,7 @@ function Start-Backend {
 }
 
 # ==================================================
-# START REACT
+# REACT / VITE
 # ==================================================
 
 function Start-Frontend {
@@ -621,43 +649,16 @@ function Start-Frontend {
 }
 
 # ==================================================
-# SCHEDULER
+# SCHEDULE RUNNER
 # ==================================================
 
-function Find-ExistingSchedulers {
-
-    return @(
-        Get-CimInstance Win32_Process `
-            -Filter "Name = 'python.exe' OR Name = 'pythonw.exe'" `
-            -ErrorAction SilentlyContinue |
-        Where-Object {
-            $_.CommandLine -match `
-                'app\.workers\.ScheduleRunner'
-        }
-    )
-}
-
 function Start-Scheduler {
-
-    if ($script:schedulerExternal) {
-        return
-    }
-
-    $existing = @(Find-ExistingSchedulers)
-
-    if ($existing.Count -gt 0) {
-
-        $script:schedulerExternal = $true
-
-        Warning 'An existing Scheduler was found.'
-        Warning 'Skipping duplicate Schedule Runner.'
-
-        return
-    }
 
     Step 'Starting Schedule Runner...'
 
     try {
+
+        Assert-NoExternalScheduler
 
         $script:schedulerProcess = Start-Process `
             -FilePath $script:python `
@@ -679,6 +680,58 @@ function Start-Scheduler {
 }
 
 # ==================================================
+# SOURCE WATCHER
+# ==================================================
+
+function Get-SourceStamp {
+
+    $files = @(
+        Get-ChildItem `
+            -LiteralPath $script:appDir `
+            -Recurse `
+            -File `
+            -Filter '*.py' `
+            -ErrorAction SilentlyContinue |
+        Sort-Object FullName
+    )
+
+    $items = foreach ($file in $files) {
+
+        '{0}|{1}|{2}' -f `
+            $file.FullName, `
+            $file.LastWriteTimeUtc.Ticks, `
+            $file.Length
+    }
+
+    return ($items -join "`n")
+}
+
+# ==================================================
+# RESTART ALL PYTHON SERVICES
+# ==================================================
+
+function Restart-PythonServices {
+
+    Step 'Restarting Python services...'
+
+    Stop-ProcessTree `
+        -Name 'Schedule Runner' `
+        -Process $script:schedulerProcess
+
+    Stop-ProcessTree `
+        -Name 'FastAPI' `
+        -Process $script:backendProcess
+
+    $script:schedulerProcess = $null
+    $script:backendProcess = $null
+
+    Start-Backend
+    Start-Scheduler
+
+    Success 'Python services restarted'
+}
+
+# ==================================================
 # MAIN
 # ==================================================
 
@@ -696,6 +749,7 @@ try {
     Write-Host ''
 
     Write-Host 'Mode: Windows Native'
+    Write-Host 'Python: Standard .venv' -ForegroundColor Green
     Write-Host 'Dynamic Ports: Enabled' -ForegroundColor Green
     Write-Host 'Forced API Proxy: Enabled' -ForegroundColor Green
     Write-Host 'Auto Restart: Enabled' -ForegroundColor Green
@@ -716,11 +770,7 @@ try {
 
     Require-File $script:vite
 
-    $script:python = Find-Python
-
-    if (-not $script:python) {
-        throw 'Python with FastAPI and Uvicorn not found.'
-    }
+    Configure-Python
 
     $nodeCommand = Get-Command node.exe `
         -ErrorAction SilentlyContinue
@@ -741,16 +791,15 @@ try {
     Configure-Environment
     Configure-ViteProxy
 
+    # Do not silently reuse a Scheduler from another environment.
+    Assert-NoExternalScheduler
+
     Step 'Initializing source watcher...'
 
-    $apiStamp = Get-SourceStamp $script:appDir
-    $workersStamp = Get-SourceStamp $script:workersDir
+    $sourceStamp = Get-SourceStamp
 
-    $apiPending = $false
-    $workersPending = $false
-
-    $apiLastChange = [datetime]::MinValue
-    $workersLastChange = [datetime]::MinValue
+    $sourcePending = $false
+    $sourceLastChange = [datetime]::MinValue
 
     Success 'Python source watcher ready'
 
@@ -776,13 +825,16 @@ try {
     Write-Host "Proxy:   /api -> $script:backendUrl" `
         -ForegroundColor Cyan
 
+    Write-Host "Python:  $script:python" `
+        -ForegroundColor Cyan
+
     Write-Host ''
     Write-Host 'Press Ctrl+C to stop CLIPTORA.' `
         -ForegroundColor Yellow
 
-    # ==============================================
+    # ==================================================
     # MONITOR LOOP
-    # ==============================================
+    # ==================================================
 
     while ($true) {
 
@@ -790,100 +842,49 @@ try {
 
         $currentTime = [datetime]::UtcNow
 
-        # ------------------------------------------
-        # Detect backend changes
-        # ------------------------------------------
+        # ----------------------------------------------
+        # Python source changes
+        # ----------------------------------------------
 
-        $newApiStamp = Get-SourceStamp $script:appDir
+        $newStamp = Get-SourceStamp
 
-        if ($newApiStamp -ne $apiStamp) {
+        if ($newStamp -ne $sourceStamp) {
 
-            $apiStamp = $newApiStamp
-            $apiPending = $true
-            $apiLastChange = $currentTime
+            $sourceStamp = $newStamp
+            $sourcePending = $true
+            $sourceLastChange = $currentTime
 
             Write-Host ''
             Write-Host '[SOURCE CHANGE] Python files updated.' `
                 -ForegroundColor Cyan
         }
 
-        # ------------------------------------------
-        # Detect scheduler changes
-        # ------------------------------------------
+        # ----------------------------------------------
+        # Restart both backend and scheduler
+        # ----------------------------------------------
 
-        $newWorkersStamp = Get-SourceStamp $script:workersDir
-
-        if ($newWorkersStamp -ne $workersStamp) {
-
-            $workersStamp = $newWorkersStamp
-            $workersPending = $true
-            $workersLastChange = $currentTime
-        }
-
-        # ------------------------------------------
-        # Restart FastAPI
-        # ------------------------------------------
-
-        if ($apiPending) {
+        if ($sourcePending) {
 
             $elapsed = (
-                $currentTime - $apiLastChange
+                $currentTime - $sourceLastChange
             ).TotalMilliseconds
 
             if ($elapsed -ge 900) {
 
-                Write-Host ''
-                Write-Host '[HOT RELOAD] Restarting FastAPI...' `
-                    -ForegroundColor Magenta
+                Restart-PythonServices
 
-                Stop-ProcessTree `
-                    -Name 'FastAPI' `
-                    -Process $script:backendProcess
+                $sourcePending = $false
 
-                $script:backendProcess = $null
-
-                Start-Backend
-
-                $apiPending = $false
-
-                Success 'FastAPI restart requested'
+                continue
             }
         }
 
-        # ------------------------------------------
-        # Restart Scheduler
-        # ------------------------------------------
-
-        if ($workersPending) {
-
-            $elapsed = (
-                $currentTime - $workersLastChange
-            ).TotalMilliseconds
-
-            if ($elapsed -ge 900) {
-
-                Write-Host ''
-                Write-Host '[SCHEDULER RELOAD] Restarting...' `
-                    -ForegroundColor Magenta
-
-                Stop-ProcessTree `
-                    -Name 'Schedule Runner' `
-                    -Process $script:schedulerProcess
-
-                $script:schedulerProcess = $null
-
-                Start-Scheduler
-
-                $workersPending = $false
-            }
-        }
-
-        # ------------------------------------------
+        # ----------------------------------------------
         # Recover FastAPI
-        # ------------------------------------------
+        # ----------------------------------------------
 
         if (
-            -not $apiPending -and
+            -not $sourcePending -and
             -not (Test-Running $script:backendProcess) -and
             $currentTime -ge $script:nextBackendAttempt
         ) {
@@ -893,9 +894,9 @@ try {
             Start-Backend
         }
 
-        # ------------------------------------------
+        # ----------------------------------------------
         # Recover React
-        # ------------------------------------------
+        # ----------------------------------------------
 
         if (
             -not (Test-Running $script:frontendProcess) -and
@@ -907,18 +908,17 @@ try {
             Start-Frontend
         }
 
-        # ------------------------------------------
-        # Recover Scheduler
-        # ------------------------------------------
+        # ----------------------------------------------
+        # Recover Schedule Runner
+        # ----------------------------------------------
 
         if (
-            -not $script:schedulerExternal -and
-            -not $workersPending -and
+            -not $sourcePending -and
             -not (Test-Running $script:schedulerProcess) -and
             $currentTime -ge $script:nextSchedulerAttempt
         ) {
 
-            Warning 'Scheduler stopped. Attempting recovery.'
+            Warning 'Schedule Runner stopped. Attempting recovery.'
 
             Start-Scheduler
         }
