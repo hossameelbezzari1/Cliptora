@@ -1,7 +1,7 @@
-
 from __future__ import annotations
 
 import gc
+import hashlib
 import json
 import math
 import os
@@ -36,49 +36,40 @@ PROVIDERS = {
 ProgressCallback = Callable[[dict], None]
 CancelCallback = Callable[[], bool]
 
+CACHE_VERSION = "qwen-highlights-batched-v2"
+_CACHE_LOCK = threading.RLock()
+_CACHE_READY = False
 
-# ============================================================
-# PROVIDER DISCOVERY
-# ============================================================
 
 def provider_config(provider: str) -> dict:
     key = str(provider).strip().lower()
 
     if key not in PROVIDERS:
-        raise ValueError(
-            f"Unknown AI provider: {provider}"
-        )
+        raise ValueError(f"Unknown AI provider: {provider}")
 
     return PROVIDERS[key]
 
 
 def local_models(provider: str) -> list[dict]:
-    config = provider_config(provider)
-    root = (MODELS_ROOT / config["folder"]).resolve()
+    root = (
+        MODELS_ROOT / provider_config(provider)["folder"]
+    ).resolve()
 
     if not root.is_dir():
         return []
 
-    results = []
-
-    for path in sorted(root.rglob("*.gguf")):
-        resolved = path.resolve()
-
-        if not resolved.is_relative_to(root):
-            continue
-
-        if not resolved.is_file():
-            continue
-
-        results.append({
-            "id": resolved.relative_to(root).as_posix(),
+    return [
+        {
+            "id": str(path.relative_to(root)).replace("\\", "/"),
             "name": path.name,
             "source": "local",
             "size_bytes": path.stat().st_size,
-            "path": str(resolved),
-        })
-
-    return results
+            "path": str(path),
+        }
+        for path in sorted(root.rglob("*.gguf"))
+        if path.resolve().is_relative_to(root)
+        and path.is_file()
+    ]
 
 
 def api_settings(provider: str) -> tuple[str, str]:
@@ -122,7 +113,6 @@ def http_json(
     }
 
     data = None
-    method = "GET"
 
     if payload is not None:
         data = json.dumps(
@@ -131,13 +121,12 @@ def http_json(
         ).encode("utf-8")
 
         headers["Content-Type"] = "application/json"
-        method = "POST"
 
     request = urllib.request.Request(
         url,
         data=data,
         headers=headers,
-        method=method,
+        method="POST" if data is not None else "GET",
     )
 
     try:
@@ -157,14 +146,9 @@ def http_json(
             f"AI API connection failed: {exc.reason}"
         ) from exc
 
-    if not isinstance(result, dict):
+    if not isinstance(result, dict) or result.get("error"):
         raise RuntimeError(
-            "AI API returned a non-object response"
-        )
-
-    if result.get("error"):
-        raise RuntimeError(
-            "AI API reported an error"
+            "AI API returned an invalid/error response"
         )
 
     return result
@@ -173,37 +157,30 @@ def http_json(
 def api_models(provider: str) -> list[dict]:
     base, key = api_settings(provider)
 
-    result = http_json(
+    data = http_json(
         f"{base}/models",
         key,
         timeout=20,
-    )
+    ).get("data")
 
-    entries = result.get("data", [])
-
-    if not isinstance(entries, list):
+    if not isinstance(data, list):
         raise RuntimeError(
             "API did not return a valid model list"
         )
 
-    models = []
-
-    for entry in entries:
-        if not isinstance(entry, dict):
-            continue
-
-        model_id = entry.get("id")
-
-        if isinstance(model_id, str) and model_id.strip():
-            models.append({
-                "id": model_id,
-                "name": model_id,
-                "source": "api",
-            })
-
     return sorted(
-        models,
-        key=lambda item: item["name"].lower(),
+        [
+            {
+                "id": entry["id"],
+                "name": entry["id"],
+                "source": "api",
+            }
+            for entry in data
+            if isinstance(entry, dict)
+            and isinstance(entry.get("id"), str)
+            and entry["id"].strip()
+        ],
+        key=lambda entry: entry["name"].lower(),
     )
 
 
@@ -256,10 +233,6 @@ def text_from_input(value: Any) -> str:
     return str(value)
 
 
-# ============================================================
-# PROGRESS AND CANCELLATION
-# ============================================================
-
 def _emit(
     progress: ProgressCallback | None,
     stage: str,
@@ -271,17 +244,19 @@ def _emit(
         return
 
     event = {
-        "stage": str(stage),
-        "message": str(message),
+        "stage": stage,
+        "message": message,
         "progress": round(
             max(0.0, min(99.0, float(percent))),
             2,
         ),
     }
 
-    for key, value in metrics.items():
-        if value is not None:
-            event[key] = value
+    event.update({
+        key: value
+        for key, value in metrics.items()
+        if value is not None
+    })
 
     progress(event)
 
@@ -295,17 +270,12 @@ def _check_cancelled(
         )
 
 
-# ============================================================
-# LOCAL GGUF RUNTIME
-# ============================================================
-
 class LocalRuntime:
     """
-    One GGUF model loaded at a time.
+    One GGUF model at a time.
 
-    The lock protects model loading and inference.
-    Streaming emits progress without loading the
-    model repeatedly.
+    Automatic GPU use when llama.cpp supports it.
+    Falls back to CPU if automatic GPU loading fails.
     """
 
     def __init__(self):
@@ -314,13 +284,15 @@ class LocalRuntime:
         self.model_path = ""
         self.context_size = 0
         self.threads = 0
+        self.gpu_layers = 0
 
-    def unload(self):
+    def unload(self) -> None:
         with self.lock:
             self.model = None
             self.model_path = ""
             self.context_size = 0
             self.threads = 0
+            self.gpu_layers = 0
             gc.collect()
 
     def load(
@@ -329,43 +301,77 @@ class LocalRuntime:
         context_size: int,
         threads: int,
     ):
+        from llama_cpp import Llama
+
+        try:
+            from llama_cpp import llama_supports_gpu_offload
+            gpu_available = bool(
+                llama_supports_gpu_offload()
+            )
+        except (ImportError, AttributeError):
+            gpu_available = False
+
+        configured = os.getenv(
+            "CLIPTORA_GPU_LAYERS",
+            "auto",
+        ).strip().lower()
+
+        try:
+            layers = (
+                -1 if gpu_available else 0
+            ) if configured == "auto" else int(configured)
+        except ValueError as exc:
+            raise ValueError(
+                "CLIPTORA_GPU_LAYERS must be auto or an integer"
+            ) from exc
+
+        if not gpu_available:
+            layers = 0
+
         with self.lock:
             if (
                 self.model is not None
                 and self.model_path == str(path)
                 and self.context_size == context_size
                 and self.threads == threads
+                and self.gpu_layers == layers
             ):
                 return self.model
 
             self.unload()
 
-            try:
-                from llama_cpp import Llama
-            except ImportError as exc:
-                raise RuntimeError(
-                    "llama-cpp-python is not installed "
-                    "in the CLIPTORA backend environment."
-                ) from exc
+            kwargs = {
+                "model_path": str(path),
+                "n_ctx": context_size,
+                "n_threads": threads,
+                "n_gpu_layers": layers,
+                "n_batch": 256,
+                "verbose": False,
+            }
 
             try:
-                model = Llama(
-                    model_path=str(path),
-                    n_ctx=context_size,
-                    n_threads=threads,
-                    n_gpu_layers=0,
-                    n_batch=128,
-                    verbose=False,
-                )
+                model = Llama(**kwargs)
             except Exception as exc:
-                raise RuntimeError(
-                    f"Cannot load {path.name}: {exc}"
-                ) from exc
+                if layers == 0 or configured != "auto":
+                    raise RuntimeError(
+                        f"Cannot load {path.name}: {exc}"
+                    ) from exc
+
+                kwargs["n_gpu_layers"] = 0
+
+                try:
+                    model = Llama(**kwargs)
+                    layers = 0
+                except Exception as cpu_exc:
+                    raise RuntimeError(
+                        f"Cannot load {path.name}: {cpu_exc}"
+                    ) from cpu_exc
 
             self.model = model
             self.model_path = str(path)
             self.context_size = context_size
             self.threads = threads
+            self.gpu_layers = layers
 
             return model
 
@@ -412,112 +418,90 @@ class LocalRuntime:
 
             if response_format == "json":
                 kwargs["response_format"] = {
-                    "type": "json_object"
+                    "type": "json_object",
                 }
 
             stream = model.create_chat_completion(
                 **kwargs
             )
 
-            pieces = []
-            finish_reason = None
-            chunk_usage = {}
-            generated_tokens = 0
-            last_emit = 0.0
-            last_counted_pieces = 0
+            pieces: list[str] = []
+            usage: dict = {}
+            reason = None
+            generated = 0
+
             started = time.monotonic()
-
-            def send_progress(force=False):
-                nonlocal last_emit
-                nonlocal generated_tokens
-                nonlocal last_counted_pieces
-
-                now = time.monotonic()
-
-                if not force and now - last_emit < 0.75:
-                    return
-
-                # Count actual accumulated output text
-                # with this model's tokenizer.
-                if len(pieces) != last_counted_pieces:
-                    generated_tokens = self.count_tokens(
-                        model,
-                        "".join(pieces),
-                    )
-                    last_counted_pieces = len(pieces)
-
-                # The current batch's contribution is
-                # an estimate, not elapsed-time progress.
-                estimated_ratio = min(
-                    generated_tokens / max(1, max_tokens),
-                    0.95,
-                )
-
-                percent = (
-                    base_percent
-                    + percent_span * estimated_ratio
-                )
-
-                elapsed = max(
-                    0.001,
-                    now - started,
-                )
-
-                speed = generated_tokens / elapsed
-
-                _emit(
-                    progress,
-                    "generating_tokens",
-                    (
-                        f"Qwen: chunk {batch_index}/{batch_total}"
-                        f" | {generated_tokens} tokens"
-                        f" | {speed:.1f} tok/s"
-                    ),
-                    percent,
-                    processed=batch_index - 1,
-                    total=batch_total,
-                    unit="chunks",
-                    speed=speed,
-                )
-
-                last_emit = now
+            last_emit = 0.0
 
             try:
-                send_progress(force=True)
-
                 for event in stream:
                     _check_cancelled(cancelled)
 
-                    if not isinstance(event, dict):
-                        continue
+                    choices = (
+                        event.get("choices") or []
+                        if isinstance(event, dict)
+                        else []
+                    )
 
-                    usage = event.get("usage")
-
-                    if isinstance(usage, dict):
-                        chunk_usage = usage
-
-                    choices = event.get("choices") or []
+                    if (
+                        isinstance(event, dict)
+                        and isinstance(event.get("usage"), dict)
+                    ):
+                        usage = event["usage"]
 
                     if not choices:
                         continue
 
                     choice = choices[0]
-
                     delta = choice.get("delta") or {}
 
-                    piece = delta.get("content")
+                    part = delta.get("content")
+                    thinking = delta.get("reasoning_content")
 
-                    if isinstance(piece, str) and piece:
-                        pieces.append(piece)
+                    if isinstance(part, str) and part:
+                        pieces.append(part)
 
-                    reason = choice.get("finish_reason")
+                    if (
+                        isinstance(part, str) and part
+                    ) or (
+                        isinstance(thinking, str) and thinking
+                    ):
+                        # Approximate live count.
+                        generated += 1
 
-                    if reason:
-                        finish_reason = reason
+                    if choice.get("finish_reason"):
+                        reason = choice["finish_reason"]
 
-                    send_progress()
+                    now = time.monotonic()
 
-                send_progress(force=True)
+                    if now - last_emit >= 1:
+                        speed = generated / max(
+                            0.001,
+                            now - started,
+                        )
+
+                        _emit(
+                            progress,
+                            "generating_tokens",
+                            (
+                                f"Qwen: chunk {batch_index}/"
+                                f"{batch_total} | "
+                                f"~{generated} tokens | "
+                                f"{speed:.1f} tok/s"
+                            ),
+                            base_percent
+                            + percent_span
+                            * min(
+                                generated / max(1, max_tokens),
+                                0.95,
+                            ),
+                            processed=batch_index - 1,
+                            total=batch_total,
+                            unit="chunks",
+                            speed=speed,
+                        )
+
+                        last_emit = now
 
             finally:
                 close = getattr(stream, "close", None)
@@ -525,54 +509,34 @@ class LocalRuntime:
                 if callable(close):
                     close()
 
-            if len(pieces) != last_counted_pieces:
-                generated_tokens = self.count_tokens(
-                    model,
-                    "".join(pieces),
-                )
-
             text = "".join(pieces)
 
             if not text.strip():
                 raise RuntimeError(
-                    "AI model returned empty content"
+                    "AI model returned no visible content "
+                    "(possibly spent tokens on reasoning). "
+                    "Use a Qwen instruct/no-thinking model "
+                    "or disable thinking."
                 )
 
-            if finish_reason == "length":
-                raise ValueError(
-                    "AI output exceeded max_output_tokens "
-                    "before completing its response"
-                )
-
-            _emit(
-                progress,
-                "chunk_generated",
-                (
-                    f"Completed chunk {batch_index}/"
-                    f"{batch_total} | "
-                    f"{generated_tokens} tokens"
-                ),
-                base_percent + percent_span,
-                processed=batch_index,
-                total=batch_total,
-                unit="chunks",
-                force=True,
-            )
-
-            if not chunk_usage:
-                chunk_usage = {
-                    "completion_tokens": generated_tokens
+            if not usage:
+                usage = {
+                    "completion_tokens": generated,
                 }
 
+            # Keep generated text even when finish_reason
+            # is length. Caller can validate or split it.
             return {
-                "choices": [{
-                    "message": {
-                        "role": "assistant",
-                        "content": text,
-                    },
-                    "finish_reason": finish_reason or "stop",
-                }],
-                "usage": chunk_usage,
+                "choices": [
+                    {
+                        "message": {
+                            "role": "assistant",
+                            "content": text,
+                        },
+                        "finish_reason": reason or "stop",
+                    }
+                ],
+                "usage": usage,
             }
 
 
@@ -591,13 +555,13 @@ def model_path(
         )
 
     if not selected:
-        if len(entries) == 1:
-            selected = entries[0]["id"]
-        else:
+        if len(entries) != 1:
             raise ValueError(
                 "Multiple models detected. "
                 "Select a model in the node."
             )
+
+        selected = entries[0]["id"]
 
     for entry in entries:
         if entry["id"] == selected:
@@ -608,14 +572,10 @@ def model_path(
     )
 
 
-# ============================================================
-# SMART CONTEXT INPUT COMPRESSION
-# ============================================================
-
 def _smart_chunks(value: Any) -> list[dict] | None:
-    if not (
-        isinstance(value, dict)
-        and value.get("method") == "smart_context"
+    if (
+        not isinstance(value, dict)
+        or value.get("method") != "smart_context"
     ):
         return None
 
@@ -632,15 +592,13 @@ def _smart_chunks(value: Any) -> list[dict] | None:
         if not isinstance(chunk, dict):
             continue
 
-        raw_text = str(
-            chunk.get("text") or ""
-        ).strip()
+        raw = str(chunk.get("text") or "").strip()
 
-        if not raw_text:
+        if not raw:
             continue
 
+        words = raw.split()
         references = chunk.get("references") or []
-        words = raw_text.split()
 
         aligned = (
             isinstance(references, list)
@@ -648,10 +606,12 @@ def _smart_chunks(value: Any) -> list[dict] | None:
             and all(
                 isinstance(ref, dict)
                 and isinstance(
-                    ref.get("start"), (float, int)
+                    ref.get("start"),
+                    (float, int),
                 )
                 and isinstance(
-                    ref.get("end"), (float, int)
+                    ref.get("end"),
+                    (float, int),
                 )
                 for ref in references
             )
@@ -660,19 +620,15 @@ def _smart_chunks(value: Any) -> list[dict] | None:
         records = []
 
         if aligned:
-            for offset in range(
-                0,
-                len(words),
-                12,
-            ):
-                group = references[offset:offset + 12]
+            for offset in range(0, len(words), 12):
+                refs = references[offset:offset + 12]
+
+                start = float(refs[0]["start"])
+                end = float(refs[-1]["end"])
 
                 segment = " ".join(
                     words[offset:offset + 12]
                 )
-
-                start = float(group[0]["start"])
-                end = float(group[-1]["end"])
 
                 records.append({
                     "text": (
@@ -684,37 +640,71 @@ def _smart_chunks(value: Any) -> list[dict] | None:
                 })
 
         else:
-            start = None
-            end = None
+            first = next(
+                (
+                    ref.get("start")
+                    for ref in references
+                    if isinstance(ref, dict)
+                    and isinstance(
+                        ref.get("start"),
+                        (int, float),
+                    )
+                ),
+                None,
+            )
 
-            if isinstance(references, list):
-                for ref in references:
-                    if (
-                        isinstance(ref, dict)
-                        and isinstance(
-                            ref.get("start"),
-                            (int, float),
-                        )
-                    ):
-                        start = float(ref["start"])
-                        break
+            last = next(
+                (
+                    ref.get("end")
+                    for ref in reversed(references)
+                    if isinstance(ref, dict)
+                    and isinstance(
+                        ref.get("end"),
+                        (int, float),
+                    )
+                ),
+                None,
+            )
 
-                for ref in reversed(references):
-                    if (
-                        isinstance(ref, dict)
-                        and isinstance(
-                            ref.get("end"),
-                            (int, float),
-                        )
-                    ):
-                        end = float(ref["end"])
-                        break
+            if first is None:
+                first = chunk.get("start")
 
-            records.append({
-                "text": raw_text,
-                "start": start,
-                "end": end,
-            })
+            if last is None:
+                last = chunk.get("end")
+
+            start = (
+                float(first)
+                if isinstance(first, (int, float))
+                else None
+            )
+
+            end = (
+                float(last)
+                if isinstance(last, (int, float))
+                else None
+            )
+
+            if (
+                start is not None
+                and end is not None
+                and end > start
+            ):
+                # Bounds are known, but per-word
+                # timing is not trustworthy.
+                records = [{
+                    "text": (
+                        f"[{start:.2f}-{end:.2f}] "
+                        f"{raw}"
+                    ),
+                    "start": start,
+                    "end": end,
+                }]
+            else:
+                records = [{
+                    "text": raw,
+                    "start": None,
+                    "end": None,
+                }]
 
         prepared.append({
             "id": (
@@ -732,73 +722,50 @@ def _smart_chunks(value: Any) -> list[dict] | None:
     return prepared
 
 
-# ============================================================
-# TOKEN-AWARE CHUNKING
-# ============================================================
-
 def _split_records(
     records: list[dict],
     limit: int,
     count_tokens,
 ) -> list[list[dict]]:
-    packets = []
-    current = []
-
-    def subdivide(record: dict) -> list[dict]:
-        if count_tokens(record["text"]) <= limit:
-            return [record]
-
-        words = record["text"].split()
-
-        if len(words) <= 1:
-            raise ValueError(
-                "A single input item exceeds "
-                "the model context budget"
-            )
-
-        midpoint = len(words) // 2
-
-        left = {
-            "text": " ".join(words[:midpoint]),
-            "start": record["start"],
-            "end": None,
-        }
-
-        right = {
-            "text": " ".join(words[midpoint:]),
-            "start": None,
-            "end": record["end"],
-        }
-
-        return subdivide(left) + subdivide(right)
+    """
+    Make bounded input packets without
+    inventing time bounds.
+    """
+    packets: list[list[dict]] = []
+    current: list[dict] = []
 
     for record in records:
-        for piece in subdivide(record):
-            trial = current + [piece]
-
-            trial_text = "\n".join(
-                item["text"]
-                for item in trial
-            )
-
-            if (
-                current
-                and count_tokens(trial_text) > limit
-            ):
+        if count_tokens(record["text"]) > limit:
+            if current:
                 packets.append(current)
                 current = []
 
-            current.append(piece)
+            raise ValueError(
+                "Smart Context produced an oversized "
+                "record without sufficiently granular "
+                "word timestamps. Repair Smart Context "
+                "references first."
+            )
+
+        trial = "\n".join(
+            item["text"]
+            for item in current + [record]
+        )
+
+        if (
+            current
+            and count_tokens(trial) > limit
+        ):
+            packets.append(current)
+            current = []
+
+        current.append(record)
 
     if current:
         packets.append(current)
 
     return packets
 
-
-# ============================================================
-# RESPONSE PARSING
-# ============================================================
 
 def _get_content(
     response: dict,
@@ -811,32 +778,26 @@ def _get_content(
             "AI response contains no choices"
         )
 
-    message = choices[0].get("message") or {}
-    content = message.get("content", "")
+    text = (
+        choices[0].get("message") or {}
+    ).get("content", "")
 
-    if not isinstance(content, str):
+    if not isinstance(text, str) or not text.strip():
         raise RuntimeError(
-            "AI returned unsupported content"
+            "AI returned empty content"
         )
 
-    text = content.strip()
+    text = text.strip()
 
-    if not text:
-        raise RuntimeError(
-            "AI model returned empty content"
-        )
+    if response_format != "json":
+        return text, None
 
-    parsed = None
-
-    if response_format == "json":
-        try:
-            parsed = json.loads(text)
-        except json.JSONDecodeError as exc:
-            raise ValueError(
-                "AI response is not valid JSON"
-            ) from exc
-
-    return text, parsed
+    try:
+        return text, json.loads(text)
+    except json.JSONDecodeError as exc:
+        raise ValueError(
+            "AI response is not valid JSON"
+        ) from exc
 
 
 def _normal_highlights(
@@ -846,23 +807,21 @@ def _normal_highlights(
         float | None,
     ],
 ) -> list[dict]:
-    if not isinstance(value, dict):
+    if (
+        not isinstance(value, dict)
+        or not isinstance(
+            value.get("highlights"),
+            list,
+        )
+    ):
         raise ValueError(
-            "Qwen must return a JSON object"
+            "Qwen must return JSON with a highlights array"
         )
 
-    highlights = value.get("highlights")
-
-    if not isinstance(highlights, list):
-        raise ValueError(
-            "Qwen must return JSON containing "
-            "a highlights array"
-        )
-
-    start_bound, end_bound = bounds
+    first, last = bounds
     valid = []
 
-    for item in highlights:
+    for item in value["highlights"]:
         if not isinstance(item, dict):
             continue
 
@@ -871,29 +830,27 @@ def _normal_highlights(
             end = float(item["end"])
         except (
             KeyError,
-            ValueError,
             TypeError,
+            ValueError,
         ):
             continue
 
         if not (
             math.isfinite(start)
             and math.isfinite(end)
-        ):
-            continue
-
-        if not 0 <= start < end:
-            continue
-
-        if (
-            start_bound is not None
-            and start < start_bound - 0.05
+            and 0 <= start < end
         ):
             continue
 
         if (
-            end_bound is not None
-            and end > end_bound + 0.05
+            first is not None
+            and start < first - 0.05
+        ):
+            continue
+
+        if (
+            last is not None
+            and end > last + 0.05
         ):
             continue
 
@@ -913,9 +870,9 @@ def _deduplicate_highlights(
 
     ordered = sorted(
         highlights,
-        key=lambda row: (
-            row["start"],
-            row["end"],
+        key=lambda item: (
+            item["start"],
+            item["end"],
         ),
     )
 
@@ -936,9 +893,170 @@ def _deduplicate_highlights(
     return result
 
 
-# ============================================================
-# DYNAMIC SMART CONTEXT EXECUTION
-# ============================================================
+def _cache_table():
+    """
+    Lazy MySQL-backed cache.
+    No filesystem JSON/SHA256 checkpoints.
+    """
+    from sqlalchemy import (
+        Column,
+        DateTime,
+        MetaData,
+        String,
+        Table,
+        Text,
+        func,
+    )
+    from sqlalchemy.dialects.mysql import LONGTEXT
+
+    metadata = MetaData()
+
+    return Table(
+        "workflow_ai_batch_cache",
+        metadata,
+        Column(
+            "cache_key",
+            String(64),
+            primary_key=True,
+        ),
+        Column(
+            "provider",
+            String(32),
+            nullable=False,
+        ),
+        Column(
+            "model",
+            String(255),
+            nullable=False,
+        ),
+        Column(
+            "payload",
+            Text().with_variant(
+                LONGTEXT(),
+                "mysql",
+            ),
+            nullable=False,
+        ),
+        Column(
+            "created_at",
+            DateTime(),
+            nullable=False,
+            server_default=func.now(),
+        ),
+    )
+
+
+def _cache_get(cache_key: str) -> dict | None:
+    global _CACHE_READY
+
+    from sqlalchemy import select
+    from app.core.Database import engine
+
+    table = _cache_table()
+
+    with _CACHE_LOCK:
+        if not _CACHE_READY:
+            table.metadata.create_all(
+                engine,
+                tables=[table],
+                checkfirst=True,
+            )
+            _CACHE_READY = True
+
+    with engine.connect() as connection:
+        row = connection.execute(
+            select(table.c.payload).where(
+                table.c.cache_key == cache_key
+            )
+        ).first()
+
+    if not row:
+        return None
+
+    try:
+        data = json.loads(row[0])
+    except (TypeError, ValueError):
+        return None
+
+    return (
+        data
+        if isinstance(data, dict)
+        else None
+    )
+
+
+def _cache_put(
+    cache_key: str,
+    provider: str,
+    model: str,
+    payload: dict,
+) -> None:
+    from sqlalchemy import insert
+    from sqlalchemy.exc import IntegrityError
+    from app.core.Database import engine
+
+    table = _cache_table()
+
+    record = {
+        "cache_key": cache_key,
+        "provider": provider,
+        "model": model,
+        "payload": json.dumps(
+            payload,
+            ensure_ascii=False,
+        ),
+    }
+
+    try:
+        with engine.begin() as connection:
+            connection.execute(
+                insert(table).values(**record)
+            )
+    except IntegrityError:
+        # Another worker already saved this batch.
+        pass
+
+
+def _job_hash(*values: Any) -> str:
+    payload = json.dumps(
+        [CACHE_VERSION, *values],
+        ensure_ascii=False,
+        sort_keys=True,
+        separators=(",", ":"),
+        default=str,
+    )
+
+    return hashlib.sha256(
+        payload.encode("utf-8")
+    ).hexdigest()
+
+
+def _packet_bounds(
+    records: list[dict],
+) -> tuple[
+    float | None,
+    float | None,
+]:
+    first = next(
+        (
+            record.get("start")
+            for record in records
+            if record.get("start") is not None
+        ),
+        None,
+    )
+
+    last = next(
+        (
+            record.get("end")
+            for record in reversed(records)
+            if record.get("end") is not None
+        ),
+        None,
+    )
+
+    return first, last
+
 
 def _batch_smart_context(
     provider: str,
@@ -972,53 +1090,11 @@ def _batch_smart_context(
             selected_model,
         )
 
-        selected_model = (
-            path.relative_to(
-                MODELS_ROOT
-                / provider_config(provider)["folder"]
-            ).as_posix()
-        )
+        selected_model = path.relative_to(
+            MODELS_ROOT
+            / provider_config(provider)["folder"]
+        ).as_posix()
 
-    else:
-        if not selected_model:
-            raise ValueError(
-                "Select an API model"
-            )
-
-        base, key = api_settings(provider)
-
-    safe_output = min(
-        max_tokens,
-        max(128, context_size // 4),
-    )
-
-    instruction = user_prompt.strip()
-
-    if highlights_mode:
-        instruction += (
-            "\n\nReturn strictly valid JSON "
-            "with this structure: "
-            '{"highlights":['
-            '{"start":0.0,"end":1.0,'
-            '"reason":"...",'
-            '"summary":"..."}'
-            "]}. "
-            "Choose only scenes supported by "
-            "the timestamped input. "
-            "Never invent timestamps. "
-            "If nothing qualifies, return "
-            '{"highlights":[]}.'
-        )
-
-    _emit(
-        progress,
-        "preparing_context",
-        "Preparing timestamped transcript batches",
-        2,
-        force=True,
-    )
-
-    if source == "local":
         with runtime.lock:
             model = runtime.load(
                 path,
@@ -1032,46 +1108,84 @@ def _batch_smart_context(
                     text,
                 )
 
-            instruction_tokens = count_tokens(
-                system_prompt + "\n" + instruction
+    else:
+        if not selected_model:
+            raise ValueError(
+                "Select an API model"
             )
 
-    else:
+        base, key = api_settings(provider)
+
         def count_tokens(text: str) -> int:
             return max(
                 1,
                 len(text.encode("utf-8")) // 2,
             )
 
-        instruction_tokens = count_tokens(
-            system_prompt + "\n" + instruction
+    instruction = user_prompt.strip()
+
+    if highlights_mode:
+        instruction += (
+            "\n\nSelect up to THREE meaningful "
+            "highlights from THIS batch only. "
+            "Return only a compact JSON object: "
+            '{"highlights":[{"start":12.5,'
+            '"end":18.0,"reason":"brief reason",'
+            '"summary":"brief factual summary"}]}. '
+            "Use absolute input timestamps in seconds, "
+            "not relative timestamps. "
+            "Each reason and summary must be short "
+            "(at most 15 words each). "
+            "Use only evidence from the input; "
+            "never invent events or times. "
+            'If none qualify, return {"highlights":[]}. '
+            "Do not explain your reasoning or "
+            "write text outside JSON."
         )
 
-    budget = (
-        context_size
-        - safe_output
-        - 512
-        - instruction_tokens
+    # Qwen3 can disable excessive reasoning.
+    qwen_no_think = (
+        provider == "qwen"
+        and "qwen3" in selected_model.lower()
     )
 
-    if budget < 256:
+    output_budget = min(
+        max_tokens,
+        1024 if highlights_mode else max_tokens,
+        max(128, context_size // 4),
+    )
+
+    prompt_tokens = count_tokens(
+        system_prompt + "\n" + instruction
+    )
+
+    available_input = (
+        context_size
+        - output_budget
+        - prompt_tokens
+        - 512
+    )
+
+    if available_input < 256:
         raise ValueError(
-            "System/User Prompt plus output reserve "
-            "leaves too little context for transcript"
+            "System/User Prompt leaves too little "
+            "model context for transcript"
         )
 
-    budget = int(budget * 0.85)
+    # Keep input batches relatively small.
+    input_budget = min(
+        int(available_input * 0.8),
+        900 if highlights_mode else available_input,
+    )
 
-    # Precompute every packet, so the total number
-    # of chunks is known before inference starts.
-    jobs = []
+    jobs: list[dict] = []
 
     for chunk in chunks:
         _check_cancelled(cancelled)
 
         packets = _split_records(
             chunk["records"],
-            budget,
+            input_budget,
             count_tokens,
         )
 
@@ -1086,21 +1200,21 @@ def _batch_smart_context(
             "Smart Context produced no processing jobs"
         )
 
-    total_jobs = len(jobs)
+    total = len(jobs)
 
     _emit(
         progress,
         "context_ready",
-        f"Prepared {total_jobs} Qwen batches",
+        f"Prepared {total} bounded Qwen batches",
         5,
         processed=0,
-        total=total_jobs,
+        total=total,
         unit="chunks",
         force=True,
     )
 
-    all_highlights = []
-    batch_results = []
+    highlights: list[dict] = []
+    parts: list[dict] = []
 
     usage_total = {
         "prompt_tokens": 0,
@@ -1108,15 +1222,25 @@ def _batch_smart_context(
         "total_tokens": 0,
     }
 
-    for index, job in enumerate(jobs):
-        _check_cancelled(cancelled)
+    completed = 0
 
-        batch_number = index + 1
-
+    def infer(
+        packet: list[dict],
+        batch_number: int,
+        strict: bool = False,
+    ) -> tuple[str, Any, dict]:
         content = "\n".join(
             record["text"]
-            for record in job["records"]
+            for record in packet
         )
+
+        request = instruction
+
+        if strict and highlights_mode:
+            request += (
+                "\nReturn at most ONE highlight "
+                "with a very short reason and summary."
+            )
 
         messages = []
 
@@ -1126,36 +1250,22 @@ def _batch_smart_context(
                 "content": system_prompt,
             })
 
+        message_text = (
+            request
+            + "\n\nInput data:\n"
+            + content
+        )
+
+        # For Qwen3, place /no_think at the end.
+        if qwen_no_think:
+            message_text += "\n/no_think"
+
         messages.append({
             "role": "user",
-            "content": (
-                instruction
-                + "\n\nInput data:\n"
-                + content
-            ),
+            "content": message_text,
         })
 
-        batch_base = (
-            5.0 + 90.0 * index / total_jobs
-        )
-
-        batch_span = (
-            90.0 / total_jobs
-        )
-
-        _emit(
-            progress,
-            "processing_chunk",
-            (
-                f"Processing Qwen chunk "
-                f"{batch_number}/{total_jobs}"
-            ),
-            batch_base,
-            processed=index,
-            total=total_jobs,
-            unit="chunks",
-            force=True,
-        )
+        _check_cancelled(cancelled)
 
         if source == "local":
             response = runtime.chat(
@@ -1164,14 +1274,16 @@ def _batch_smart_context(
                 context_size=context_size,
                 threads=threads,
                 temperature=temperature,
-                max_tokens=safe_output,
+                max_tokens=output_budget,
                 response_format=response_format,
                 progress=progress,
                 cancelled=cancelled,
                 batch_index=batch_number,
-                batch_total=total_jobs,
-                base_percent=batch_base,
-                percent_span=batch_span,
+                batch_total=total,
+                base_percent=(
+                    5 + 90 * (batch_number - 1) / total
+                ),
+                percent_span=90 / total,
             )
 
         else:
@@ -1179,13 +1291,13 @@ def _batch_smart_context(
                 "model": selected_model,
                 "messages": messages,
                 "temperature": temperature,
-                "max_tokens": safe_output,
+                "max_tokens": output_budget,
                 "stream": False,
             }
 
             if response_format == "json":
                 payload["response_format"] = {
-                    "type": "json_object"
+                    "type": "json_object",
                 }
 
             response = http_json(
@@ -1195,83 +1307,273 @@ def _batch_smart_context(
                 timeout=600,
             )
 
+        choices = response.get("choices") or [{}]
+        finish = choices[0].get("finish_reason")
+
         text, parsed = _get_content(
             response,
             response_format,
         )
 
-        usage = response.get("usage") or {}
-
-        for name in usage_total:
-            usage_total[name] += int(
-                usage.get(name) or 0
+        if (
+            finish == "length"
+            and response_format == "text"
+        ):
+            raise ValueError(
+                "AI output exceeded max_output_tokens"
             )
 
         if highlights_mode:
-            packet = job["records"]
-
-            first_start = next(
-                (
-                    record["start"]
-                    for record in packet
-                    if record["start"] is not None
-                ),
-                None,
-            )
-
-            last_end = next(
-                (
-                    record["end"]
-                    for record in reversed(packet)
-                    if record["end"] is not None
-                ),
-                None,
-            )
-
             candidates = _normal_highlights(
                 parsed,
-                (first_start, last_end),
+                _packet_bounds(packet),
             )
 
-            all_highlights.extend(candidates)
+            if (
+                parsed.get("highlights")
+                and not candidates
+            ):
+                raise ValueError(
+                    "Qwen returned invalid/out-of-bounds "
+                    "highlight timestamps"
+                )
 
-        else:
-            batch_results.append({
-                "chunk_id": job["chunk_id"],
-                "part": batch_number,
-                "text": text,
-                "json": parsed,
-            })
+            maximum = 1 if strict else 3
+
+            if len(candidates) > maximum:
+                raise ValueError(
+                    "Qwen returned too many highlights "
+                    "for one batch"
+                )
+
+        return (
+            text,
+            parsed,
+            response.get("usage") or {},
+        )
+
+    def process(
+        packet: list[dict],
+        batch_number: int,
+        depth: int = 0,
+    ) -> list[tuple[str, Any, dict]]:
+        signature = _job_hash(
+            provider,
+            source,
+            selected_model,
+            system_prompt,
+            instruction,
+            temperature,
+            context_size,
+            output_budget,
+            response_format,
+            packet,
+        )
+
+        if highlights_mode:
+            cached = _cache_get(signature)
+
+            if (
+                isinstance(cached, dict)
+                and isinstance(
+                    cached.get("highlights"),
+                    list,
+                )
+            ):
+                _emit(
+                    progress,
+                    "cache_reused",
+                    (
+                        f"Reused saved Qwen batch "
+                        f"{batch_number}/{total}"
+                    ),
+                    5 + 90 * (batch_number - 1) / total,
+                    processed=batch_number - 1,
+                    total=total,
+                    unit="chunks",
+                    force=True,
+                )
+
+                return [
+                    (
+                        json.dumps(
+                            {
+                                "highlights": (
+                                    cached["highlights"]
+                                )
+                            },
+                            ensure_ascii=False,
+                        ),
+                        {
+                            "highlights": (
+                                cached["highlights"]
+                            )
+                        },
+                        {},
+                    )
+                ]
+
+        try:
+            text, parsed, usage = infer(
+                packet,
+                batch_number,
+                strict=depth >= 2,
+            )
+
+        except (ValueError, RuntimeError) as exc:
+            # Split only recoverable output errors.
+            # Never retry infrastructure errors blindly.
+            cause = str(exc).lower()
+
+            recoverable = any(
+                term in cause
+                for term in (
+                    "max_output_tokens",
+                    "not valid json",
+                    "invalid/out-of-bounds",
+                    "too many highlights",
+                    "no visible content",
+                )
+            )
+
+            if (
+                not highlights_mode
+                or not recoverable
+                or len(packet) < 2
+                or depth >= 4
+            ):
+                raise
+
+            midpoint = len(packet) // 2
+
+            _emit(
+                progress,
+                "splitting_batch",
+                (
+                    "Response too long/invalid; "
+                    "reducing input batch"
+                ),
+                5 + 90 * (batch_number - 1) / total,
+                processed=batch_number - 1,
+                total=total,
+                unit="chunks",
+                force=True,
+            )
+
+            results = (
+                process(
+                    packet[:midpoint],
+                    batch_number,
+                    depth + 1,
+                )
+                + process(
+                    packet[midpoint:],
+                    batch_number,
+                    depth + 1,
+                )
+            )
+
+            combined = _deduplicate_highlights([
+                item
+                for _, part, _ in results
+                for item in part.get("highlights", [])
+            ])
+
+            # Save the parent as well so future runs
+            # do not retry the oversized packet.
+            _cache_put(
+                signature,
+                provider,
+                selected_model,
+                {"highlights": combined},
+            )
+
+            return results
+
+        if highlights_mode:
+            candidates = _normal_highlights(
+                parsed,
+                _packet_bounds(packet),
+            )
+
+            # Persist each valid batch before proceeding.
+            _cache_put(
+                signature,
+                provider,
+                selected_model,
+                {"highlights": candidates},
+            )
+
+        return [(text, parsed, usage)]
+
+    for index, job in enumerate(jobs):
+        _check_cancelled(cancelled)
+
+        number = index + 1
+
+        _emit(
+            progress,
+            "processing_chunk",
+            (
+                f"Processing Qwen chunk "
+                f"{number}/{total}"
+            ),
+            5 + 90 * index / total,
+            processed=index,
+            total=total,
+            unit="chunks",
+            force=True,
+        )
+
+        results = process(
+            job["records"],
+            number,
+        )
+
+        for text, parsed, usage in results:
+            for field in usage_total:
+                usage_total[field] += int(
+                    usage.get(field) or 0
+                )
+
+            if highlights_mode:
+                highlights.extend(
+                    _normal_highlights(
+                        parsed,
+                        _packet_bounds(
+                            job["records"]
+                        ),
+                    )
+                )
+
+            else:
+                parts.append({
+                    "chunk_id": job["chunk_id"],
+                    "part": number,
+                    "text": text,
+                    "json": parsed,
+                })
+
+        completed += 1
 
         _emit(
             progress,
             "chunk_completed",
             (
-                f"Qwen chunk {batch_number}/"
-                f"{total_jobs} completed"
+                f"Qwen chunk {number}/{total} "
+                "completed"
             ),
-            5.0 + 90.0 * batch_number / total_jobs,
-            processed=batch_number,
-            total=total_jobs,
+            5 + 90 * completed / total,
+            processed=completed,
+            total=total,
             unit="chunks",
             force=True,
         )
 
-    _emit(
-        progress,
-        "merging_results",
-        "Merging Qwen batch outputs",
-        97,
-        processed=total_jobs,
-        total=total_jobs,
-        unit="chunks",
-        force=True,
-    )
-
     if highlights_mode:
         merged = {
             "highlights": _deduplicate_highlights(
-                all_highlights
+                highlights
             )
         }
 
@@ -1288,38 +1590,32 @@ def _batch_smart_context(
             "finish_reason": "stop",
             "usage": usage_total,
             "batch": {
-                "processed_parts": total_jobs,
+                "processed_parts": total,
                 "source_chunks": len(chunks),
-                "total_parts": total_jobs,
+                "total_parts": total,
             },
         }
 
-    result = {
-        "parts": batch_results
-    }
+    merged = {"parts": parts}
 
     return {
         "provider": provider,
         "source": source,
         "model": selected_model,
         "text": json.dumps(
-            result,
+            merged,
             ensure_ascii=False,
         ),
-        "json": result,
+        "json": merged,
         "finish_reason": "stop",
         "usage": usage_total,
         "batch": {
-            "processed_parts": total_jobs,
+            "processed_parts": total,
             "source_chunks": len(chunks),
-            "total_parts": total_jobs,
+            "total_parts": total,
         },
     }
 
-
-# ============================================================
-# MAIN EXECUTION
-# ============================================================
 
 def execute_ai(
     provider: str,
@@ -1377,19 +1673,29 @@ def execute_ai(
     )
 
     if not 0 <= temperature <= 2:
-        raise ValueError("Invalid temperature")
+        raise ValueError(
+            "Invalid temperature"
+        )
 
     if not 1 <= max_tokens <= 16384:
-        raise ValueError("Invalid max output tokens")
+        raise ValueError(
+            "Invalid max output tokens"
+        )
 
     if not 512 <= context_size <= 32768:
-        raise ValueError("Invalid context size")
+        raise ValueError(
+            "Invalid context size"
+        )
 
     if not 1 <= threads <= 16:
-        raise ValueError("Invalid CPU thread count")
+        raise ValueError(
+            "Invalid CPU thread count"
+        )
 
     if response_format not in {"text", "json"}:
-        raise ValueError("Invalid response format")
+        raise ValueError(
+            "Invalid response format"
+        )
 
     _check_cancelled(cancelled)
 
@@ -1397,31 +1703,30 @@ def execute_ai(
 
     if chunks is not None:
         return _batch_smart_context(
-            provider=provider,
-            source=source,
-            selected_model=selected_model,
-            chunks=chunks,
-            system_prompt=system_prompt,
-            user_prompt=user_prompt,
-            context_size=context_size,
-            threads=threads,
-            temperature=temperature,
-            max_tokens=max_tokens,
-            response_format=response_format,
-            progress=progress,
-            cancelled=cancelled,
+            provider,
+            source,
+            selected_model,
+            chunks,
+            system_prompt,
+            user_prompt,
+            context_size,
+            threads,
+            temperature,
+            max_tokens,
+            response_format,
+            progress,
+            cancelled,
         )
 
-    # Keep normal execution for other AI nodes.
+    # Normal single-request AI mode is preserved.
     input_text = text_from_input(input_value)
 
     if input_text:
-        if user_prompt.strip():
-            user_prompt += (
-                "\n\nInput data:\n" + input_text
-            )
-        else:
-            user_prompt = input_text
+        user_prompt = (
+            user_prompt
+            + "\n\nInput data:\n"
+            + input_text
+        ).strip()
 
     if not user_prompt.strip():
         raise ValueError(
@@ -1432,6 +1737,12 @@ def execute_ai(
         raise ValueError(
             "Prompt exceeds the safety size limit"
         )
+
+    if (
+        provider == "qwen"
+        and "qwen3" in selected_model.lower()
+    ):
+        user_prompt += "\n/no_think"
 
     messages = []
 
@@ -1461,27 +1772,25 @@ def execute_ai(
         )
 
         response = runtime.chat(
-            path=path,
-            messages=messages,
-            context_size=context_size,
-            threads=threads,
-            temperature=temperature,
-            max_tokens=max_tokens,
-            response_format=response_format,
-            progress=progress,
-            cancelled=cancelled,
-            batch_index=1,
-            batch_total=1,
-            base_percent=5.0,
-            percent_span=90.0,
+            path,
+            messages,
+            context_size,
+            threads,
+            temperature,
+            max_tokens,
+            response_format,
+            progress,
+            cancelled,
+            1,
+            1,
+            5,
+            90,
         )
 
-        selected_model = (
-            path.relative_to(
-                MODELS_ROOT
-                / provider_config(provider)["folder"]
-            ).as_posix()
-        )
+        selected_model = path.relative_to(
+            MODELS_ROOT
+            / provider_config(provider)["folder"]
+        ).as_posix()
 
     else:
         if not selected_model:
@@ -1501,7 +1810,7 @@ def execute_ai(
 
         if response_format == "json":
             payload["response_format"] = {
-                "type": "json_object"
+                "type": "json_object",
             }
 
         _emit(
@@ -1527,6 +1836,15 @@ def execute_ai(
     )
 
     choices = response.get("choices") or [{}]
+    finish = choices[0].get("finish_reason")
+
+    if finish == "length":
+        raise ValueError(
+            "AI output exceeded max_output_tokens. "
+            "This input is not Smart Context; "
+            "connect the structured Smart Context "
+            "output to enable bounded batches."
+        )
 
     _emit(
         progress,
@@ -1542,16 +1860,10 @@ def execute_ai(
         "model": selected_model,
         "text": text,
         "json": parsed,
-        "finish_reason": choices[0].get(
-            "finish_reason"
-        ),
+        "finish_reason": finish,
         "usage": response.get("usage") or {},
     }
 
-
-# ============================================================
-# NODE SETTINGS
-# ============================================================
 
 def general_settings() -> dict:
     return {

@@ -11,6 +11,7 @@ import {
   type MouseEvent,
   type PointerEvent as ReactPointerEvent,
 } from 'react'
+import { WorkflowLiveTree } from './WorkflowLiveTree'
 import { createPortal } from 'react-dom'
 import {
   WorkflowNodeStack,
@@ -4095,27 +4096,35 @@ export function WorkflowCanvas({
           </div>
         )}
 
-        {studio.liveLoopView && (
-          <div className="pointer-events-none absolute left-4 top-4 z-[60] max-w-[345px] rounded-xl border border-violet-200 bg-white/95 px-3 py-2 text-[11px] leading-4 text-slate-700 shadow-sm backdrop-blur-sm dark:border-violet-900 dark:bg-slate-900/95 dark:text-slate-200">
-            <span className="font-semibold text-violet-700 dark:text-violet-300">Live loop enabled</span>
-            <span className="ml-1.5 text-slate-500 dark:text-slate-400">
-              {studio.run ? `Run #${studio.run.id} · ${studio.run.state}` : 'No run selected'}
-            </span>
-            <p className="mt-1 text-slate-600 dark:text-slate-300">
-              {ghostNodes.length
-                ? `${ghostNodes.filter(node => node.data.task?.state !== undefined && node.data.task?.state !== 'recorded').length} traced tasks and ${ghostNodes.filter(node => node.data.task?.state === 'recorded').length} output records visible. Filters and pagination are below each parent.`
-                : studio.run?.state === 'running' || studio.run?.state === 'queued'
-                  ? 'Waiting for a node to report individual tasks. Normal progress is still available.'
-                  : studio.run
-                    ? 'This run has no individual task trace. Start a new execution to see live transitions.'
-                    : 'Start a workflow run to see its real execution tasks.'}
-            </p>
-            {ghostNodes.some(node => node.data.task?.state === 'recorded') && (
-              <p className="mt-1 text-[10px] text-violet-600 dark:text-violet-300">
-                Dashed output shadows are collection entries, not separately executed tasks.
-              </p>
-            )}
-          </div>
+        {studio.run && (
+          <WorkflowLiveTree
+            className="pointer-events-auto absolute left-4 top-4 z-[65]"
+            nodes={nodes}
+            flowNodes={flowNodes}
+            ghostNodes={ghostNodes}
+            catalog={catalog}
+            run={studio.run}
+            onSelectNode={id => {
+              setSelectedId(id)
+              setSelectedNodeIds([id])
+              setSelectedEdges([])
+
+              const node = nodes.find(item => item.id === id)
+
+              if (node) {
+                setJsonEditor(
+                  JSON.stringify(node.settings, null, 2),
+                )
+
+                void flow.current?.fitView({
+                  nodes: [{ id }],
+                  padding: 0.5,
+                  maxZoom: 0.9,
+                  duration: 300,
+                })
+              }
+            }}
+          />
         )}
 
         {studio.liveLoopView && currentGhostSelection && (
