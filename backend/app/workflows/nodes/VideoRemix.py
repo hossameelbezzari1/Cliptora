@@ -23,6 +23,8 @@ from app.workflows.MediaStorage import run_media_dir
 from app.helpers import Media as media
 
 PREFIX = 'video.remix_'
+RENDER_CHUNK_SIZE = 12
+RENDER_CACHE_VERSION = 1
 
 
 def _num(value: Any, label: str, minimum: float = 0, maximum: float = 86400) -> float:
@@ -33,6 +35,192 @@ def _num(value: Any, label: str, minimum: float = 0, maximum: float = 86400) -> 
     if not math.isfinite(parsed) or not minimum <= parsed <= maximum:
         raise ValueError(f'{label} must be between {minimum} and {maximum}')
     return parsed
+
+
+def _render_chunk_key(
+    source: Path,
+    clips: list[dict[str, Any]],
+    *,
+    width: int,
+    height: int,
+    audio: bool,
+) -> str:
+    """Return a content key so completed chunks survive node/run retries."""
+    stat = source.stat()
+    payload = {
+        'version': RENDER_CACHE_VERSION,
+        'source': str(source.resolve()),
+        'source_size': stat.st_size,
+        'source_mtime_ns': stat.st_mtime_ns,
+        'width': width,
+        'height': height,
+        'audio': audio,
+        'clips': clips,
+    }
+    encoded = json.dumps(
+        payload,
+        ensure_ascii=False,
+        sort_keys=True,
+        separators=(',', ':'),
+    ).encode('utf-8')
+    return hashlib.sha256(encoded).hexdigest()
+
+
+def _filter_file_command(
+    command: list[str],
+    filters: list[str],
+    script: Path,
+    *,
+    timeout: int,
+    total_seconds: float,
+    progress_callback=None,
+) -> None:
+    """Run a filtergraph file with fallbacks for older FFmpeg builds."""
+    script.write_text(';'.join(filters), encoding='utf-8')
+    try:
+        media.tool_progress(
+            *command,
+            timeout=timeout,
+            total_seconds=total_seconds,
+            progress_callback=progress_callback,
+        )
+        return
+    except RuntimeError as exc:
+        message = str(exc).casefold()
+        if 'unrecognized option' not in message or 'filter_complex' not in message:
+            raise
+
+    legacy = list(command)
+    legacy[legacy.index('-/filter_complex')] = '-filter_complex_script'
+    try:
+        media.tool_progress(
+            *legacy,
+            timeout=timeout,
+            total_seconds=total_seconds,
+            progress_callback=progress_callback,
+        )
+        return
+    except RuntimeError as exc:
+        message = str(exc).casefold()
+        if 'unrecognized option' not in message or 'filter_complex_script' not in message:
+            raise
+
+    inline = list(legacy)
+    option_index = inline.index('-filter_complex_script')
+    inline[option_index:option_index + 2] = ['-filter_complex', ';'.join(filters)]
+    if len(subprocess.list2cmdline(inline)) >= 30000:
+        raise RuntimeError(
+            'This FFmpeg build does not support filtergraph files, and the '
+            'remix graph is too large for the Windows command line. Update '
+            'FFmpeg to a current build.'
+        )
+    media.tool_progress(
+        *inline,
+        timeout=timeout,
+        total_seconds=total_seconds,
+        progress_callback=progress_callback,
+    )
+
+
+def _render_chunk(
+    source: Path,
+    clips: list[dict[str, Any]],
+    target: Path,
+    *,
+    width: int,
+    height: int,
+    audio: bool,
+    progress_callback=None,
+) -> None:
+    """Seek directly to each clip and encode one bounded, resumable chunk."""
+    filters: list[str] = []
+    concat: list[str] = []
+    command = [
+        'ffmpeg', '-nostdin', '-hide_banner', '-loglevel', 'error',
+        '-nostats', '-progress', 'pipe:1', '-y',
+    ]
+    chunk_duration = sum(float(clip['duration']) for clip in clips)
+
+    for index, clip in enumerate(clips):
+        start = float(clip['source_start'])
+        source_seconds = max(1 / 240, float(clip['source_end']) - start)
+        command.extend([
+            '-ss', f'{start:.6f}',
+            '-t', f'{source_seconds:.6f}',
+            '-i', str(source),
+        ])
+        zoom = _num(
+            (clip.get('transforms') or {}).get('zoom', 1),
+            'Zoom', 1, 3,
+        )
+        chain = f'[{index}:v:0]setpts=PTS-STARTPTS'
+        if clip.get('freeze_frame'):
+            padding = max(0.0, float(clip['duration']) - source_seconds)
+            chain += f',tpad=stop_mode=clone:stop_duration={padding:.6f}'
+        chain += f',trim=duration={float(clip["duration"]):.6f},setpts=PTS-STARTPTS'
+        if zoom > 1:
+            chain += (
+                f',crop=trunc(iw/{zoom:.6f}/2)*2:'
+                f'trunc(ih/{zoom:.6f}/2)*2:(iw-ow)/2:(ih-oh)/2'
+            )
+        chain += f',scale={width}:{height},setsar=1,format=yuv420p[v{index}]'
+        filters.append(chain)
+        concat.append(f'[v{index}]')
+
+        if audio:
+            filters.append(
+                f'[{index}:a:0]asetpts=PTS-STARTPTS,aresample=48000,'
+                f'apad=whole_dur={float(clip["duration"]):.6f},'
+                f'atrim=duration={float(clip["duration"]):.6f}[a{index}]'
+            )
+            concat.append(f'[a{index}]')
+
+    filters.append(
+        ''.join(concat)
+        + f'concat=n={len(clips)}:v=1:a={int(audio)}[joinedv]'
+        + ('[joineda]' if audio else '')
+    )
+    filters.append(
+        f'[joinedv]trim=duration={chunk_duration:.6f},'
+        'setpts=PTS-STARTPTS[outv]'
+    )
+    if audio:
+        filters.append(
+            f'[joineda]atrim=duration={chunk_duration:.6f},'
+            'asetpts=PTS-STARTPTS[outa]'
+        )
+
+    temporary = target.with_suffix('.tmp.mp4')
+    temporary.unlink(missing_ok=True)
+    script = target.with_suffix('.filters.txt')
+    command.extend(['-/filter_complex', str(script), '-map', '[outv]'])
+    if audio:
+        command.extend(['-map', '[outa]'])
+    else:
+        command.append('-an')
+    command.extend([
+        '-c:v', 'libx264', '-preset', 'veryfast', '-pix_fmt', 'yuv420p',
+        '-crf', '20',
+    ])
+    if audio:
+        command.extend(['-c:a', 'aac', '-b:a', '192k'])
+    command.extend(['-movflags', '+faststart', str(temporary)])
+
+    try:
+        _filter_file_command(
+            command,
+            filters,
+            script,
+            timeout=1800,
+            total_seconds=chunk_duration,
+            progress_callback=progress_callback,
+        )
+        if not temporary.is_file() or temporary.stat().st_size <= 0:
+            raise RuntimeError('FFmpeg produced no render chunk')
+        temporary.replace(target)
+    finally:
+        temporary.unlink(missing_ok=True)
+        script.unlink(missing_ok=True)
 
 
 def _int(value: Any, label: str, minimum: int, maximum: int) -> int:
@@ -692,14 +880,16 @@ def _ordered(clips: list[dict], rng: random.Random, avoid_adjacent: bool) -> lis
         rng.shuffle(pool)
         return pool
     counts = Counter(str(clip.get('original_clip_id') or clip['clip_id']) for clip in pool)
-    if counts and max(counts.values()) > (len(pool) + 1) // 2:
-        raise ValueError('Cannot shuffle without adjacent identical clips: reduce duplication count')
     result: list[dict] = []
     while pool:
         previous = str(result[-1].get('original_clip_id') or result[-1]['clip_id']) if result else None
         options = [clip for clip in pool if str(clip.get('original_clip_id') or clip['clip_id']) != previous]
         if not options:
-            raise ValueError('Cannot shuffle without adjacent identical clips')
+            # An identical neighbor is mathematically unavoidable when one
+            # original has more copies than all other originals combined.
+            # Keep the best deterministic arrangement instead of failing the
+            # entire workflow after earlier expensive AI/TTS stages.
+            options = list(pool)
         maximum = max(counts[str(c.get('original_clip_id') or c['clip_id'])] for c in options)
         choices = [c for c in options if counts[str(c.get('original_clip_id') or c['clip_id'])] == maximum]
         chosen = rng.choice(choices)
@@ -1171,6 +1361,19 @@ class VideoRemixNode(Node):
                     _rng(seed, group['group_id']),
                     avoid,
                 )
+                identities = [
+                    str(clip.get('original_clip_id') or clip['clip_id'])
+                    for clip in group['clips']
+                ]
+                adjacent = sum(
+                    left == right
+                    for left, right in zip(identities, identities[1:])
+                )
+                if avoid and adjacent:
+                    warnings.append(
+                        f"{group['group_id']}: {adjacent} identical "
+                        "neighbor pair(s) were unavoidable after duplication"
+                    )
 
         elif action == 'zoom':
             low = _num(cfg.get('min_zoom_percent', 10), 'Min zoom', 0, 200)
@@ -1363,65 +1566,6 @@ class VideoRemixNode(Node):
             and any(s.get('codec_type') == 'audio' for s in streams)
         )
 
-        filters = []
-        concat = []
-
-        for i, clip in enumerate(plan):
-            a, b = clip['source_start'], clip['source_end']
-            zoom = _num(
-                (clip.get('transforms') or {}).get('zoom', 1),
-                'Zoom',
-                1,
-                3,
-            )
-
-            video_chain = (
-                f'[0:v:0]trim=start={a:.6f}:end={b:.6f},'
-                'setpts=PTS-STARTPTS'
-            )
-
-            if clip.get('freeze_frame'):
-                source_seconds = max(1 / 240, b - a)
-                padding = max(0.0, float(clip['duration']) - source_seconds)
-                video_chain += (
-                    f',tpad=stop_mode=clone:stop_duration={padding:.6f},'
-                    f'trim=duration={float(clip["duration"]):.6f},setpts=PTS-STARTPTS'
-                )
-
-            if zoom > 1:
-                video_chain += (
-                    f',crop=trunc(iw/{zoom:.6f}/2)*2:'
-                    f'trunc(ih/{zoom:.6f}/2)*2:'
-                    '(iw-ow)/2:(ih-oh)/2'
-                )
-
-            video_chain += (
-                f',scale={width}:{height},'
-                f'setsar=1,format=yuv420p[v{i}]'
-            )
-
-            filters.append(video_chain)
-            concat.append(f'[v{i}]')
-
-            if audio:
-                audio_chain = (
-                    f'[0:a:0]atrim=start={a:.6f}:end={b:.6f},'
-                    'asetpts=PTS-STARTPTS,aresample=48000'
-                )
-                if clip.get('freeze_frame'):
-                    audio_chain += (
-                        f',apad=whole_dur={float(clip["duration"]):.6f},'
-                        f'atrim=duration={float(clip["duration"]):.6f}'
-                    )
-                filters.append(audio_chain + f'[a{i}]')
-                concat.append(f'[a{i}]')
-
-        filters.append(
-            ''.join(concat)
-            + f'concat=n={len(plan)}:v=1:a={int(audio)}[outv]'
-            + ('[outa]' if audio else '')
-        )
-
         try:
             folder = run_media_dir(workdir) / 'videos'
         except ValueError:
@@ -1431,109 +1575,109 @@ class VideoRemixNode(Node):
 
         target = folder / 'final.mp4'
 
+        # A single graph with hundreds of trims makes FFmpeg decode and buffer
+        # the long source for every branch. Render small direct-seek chunks
+        # instead. The content-addressed project cache is intentionally outside
+        # the run folder so a stopped job or a new retry can continue from the
+        # last completed chunk.
+        cache_root = workdir.resolve().parent.parent / 'render-cache'
+        cache_root.mkdir(parents=True, exist_ok=True)
+        chunk_paths: list[Path] = []
+        completed_seconds = 0.0
+
+        def chunk_progress(event: dict[str, Any]) -> None:
+            if not callable(progress_callback):
+                return
+            current = float(event.get('processed_seconds') or 0)
+            processed = min(total_duration, completed_seconds + current)
+            enriched = dict(event)
+            enriched.update({
+                'stage': 'rendering',
+                'message': 'Rendering resumable video chunks',
+                'progress': round(processed / total_duration * 99, 2),
+                'processed_seconds': round(processed, 3),
+                'total_seconds': round(total_duration, 3),
+            })
+            speed = event.get('speed')
+            if isinstance(speed, (int, float)) and speed > 0:
+                enriched['eta_seconds'] = round(
+                    max(0.0, total_duration - processed) / speed,
+                    2,
+                )
+            progress_callback(enriched)
+
+        for offset in range(0, len(plan), RENDER_CHUNK_SIZE):
+            clips = plan[offset:offset + RENDER_CHUNK_SIZE]
+            key = _render_chunk_key(
+                source,
+                clips,
+                width=width,
+                height=height,
+                audio=audio,
+            )
+            chunk = cache_root / f'{key}.mp4'
+            duration = sum(float(item['duration']) for item in clips)
+            if not chunk.is_file() or chunk.stat().st_size <= 0:
+                _render_chunk(
+                    source,
+                    clips,
+                    chunk,
+                    width=width,
+                    height=height,
+                    audio=audio,
+                    progress_callback=chunk_progress,
+                )
+            chunk_paths.append(chunk)
+            completed_seconds += duration
+            if callable(progress_callback):
+                progress_callback({
+                    'stage': 'rendering',
+                    'message': (
+                        f'Rendered chunk {len(chunk_paths)} of '
+                        f'{math.ceil(len(plan) / RENDER_CHUNK_SIZE)}'
+                    ),
+                    'progress': round(completed_seconds / total_duration * 99, 2),
+                    'processed_seconds': round(completed_seconds, 3),
+                    'total_seconds': round(total_duration, 3),
+                    'unit': 'seconds',
+                })
+
         with tempfile.TemporaryDirectory(
             prefix='cliptora-remix-',
             dir=folder,
         ) as tmp:
-            script = Path(tmp) / 'filters.txt'
-            script.write_text(';'.join(filters), encoding='utf-8')
-
             output = Path(tmp) / 'output.mp4'
+            concat_file = Path(tmp) / 'chunks.txt'
+            concat_file.write_text(
+                ''.join(
+                    "file '" + str(path.resolve()).replace('\\', '/').replace("'", "'\\''") + "'\n"
+                    for path in chunk_paths
+                ),
+                encoding='utf-8',
+            )
 
-            cmd = [
-                'ffmpeg',
-                '-nostdin',
-                '-hide_banner',
-                '-loglevel', 'error',
-                '-nostats',
-                '-progress', 'pipe:1',
-                '-y',
-                '-i', str(source),
-                '-/filter_complex', str(script),
-                '-map', '[outv]',
-            ]
+            def concat_progress(event: dict[str, Any]) -> None:
+                if not callable(progress_callback):
+                    return
+                progress_callback({
+                    **event,
+                    'stage': 'finalizing',
+                    'message': 'Joining completed render chunks',
+                    'progress': 99.0,
+                    'processed_seconds': round(total_duration, 3),
+                    'total_seconds': round(total_duration, 3),
+                })
 
-            if audio:
-                cmd.extend(['-map', '[outa]'])
-            else:
-                cmd.append('-an')
-
-            cmd.extend([
-                '-c:v', 'libx264',
-                '-pix_fmt', 'yuv420p',
-                '-crf', '20',
-            ])
-
-            if audio:
-                cmd.extend(['-c:a', 'aac', '-b:a', '192k'])
-
-            cmd.extend([
-                '-movflags', '+faststart',
-                str(output),
-            ])
-
-            try:
-                # Modern FFmpeg: load the filtergraph from a file.
-                media.tool_progress(
-                    *cmd,
-                    timeout=3600,
-                    total_seconds=total_duration,
-                    progress_callback=progress_callback,
-                )
-
-            except RuntimeError as exc:
-                message = str(exc).casefold()
-
-                if (
-                    'unrecognized option' not in message
-                    or 'filter_complex' not in message
-                ):
-                    raise
-
-                # Older FFmpeg: use the legacy file option.
-                cmd[cmd.index('-/filter_complex')] = '-filter_complex_script'
-
-                try:
-                    media.tool_progress(
-                    *cmd,
-                    timeout=3600,
-                    total_seconds=total_duration,
-                    progress_callback=progress_callback,
-                )
-
-                except RuntimeError as legacy_exc:
-                    legacy_message = str(legacy_exc).casefold()
-
-                    if (
-                        'unrecognized option' not in legacy_message
-                        or 'filter_complex_script' not in legacy_message
-                    ):
-                        raise
-
-                    # Last fallback: use the standard inline filtergraph.
-                    inline_cmd = list(cmd)
-                    option_index = inline_cmd.index('-filter_complex_script')
-
-                    inline_cmd[option_index] = '-filter_complex'
-                    inline_cmd[option_index + 1] = ';'.join(filters)
-
-                    command_length = len(
-                        subprocess.list2cmdline(inline_cmd)
-                    )
-
-                    if command_length >= 30000:
-                        raise RuntimeError(
-                            'This FFmpeg build does not support filtergraph files, '
-                            'and the remix graph is too large for the Windows command line. '
-                            'Update FFmpeg to a current build.'
-                        ) from legacy_exc
-
-                    media.tool_progress(
-                        *inline_cmd,
-                        timeout=3600,
-                        total_seconds=total_duration,
-                        progress_callback=progress_callback,
-                    )
+            media.tool_progress(
+                'ffmpeg', '-nostdin', '-hide_banner', '-loglevel', 'error',
+                '-nostats', '-progress', 'pipe:1', '-y',
+                '-f', 'concat', '-safe', '0', '-i', str(concat_file),
+                '-t', f'{total_duration:.6f}', '-c', 'copy',
+                '-movflags', '+faststart', str(output),
+                timeout=600,
+                total_seconds=total_duration,
+                progress_callback=concat_progress,
+            )
 
             if not output.is_file() or output.stat().st_size <= 0:
                 raise RuntimeError('FFmpeg produced no output')
@@ -1562,7 +1706,10 @@ class VideoRemixNode(Node):
                                  f'atrim=duration={total_duration:.6f}[c{j}]')
                 if audio:
                     volume = _num(cfg.get('original_audio_volume', 0.18), 'Original audio volume', 0, 1)
-                    lines.append(f'[0:a:0]volume={volume:.4f}[bed]')
+                    lines.append(
+                        f'[0:a:0]atrim=duration={total_duration:.6f},'
+                        f'asetpts=PTS-STARTPTS,volume={volume:.4f}[bed]'
+                    )
                 else:
                     lines.append(f'anullsrc=r=48000:cl=stereo,atrim=duration={total_duration:.6f}[bed]')
                 mixed = '[bed]' + ''.join(f'[c{j}]' for j in range(1, len(clip_voice_items)+1))
@@ -1572,7 +1719,8 @@ class VideoRemixNode(Node):
                 mix_cmd = ['ffmpeg','-nostdin','-hide_banner','-loglevel','error','-y',
                            '-i',str(output),*audio_inputs,'-filter_complex',';'.join(lines),
                            '-map','0:v:0','-map','[mixed]','-c:v','copy','-c:a','aac',
-                           '-b:a','192k','-movflags','+faststart',str(merged)]
+                           '-b:a','192k','-t',f'{total_duration:.6f}',
+                           '-movflags','+faststart',str(merged)]
                 subprocess.run(mix_cmd, check=True, timeout=1200, capture_output=True)
                 if not merged.is_file() or merged.stat().st_size <= 0:
                     raise RuntimeError('FFmpeg could not merge per-clip voice-overs')
@@ -1581,38 +1729,43 @@ class VideoRemixNode(Node):
                 if len(voice_groups) != len(manifest['groups']):
                     raise ValueError('Some groups have no voice-over; refusing incomplete render')
                 allowed_folder = (run_media_dir(workdir) / 'audio' / 'voiceovers').resolve()
-                starts = {}
-                cursor = 0.0
-                for group in manifest['groups']:
-                    gid = str(group['group_id'])
-                    duration = sum(_clip_seconds(c) for c in group['clips'])
-                    starts[gid] = (cursor, duration)
-                    cursor += duration
                 audio_inputs = []
                 lines = []
                 for j, group in enumerate(voice_groups, 1):
                     candidate = Path(group['voiceover']['path']).resolve()
                     if candidate.parent != allowed_folder or candidate.suffix.lower() != '.mp3' or not candidate.is_file():
                         raise ValueError('Voice-over must be a generated MP3 within this run')
-                    start, duration = starts[str(group['group_id'])]
+                    duration = sum(_clip_seconds(c) for c in group['clips'])
                     audio_inputs.extend(['-i', str(candidate)])
-                    delay = round(start * 1000)
-                    lines.append(f'[{j}:a:0]asetpts=PTS-STARTPTS,'
-                                 f'adelay={delay}|{delay},apad=whole_dur={total_duration:.6f},'
-                                 f'atrim=duration={total_duration:.6f}[v{j}]')
+                    lines.append(
+                        f'[{j}:a:0]aresample=48000,'
+                        'aformat=sample_fmts=fltp:channel_layouts=stereo,'
+                        f'apad=whole_dur={duration:.6f},'
+                        f'atrim=duration={duration:.6f},'
+                        f'asetpts=PTS-STARTPTS[g{j}]'
+                    )
+                joined = ''.join(f'[g{j}]' for j in range(1, len(voice_groups) + 1))
+                lines.append(
+                    f'{joined}concat=n={len(voice_groups)}:v=0:a=1[voice]'
+                )
                 if audio:
                     volume = _num(cfg.get('original_audio_volume', 0.18), 'Original audio volume', 0, 1)
-                    lines.append(f'[0:a:0]volume={volume:.4f}[bed]')
+                    lines.append(
+                        f'[0:a:0]atrim=duration={total_duration:.6f},'
+                        'asetpts=PTS-STARTPTS,aresample=48000,'
+                        'aformat=sample_fmts=fltp:channel_layouts=stereo,'
+                        f'volume={volume:.4f}[bed]'
+                    )
                 else:
                     lines.append(f'anullsrc=r=48000:cl=stereo,atrim=duration={total_duration:.6f}[bed]')
-                mixed = '[bed]' + ''.join(f'[v{j}]' for j in range(1, len(voice_groups)+1))
-                lines.append(f'{mixed}amix=inputs={len(voice_groups)+1}:duration=first:'
+                lines.append(f'[bed][voice]amix=inputs=2:duration=first:'
                              f'dropout_transition=0,atrim=duration={total_duration:.6f}[mixed]')
                 merged = Path(tmp) / 'remix_voice.mp4'
                 mix_cmd = ['ffmpeg','-nostdin','-hide_banner','-loglevel','error','-y',
                            '-i',str(output),*audio_inputs,'-filter_complex',';'.join(lines),
                            '-map','0:v:0','-map','[mixed]','-c:v','copy','-c:a','aac',
-                           '-b:a','192k','-movflags','+faststart',str(merged)]
+                           '-b:a','192k','-t',f'{total_duration:.6f}',
+                           '-movflags','+faststart',str(merged)]
                 subprocess.run(mix_cmd, check=True, timeout=1200, capture_output=True)
                 if not merged.is_file() or merged.stat().st_size <= 0:
                     raise RuntimeError('FFmpeg could not merge group voice-overs')
@@ -1620,20 +1773,48 @@ class VideoRemixNode(Node):
 
             if cfg.get('validate_audio_sync', True):
                 probe = subprocess.run(
-                    ['ffprobe', '-v', 'error', '-show_entries', 'format=duration',
-                     '-of', 'default=noprint_wrappers=1:nokey=1', str(output)],
+                    ['ffprobe', '-v', 'error', '-show_entries',
+                     'stream=codec_type,duration:format=duration',
+                     '-of', 'json', str(output)],
                     capture_output=True, text=True, timeout=30, check=True,
                 )
-                rendered_seconds = _num(
-                    probe.stdout.strip(), 'Rendered duration', 0.001, 86400
-                )
+                duration_data = json.loads(probe.stdout)
+                durations = {
+                    str(stream.get('codec_type')): _num(
+                        stream.get('duration'),
+                        f'Rendered {stream.get("codec_type")} duration',
+                        0.001,
+                        86400,
+                    )
+                    for stream in duration_data.get('streams') or []
+                    if stream.get('codec_type') in {'video', 'audio'}
+                    and stream.get('duration') not in {None, 'N/A'}
+                }
+                rendered_seconds = durations.get('video')
+                if rendered_seconds is None:
+                    rendered_seconds = _num(
+                        (duration_data.get('format') or {}).get('duration'),
+                        'Rendered duration', 0.001, 86400,
+                    )
                 tolerance = 1.0 / _num(
                     cfg.get('target_fps', 30), 'Target FPS', 1, 240
                 )
-                if abs(rendered_seconds - total_duration) > tolerance + 0.02:
+                # Stream-copy concatenation can end on the next encoded packet.
+                # Keep this bounded to 150 ms, while separately verifying that
+                # audio and video end together below.
+                if abs(rendered_seconds - total_duration) > max(0.15, tolerance + 0.02):
                     raise RuntimeError(
                         'Rendered video duration is outside frame tolerance: '
                         f'expected {total_duration:.4f}s, got {rendered_seconds:.4f}s'
+                    )
+                audio_seconds = durations.get('audio')
+                if (
+                    audio_seconds is not None
+                    and abs(audio_seconds - rendered_seconds) > max(0.15, tolerance + 0.02)
+                ):
+                    raise RuntimeError(
+                        'Rendered audio/video streams are out of sync: '
+                        f'video={rendered_seconds:.4f}s, audio={audio_seconds:.4f}s'
                     )
             output.replace(target)
 

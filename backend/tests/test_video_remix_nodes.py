@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 from pathlib import Path
-import pytest
 
 from app.workflows.nodes.VideoRemix import VideoRemixNode
 
@@ -62,7 +61,7 @@ def test_zoom_merge_preview_keep_manifest_and_dont_render():
     assert offsets == sorted(offsets)
 
 
-def test_reject_invalid_and_impossible_shuffle():
+def test_reject_invalid_and_best_effort_impossible_shuffle():
     rejected = run('validate', {'gemini': {'json': {'highlights': [
         {'start': -1, 'end': 3},
         {'start': 5, 'end': 2},
@@ -71,8 +70,17 @@ def test_reject_invalid_and_impossible_shuffle():
     assert rejected['stats']['rejected'] == 2
     cut = run('cut', {'gemini': {'highlights': [{'start': 1, 'end': 3}]}})
     dup = run('duplicate', {'c': cut}, min_duplicates=2, max_duplicates=2)
-    with pytest.raises(ValueError, match='Cannot shuffle'):
-        run('shuffle', {'d': dup})
+    shuffled = run('shuffle', {'d': dup})
+    clips = shuffled['clip_manifest']['groups'][0]['clips']
+    assert len(clips) == 3
+    assert sorted(c['instance_id'] for c in clips) == sorted(
+        c['instance_id']
+        for c in dup['clip_manifest']['groups'][0]['clips']
+    )
+    assert shuffled['warnings'] == [
+        'group_0001: 2 identical neighbor pair(s) were unavoidable '
+        'after duplication'
+    ]
 
 
 def test_input_path_manual_selection():

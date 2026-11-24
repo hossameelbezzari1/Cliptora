@@ -74,6 +74,133 @@ VOICE_PROFILES = {
 }
 
 
+_CONNECTION_ERROR_NAMES = {
+    "ClientConnectorError",
+    "ClientConnectorDNSError",
+    "ClientOSError",
+    "ConnectionError",
+    "ConnectionRefusedError",
+    "ConnectionResetError",
+    "ServerDisconnectedError",
+    "ServerTimeoutError",
+    "TimeoutError",
+    "gaierror",
+}
+
+_CONNECTION_ERROR_MARKERS = (
+    "cannot connect",
+    "connection refused",
+    "connection reset",
+    "dns failure",
+    "getaddrinfo failed",
+    "name resolution",
+    "network is unreachable",
+    "service unavailable",
+    "temporary failure",
+    "timed out",
+    "timeout",
+)
+
+
+def _edge_tts_connection_error(error: BaseException) -> bool:
+    current: BaseException | None = error
+    seen: set[int] = set()
+
+    while current is not None and id(current) not in seen:
+        seen.add(id(current))
+        message = str(current).lower()
+
+        if (
+            type(current).__name__ in _CONNECTION_ERROR_NAMES
+            or (
+                ("http" in message or "status" in message)
+                and re.search(
+                    r"\b(?:408|425|429|500|502|503|504)\b",
+                    message,
+                )
+            )
+            or any(
+                marker in message
+                for marker in _CONNECTION_ERROR_MARKERS
+            )
+        ):
+            return True
+
+        current = current.__cause__ or current.__context__
+
+    return False
+
+
+def _sleep_interruptibly(
+    seconds: float,
+    cancelled: Callable[[], bool] | None,
+) -> None:
+    deadline = time.monotonic() + max(0.0, seconds)
+
+    while True:
+        if callable(cancelled) and cancelled():
+            raise RuntimeError("Group TTS cancelled")
+
+        remaining = deadline - time.monotonic()
+
+        if remaining <= 0:
+            return
+
+        time.sleep(min(0.25, remaining))
+
+
+def _generate_with_connection_recovery(
+    action: Callable[[], Any],
+    *,
+    retries: int,
+    retry_delay: int,
+    wait_for_connection: bool,
+    cancelled: Callable[[], bool] | None,
+    on_connection_wait: (
+        Callable[[int, float, BaseException], None] | None
+    ) = None,
+) -> Any:
+    normal_retries = 0
+    connection_attempt = 0
+
+    while True:
+        if callable(cancelled) and cancelled():
+            raise RuntimeError("Group TTS cancelled")
+
+        try:
+            return action()
+        except Exception as error:
+            if (
+                wait_for_connection
+                and _edge_tts_connection_error(error)
+            ):
+                connection_attempt += 1
+                pause = float(min(
+                    30,
+                    max(1, retry_delay or 2)
+                    * (2 ** min(connection_attempt - 1, 4)),
+                ))
+
+                if callable(on_connection_wait):
+                    on_connection_wait(
+                        connection_attempt,
+                        pause,
+                        error,
+                    )
+
+                _sleep_interruptibly(pause, cancelled)
+                continue
+
+            if normal_retries >= retries:
+                raise
+
+            normal_retries += 1
+            _sleep_interruptibly(
+                retry_delay * normal_retries,
+                cancelled,
+            )
+
+
 def _integer(value: Any, title: str, low: int, high: int) -> int:
     if isinstance(value, bool) or not re.fullmatch(r"[+-]?\d+", str(value).strip()):
         raise ValueError(f"{title} must be an integer")
@@ -1302,6 +1429,10 @@ def _cliptora_group_tts(node, outputs, workdir):
     delay = max(
         0, min(30, int(cfg.get("retry_delay_seconds", 2)))
     )
+    wait_for_connection = _flag(
+        cfg.get("wait_for_connection"),
+        True,
+    )
     connect_timeout = int(cfg.get("connect_timeout", 10))
     receive_timeout = int(cfg.get("receive_timeout", 60))
 
@@ -1471,29 +1602,44 @@ def _cliptora_group_tts(node, outputs, workdir):
                         / f"part_{part_index:04d}.mp3"
                     )
 
-                    for attempt in range(retries + 1):
-                        try:
-                            _async_run(
-                                lambda: _generate(
-                                    part_text,
-                                    mp3,
-                                    voice=voice,
-                                    rate=rate,
-                                    pitch=pitch,
-                                    volume=volume,
-                                    boundary=boundary,
-                                    connect_timeout=connect_timeout,
-                                    receive_timeout=receive_timeout,
-                                )
-                            )
-                            break
+                    def connection_wait(
+                        attempt: int,
+                        pause: float,
+                        error: BaseException,
+                    ) -> None:
+                        tracker.emit(
+                            progress,
+                            stage="waiting_connection",
+                            message=(
+                                f"Connection unavailable for {gid}; "
+                                f"retrying in {int(pause)}s"
+                            ),
+                            force=True,
+                            connection_attempt=attempt,
+                            retry_in_seconds=pause,
+                            error_type=type(error).__name__,
+                        )
 
-                        except Exception:
-                            if attempt == retries:
-                                raise
-                            time.sleep(
-                                delay * (attempt + 1)
+                    _generate_with_connection_recovery(
+                        lambda: _async_run(
+                            lambda: _generate(
+                                part_text,
+                                mp3,
+                                voice=voice,
+                                rate=rate,
+                                pitch=pitch,
+                                volume=volume,
+                                boundary=boundary,
+                                connect_timeout=connect_timeout,
+                                receive_timeout=receive_timeout,
                             )
+                        ),
+                        retries=retries,
+                        retry_delay=delay,
+                        wait_for_connection=wait_for_connection,
+                        cancelled=cancelled,
+                        on_connection_wait=connection_wait,
+                    )
 
                     mp3_parts.append(mp3)
 
@@ -1689,6 +1835,7 @@ EdgeTTSNode.operations["audio.edge_tts_groups"] = {
         "retry_on_fail": True,
         "retry_limit_tts": 2,
         "retry_delay_seconds": 2,
+        "wait_for_connection": True,
         "connect_timeout": 10,
         "receive_timeout": 60,
     },
@@ -1783,6 +1930,10 @@ EdgeTTSNode.parameter_fields["audio.edge_tts_groups"] = {
         "title": "Retries",
         "minimum": 0,
         "maximum": 5,
+    },
+    "wait_for_connection": {
+        "type": "boolean",
+        "title": "Wait for Connection and Resume",
     },
 }
 

@@ -9,6 +9,7 @@ from app.services.GeneralAIModels import (
     execute_ai,
     general_settings,
     general_fields,
+    selected_input,
 )
 
 
@@ -67,6 +68,7 @@ def _duration_aware_arabic_settings(
     copied = dict(settings)
 
     rule = (
+        "This is an audio-first workflow. "
         "Write factual, information-rich Arabic narration "
         "for each highlight. "
         "Treat highlight start/end timestamps as the target "
@@ -279,9 +281,63 @@ def _extract_narration(
     return output
 
 
+def _input_timed_narration(
+    parsed: Any,
+    settings: dict,
+    outputs: dict,
+) -> list[dict]:
+    """
+    Repair a single-item narration response with the exact
+    timestamps supplied to that iteration.
+
+    Local models occasionally return the requested Arabic text but
+    omit the wrapper fields. This is safe only for For Each mode,
+    where one input highlight maps to one narration entry.
+    """
+    if (
+        settings.get("execution_mode") != "for_each"
+        or settings.get("execution_input_shape", "item") != "item"
+    ):
+        return []
+
+    source = selected_input(
+        outputs,
+        str(settings.get("input_path") or ""),
+    )
+
+    if not isinstance(source, dict):
+        return []
+
+    start = _valid_time(source.get("start"))
+    end = _valid_time(source.get("end"))
+
+    if (
+        start is None
+        or end is None
+        or not 0 <= start < end
+    ):
+        return []
+
+    texts = list(dict.fromkeys(
+        text.strip()
+        for text in _collect_arabic_text(parsed)
+        if text.strip()
+    ))
+
+    if len(texts) != 1:
+        return []
+
+    return [{
+        "start": start,
+        "end": end,
+        "text": texts[0],
+    }]
+
+
 def _validate_result(
     result: dict,
     settings: dict,
+    outputs: dict | None = None,
 ) -> dict:
     if (
         not isinstance(result, dict)
@@ -325,6 +381,13 @@ def _validate_result(
         )
 
     narration = _extract_narration(parsed)
+
+    if not narration and isinstance(outputs, dict):
+        narration = _input_timed_narration(
+            parsed,
+            settings,
+            outputs,
+        )
 
     if not narration:
         raise ValueError(
@@ -404,4 +467,5 @@ class QwenNode(Node):
         return _validate_result(
             result,
             settings,
+            outputs,
         )

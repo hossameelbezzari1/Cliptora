@@ -16,6 +16,7 @@ from app.workflows.Reuse import (
     _source_fingerprint,
     collect_reusable_outputs,
     rebase,
+    seed_partial_media_caches,
     signature,
 )
 from app.workflows.WorkflowArtifactStore import load_record
@@ -316,6 +317,13 @@ def execute_workflow(
             source=source,
         )
 
+        seed_partial_media_caches(
+            prepared,
+            previous_runs or [],
+            workspace,
+            target_node_id=target_node_id,
+        )
+
         return run_graph(
             prepared,
             source,
@@ -340,6 +348,17 @@ def execute_workflow(
         source=source,
         source_id=source_id,
         excluded=affected,
+    )
+
+    seed_partial_media_caches(
+        canonical,
+        [parent_run],
+        workspace,
+        target_node_id=(
+            target_node_id
+            if mode == "from_node"
+            else None
+        ),
     )
 
     if mode == "from_node":

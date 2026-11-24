@@ -6,7 +6,10 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "backend"))
 
-from app.workflows.nodes.Qwen import _duration_aware_arabic_settings
+from app.workflows.nodes.Qwen import (
+    _duration_aware_arabic_settings,
+    _validate_result,
+)
 from app.workflows.nodes.VideoRemix import (
     _clip_seconds,
     _match_montage_to_audio,
@@ -91,6 +94,60 @@ class AudioFirstMontageTests(unittest.TestCase):
         self.assertIn("audio-first", combined)
         self.assertIn("Never invent", combined)
         self.assertIn("start/end", combined)
+
+    def test_qwen_repairs_missing_times_from_for_each_input(self):
+        result = _validate_result(
+            {
+                "text": '{"narration":"تعليق عربي واضح"}',
+                "json": {"narration": "تعليق عربي واضح"},
+            },
+            {
+                "response_format": "json",
+                "system_prompt": "Arabic narration",
+                "prompt": "Return narration JSON",
+                "execution_mode": "for_each",
+                "execution_input_shape": "item",
+                "input_path": "qwen_highlights",
+            },
+            {
+                "qwen_highlights": {
+                    "start": 2507.64,
+                    "end": 2539.56,
+                    "summary": "Input highlight",
+                },
+            },
+        )
+
+        self.assertEqual(result["narration"], [{
+            "start": 2507.64,
+            "end": 2539.56,
+            "text": "تعليق عربي واضح",
+        }])
+
+    def test_qwen_does_not_invent_times_outside_for_each_mode(self):
+        with self.assertRaisesRegex(
+            ValueError,
+            "no timed narration",
+        ):
+            _validate_result(
+                {
+                    "text": '{"narration":"تعليق عربي واضح"}',
+                    "json": {"narration": "تعليق عربي واضح"},
+                },
+                {
+                    "response_format": "json",
+                    "system_prompt": "Arabic narration",
+                    "prompt": "Return narration JSON",
+                    "execution_mode": "once",
+                    "input_path": "qwen_highlights",
+                },
+                {
+                    "qwen_highlights": {
+                        "start": 2507.64,
+                        "end": 2539.56,
+                    },
+                },
+            )
 
 
 if __name__ == "__main__":

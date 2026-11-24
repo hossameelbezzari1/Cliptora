@@ -217,6 +217,83 @@ class ExecuteStepTests(unittest.TestCase):
         )
         self.assertEqual(set(result), {'input'})
 
+    def test_edge_tts_step_seeds_partial_group_audio_cache(self):
+        old_node = node(
+            'edge',
+            kind='audio.edge_tts_groups',
+            settings={'voice': 'ar-BH-AliNeural'},
+        )
+        current = node(
+            'edge',
+            kind='audio.edge_tts_groups',
+            settings={
+                'voice': 'ar-BH-AliNeural',
+                reuse.STEP_TARGET_KEY: True,
+            },
+        )
+        self.make_old_run([old_node], {})
+        old_cache = self.old / 'media' / 'audio' / 'voiceovers'
+        old_cache.mkdir(parents=True)
+        old_cache.joinpath('group_0056.mp3').write_bytes(b'mp3')
+        old_cache.joinpath('group_0056.group.json').write_text(
+            '{"signature":"saved"}',
+            encoding='utf-8',
+        )
+
+        copied = reuse.seed_partial_media_caches(
+            [current],
+            [self.prev],
+            self.new,
+            target_node_id='edge',
+        )
+
+        new_cache = self.new / 'media' / 'audio' / 'voiceovers'
+        self.assertEqual(copied, {'edge': 1})
+        self.assertEqual(
+            new_cache.joinpath('group_0056.mp3').read_bytes(),
+            b'mp3',
+        )
+        self.assertTrue(
+            new_cache.joinpath('group_0056.group.json').is_file()
+        )
+
+    def test_edge_tts_partial_cache_requires_same_settings(self):
+        old_node = node(
+            'edge',
+            kind='audio.edge_tts_groups',
+            settings={'voice': 'old'},
+        )
+        current = node(
+            'edge',
+            kind='audio.edge_tts_groups',
+            settings={
+                'voice': 'new',
+                reuse.STEP_TARGET_KEY: True,
+            },
+        )
+        self.make_old_run([old_node], {})
+        old_cache = self.old / 'media' / 'audio' / 'voiceovers'
+        old_cache.mkdir(parents=True)
+        old_cache.joinpath('group_0001.mp3').write_bytes(b'mp3')
+        old_cache.joinpath('group_0001.group.json').write_text(
+            '{"signature":"saved"}',
+            encoding='utf-8',
+        )
+
+        copied = reuse.seed_partial_media_caches(
+            [current],
+            [self.prev],
+            self.new,
+            target_node_id='edge',
+        )
+
+        self.assertEqual(copied, {'edge': 0})
+        self.assertFalse(
+            self.new.joinpath(
+                'media', 'audio', 'voiceovers', 'group_0001.mp3'
+            ).exists()
+        )
+
 if __name__ == '__main__': unittest.main()
 
 class EngineStrictTests(unittest.TestCase):

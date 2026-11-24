@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import shutil
 
 from pathlib import Path
@@ -43,6 +44,10 @@ BROWSER_CONFIGURATION_TYPES = frozenset({
     "browser.live_preview",
     "browser.close",
 })
+
+PARTIAL_MEDIA_CACHES = {
+    "audio.edge_tts_groups": Path("audio") / "voiceovers",
+}
 
 
 def signature(node: dict) -> dict:
@@ -233,6 +238,124 @@ def rebase(
         int(old_dir.name),
         int(new_dir.name),
     )
+
+
+def seed_partial_media_caches(
+    nodes: list[dict],
+    previous_runs: list[Any],
+    workspace: Path,
+    target_node_id: str | None = None,
+) -> dict[str, int]:
+    """Copy verified partial media caches into a recovery run.
+
+    Node outputs still come exclusively from MySQL. These files are
+    only synthesis checkpoints; the target node revalidates every
+    metadata signature and media duration before reuse.
+    """
+    workspace = Path(workspace).resolve()
+    current = {
+        node["id"]: node
+        for node in nodes
+        if (
+            isinstance(node, dict)
+            and isinstance(node.get("id"), str)
+            and node.get("type") in PARTIAL_MEDIA_CACHES
+            and (
+                target_node_id is None
+                or node.get("id") == target_node_id
+            )
+        )
+    }
+
+    copied = {node_id: 0 for node_id in current}
+
+    if not current:
+        return copied
+
+    new_media = run_media_dir(workspace).resolve()
+
+    for previous in previous_runs:
+        try:
+            old_nodes = json.loads(previous.workflow_json)
+
+            if not isinstance(old_nodes, list):
+                continue
+
+            old_by_id = {
+                node["id"]: node
+                for node in old_nodes
+                if (
+                    isinstance(node, dict)
+                    and isinstance(node.get("id"), str)
+                )
+            }
+            old_workspace = _old_workspace(
+                workspace,
+                int(previous.id),
+            )
+            old_media = run_media_dir(old_workspace).resolve()
+        except (KeyError, OSError, TypeError, ValueError):
+            continue
+
+        for node_id, node in current.items():
+            old_node = old_by_id.get(node_id)
+
+            if (
+                old_node is None
+                or signature(node) != signature(old_node)
+            ):
+                continue
+
+            relative = PARTIAL_MEDIA_CACHES[node["type"]]
+            source = (old_media / relative).resolve()
+            destination = (new_media / relative).resolve()
+
+            if (
+                not source.is_relative_to(old_media)
+                or not destination.is_relative_to(new_media)
+                or not source.is_dir()
+            ):
+                continue
+
+            destination.mkdir(parents=True, exist_ok=True)
+
+            for metadata in source.glob("*.group.json"):
+                group_id = metadata.name.removesuffix(
+                    ".group.json"
+                )
+
+                if not re.fullmatch(
+                    r"[A-Za-z0-9_-]{1,120}",
+                    group_id,
+                ):
+                    continue
+
+                audio = source / f"{group_id}.mp3"
+                target_audio = destination / audio.name
+                target_metadata = destination / metadata.name
+
+                if target_audio.exists() or target_metadata.exists():
+                    continue
+
+                try:
+                    _copy_run_file(
+                        audio,
+                        old_media,
+                        new_media,
+                    )
+                    _copy_run_file(
+                        metadata,
+                        old_media,
+                        new_media,
+                    )
+                except (OSError, ValueError):
+                    target_audio.unlink(missing_ok=True)
+                    target_metadata.unlink(missing_ok=True)
+                    continue
+
+                copied[node_id] += 1
+
+    return copied
 
 
 def _verified_previous_output(
