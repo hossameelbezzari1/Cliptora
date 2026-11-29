@@ -133,7 +133,7 @@ export function DashboardTab(props: Props) {
                   className="flex w-full items-center gap-3 py-3 text-left transition-colors hover:text-violet-600 dark:hover:text-violet-300"
                   onClick={() =>
                     navigate(
-                      `/projects/${workflow.projectId}/workflows/${workflow.id}`,
+                      `/workflows/${workflow.id}`,
                     )
                   }
                 >

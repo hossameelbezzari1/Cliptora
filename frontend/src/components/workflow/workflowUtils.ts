@@ -13,6 +13,9 @@ export const defaultRetryLimit = (type: string): number => {
     type === 'ai.agent' ||
     type === 'ai.chat_model' ||
     type === 'ai.window_memory' ||
+    type === 'core.project_context' ||
+    type === 'core.workflow' ||
+    type === 'publish.youtube_upload' ||
     type === 'items.loop' ||
     type === 'items.repeat_until'
   ) return 0

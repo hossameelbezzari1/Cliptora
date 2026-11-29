@@ -13,10 +13,16 @@ import {
   KeyRound,
   LoaderCircle,
   Monitor,
+  Pause,
+  Play,
   Plus,
+  Puzzle,
   RefreshCw,
   Server,
   Trash2,
+  UserCheck,
+  Wifi,
+  WifiOff,
   X,
 } from 'lucide-react'
 
@@ -44,6 +50,48 @@ type SaveResult = {
   credential: Credential
   status: string
   warnings: string[]
+}
+
+type BridgeConnection = {
+  id: string
+  name: string
+  status: string
+  installation_id: string
+  extension_version: string | null
+  browser_name: string | null
+  last_heartbeat_at: string | null
+}
+
+type BridgeAccount = {
+  id: number
+  connection_id: string
+  credential_id: number | null
+  provider: string
+  account_id: string
+  channel_id: string | null
+  account_name: string
+  username: string | null
+  avatar_url: string | null
+  channel_name: string | null
+  connection_status: string
+  session_status: string
+  active: boolean
+  last_verified_at: string | null
+}
+
+type BridgeJob = {
+  job_id: string
+  provider: string
+  operation: string
+  state: string
+  progress: number
+  error: string | null
+  logs: Array<{ at: string; level: string; message: string }>
+}
+
+type PairingResult = {
+  pairing_code: string
+  expires_in: number
 }
 
 const providers = [
@@ -83,9 +131,32 @@ export function SettingsPage() {
   const [warnings, setWarnings] =
     useState<string[]>([])
 
+  const [bridgeConnections, setBridgeConnections] =
+    useState<BridgeConnection[]>([])
+
+  const [bridgeAccounts, setBridgeAccounts] =
+    useState<BridgeAccount[]>([])
+
+  const [bridgeJobs, setBridgeJobs] =
+    useState<BridgeJob[]>([])
+
+  const [pairing, setPairing] =
+    useState<PairingResult | null>(null)
+
+  const [bridgeProvider, setBridgeProvider] =
+    useState('youtube')
+
   const refresh = useCallback(async () => {
-    const rows = await api<Credential[]>('/credentials')
+    const [rows, connections, accounts, jobs] = await Promise.all([
+      api<Credential[]>('/credentials'),
+      api<BridgeConnection[]>('/browser-bridge/connections'),
+      api<BridgeAccount[]>('/browser-bridge/accounts'),
+      api<BridgeJob[]>('/browser-bridge/jobs?limit=20'),
+    ])
     setCredentials(rows)
+    setBridgeConnections(connections)
+    setBridgeAccounts(accounts)
+    setBridgeJobs(jobs)
   }, [])
 
   useEffect(() => {
@@ -242,8 +313,98 @@ export function SettingsPage() {
   )
 
   const apiCredentials = credentials.filter(
-    row => row.auth_type !== 'browser_session',
+    row => !['browser_session', 'browser_bridge'].includes(row.auth_type),
   )
+
+  const createPairing = () => void perform(async () => {
+    const result = await api<PairingResult>(
+      '/browser-bridge/pairing',
+      {
+        method: 'POST',
+        body: JSON.stringify({
+          name: 'CLIPTORA Browser Bridge',
+        }),
+      },
+    )
+    setPairing(result)
+    setMessage(
+      'Enter this one-time code in the extension. It expires in 10 minutes.',
+    )
+  })
+
+  const discoverBridgeAccounts = () => void perform(async () => {
+    const online = bridgeConnections.find(
+      item => item.status === 'online',
+    )
+    if (!online) {
+      throw new Error('Connect the Browser Bridge extension first.')
+    }
+    await api('/browser-bridge/accounts/discover', {
+      method: 'POST',
+      body: JSON.stringify({
+        connection_id: online.id,
+        provider: bridgeProvider,
+      }),
+    })
+    setMessage(
+      `Account discovery queued for ${bridgeProvider}. ` +
+      'Keep the platform signed in inside Chrome.',
+    )
+    window.setTimeout(() => void refresh(), 1800)
+  })
+
+  const bridgeAccountAction = (
+    account: BridgeAccount,
+    action: 'verify' | 'refresh' | 'open',
+  ) => void perform(async () => {
+    await api(`/browser-bridge/accounts/${account.id}/action`, {
+      method: 'POST',
+      body: JSON.stringify({ action }),
+    })
+    setMessage(`${action} queued for ${account.account_name}.`)
+    window.setTimeout(() => void refresh(), 1500)
+  })
+
+  const removeBridgeAccount = (
+    account: BridgeAccount,
+  ) => {
+    if (!window.confirm(`Remove ${account.account_name} from CLIPTORA?`)) {
+      return
+    }
+    void perform(async () => {
+      await api(`/browser-bridge/accounts/${account.id}`, {
+        method: 'DELETE',
+      })
+      await refresh()
+      setMessage('Browser Bridge account removed.')
+    })
+  }
+
+  const renameBridgeCredential = (account: BridgeAccount) => {
+    if (!account.credential_id) return
+    const current = account.channel_name || account.account_name
+    const name = window.prompt('Credential name', current)?.trim()
+    if (!name || name === current) return
+    void perform(async () => {
+      await api(`/credentials/${account.credential_id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ name }),
+      })
+      await refresh()
+      setMessage('Browser Bridge credential renamed.')
+    })
+  }
+
+  const disconnectBridge = (connection: BridgeConnection) => {
+    if (!window.confirm(`Disconnect ${connection.name} and remove its registered accounts?`)) return
+    void perform(async () => {
+      await api(`/browser-bridge/connections/${connection.id}`, {
+        method: 'DELETE',
+      })
+      await refresh()
+      setMessage('Browser Bridge disconnected.')
+    })
+  }
 
   return (
     <div className="min-h-screen bg-[#fafafa] dark:bg-[#1f2937] text-[#202024] dark:text-[#f3f4f6]">
@@ -303,6 +464,187 @@ export function SettingsPage() {
         )}
 
         <section className={`${panel} mt-6`}>
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <span className="grid size-10 place-items-center rounded-xl bg-violet-50 dark:bg-violet-950/40 text-violet-600 dark:text-violet-300">
+                <Puzzle size={20} />
+              </span>
+              <div>
+                <h2 className="font-semibold">
+                  CLIPTORA Browser Bridge
+                </h2>
+                <p className="mt-1 text-xs text-[#777] dark:text-[#b8bec7]">
+                  One Chrome or Edge extension, multiple authorized accounts.
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              className={darkButton}
+              disabled={busy}
+              onClick={createPairing}
+            >
+              <Plus size={14} />
+              Pair extension
+            </button>
+          </div>
+
+          {pairing && (
+            <div className="mt-4 rounded-xl border border-violet-200 dark:border-violet-900/70 bg-violet-50/70 dark:bg-violet-950/35 p-4">
+              <p className="text-xs text-[#666] dark:text-[#b8bec7]">
+                One-time pairing code
+              </p>
+              <strong className="mt-1 block font-mono text-2xl tracking-[.18em] text-violet-700 dark:text-violet-300">
+                {pairing.pairing_code}
+              </strong>
+              <p className="mt-2 text-[11px] text-[#777] dark:text-[#b8bec7]">
+                Open the unpacked CLIPTORA Browser Bridge extension and enter this code.
+              </p>
+            </div>
+          )}
+
+          <div className="mt-5 grid gap-3 sm:grid-cols-2">
+            {bridgeConnections.map(connection => (
+              <div
+                key={connection.id}
+                className="rounded-xl border border-[#e8e8ed] dark:border-[#374151] p-4"
+              >
+                <div className="flex items-center justify-between gap-3">
+                  <strong className="text-sm">{connection.name}</strong>
+                  <span className={`inline-flex items-center gap-1 rounded-full px-2 py-1 text-[10px] font-bold ${connection.status === 'online' ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300' : 'bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-300'}`}>
+                    {connection.status === 'online'
+                      ? <Wifi size={11} />
+                      : <WifiOff size={11} />}
+                    {connection.status}
+                  </span>
+                </div>
+                <p className="mt-2 text-[11px] text-[#777] dark:text-[#b8bec7]">
+                  {connection.browser_name ?? 'browser'}
+                  {' · '}
+                  Extension {connection.extension_version ?? 'unknown'}
+                </p>
+                <p className="mt-1 text-[11px] text-[#777] dark:text-[#b8bec7]">
+                  Last heartbeat: {connection.last_heartbeat_at
+                    ? new Date(connection.last_heartbeat_at).toLocaleString()
+                    : 'never'}
+                </p>
+                <button
+                  type="button"
+                  className={`${button} mt-3`}
+                  disabled={busy}
+                  onClick={() => disconnectBridge(connection)}
+                >
+                  <WifiOff size={13} /> Disconnect
+                </button>
+              </div>
+            ))}
+            {!bridgeConnections.length && (
+              <p className="text-xs text-[#777] dark:text-[#b8bec7]">
+                No extension paired yet. Load the unpacked extension, then pair it here.
+              </p>
+            )}
+          </div>
+
+          <div className="mt-5 flex flex-wrap items-end gap-3 border-t border-[#eee] dark:border-[#374151] pt-4">
+            <label className="grid min-w-44 gap-1 text-xs font-semibold text-[#555] dark:text-[#b8bec7]">
+              Platform
+              <select
+                value={bridgeProvider}
+                onChange={event => setBridgeProvider(event.target.value)}
+                className="h-10 rounded-lg border border-[#dedee3] dark:border-[#374151] bg-white dark:bg-cl-dark-panel px-3 text-sm"
+              >
+                {[...providers, { id: 'facebook', name: 'Facebook' }].map(item => (
+                  <option key={item.id} value={item.id}>{item.name}</option>
+                ))}
+              </select>
+            </label>
+            <button
+              type="button"
+              className={darkButton}
+              disabled={busy || !bridgeConnections.some(item => item.status === 'online')}
+              onClick={discoverBridgeAccounts}
+            >
+              <RefreshCw size={14} />
+              Discover accounts
+            </button>
+          </div>
+
+          <div className="mt-4 divide-y divide-[#eee] dark:divide-[#374151]">
+            {bridgeAccounts.map(account => (
+              <div key={account.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
+                <div className="flex min-w-0 items-center gap-3">
+                  {account.avatar_url
+                    ? <img src={account.avatar_url} alt="" className="size-10 rounded-full object-cover" referrerPolicy="no-referrer" />
+                    : (
+                      <span className="grid size-10 place-items-center rounded-full bg-violet-50 dark:bg-violet-950/40 font-bold text-violet-700 dark:text-violet-300">
+                        {(account.channel_name || account.account_name).slice(0, 1).toUpperCase()}
+                      </span>
+                    )}
+                  <div className="min-w-0">
+                    <strong className="block truncate text-sm">
+                      {account.channel_name || account.account_name}
+                    </strong>
+                    <p className="mt-1 truncate text-[11px] capitalize text-[#777] dark:text-[#b8bec7]">
+                      {account.provider} · {account.username || account.account_id}
+                      {account.active ? ' · Active' : ''}
+                    </p>
+                  </div>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <button type="button" className={button} disabled={busy} onClick={() => bridgeAccountAction(account, 'verify')}>
+                    <UserCheck size={14} /> Verify
+                  </button>
+                  <button type="button" className={button} disabled={busy} onClick={() => bridgeAccountAction(account, 'open')}>
+                    <ExternalLink size={14} /> Open
+                  </button>
+                  <button type="button" className={button} disabled={busy} onClick={() => bridgeAccountAction(account, 'refresh')}>
+                    <RefreshCw size={14} /> Reconnect
+                  </button>
+                  <button type="button" className={button} disabled={busy || !account.credential_id} onClick={() => renameBridgeCredential(account)}>
+                    <KeyRound size={14} /> Rename
+                  </button>
+                  <button type="button" className={button} disabled={busy} onClick={() => removeBridgeAccount(account)} title="Remove account">
+                    <Trash2 size={14} />
+                  </button>
+                </div>
+              </div>
+            ))}
+            {!bridgeAccounts.length && (
+              <p className="py-4 text-xs text-[#777] dark:text-[#b8bec7]">
+                No Browser Bridge accounts registered.
+              </p>
+            )}
+          </div>
+
+          {!!bridgeJobs.length && (
+            <div className="mt-4 border-t border-[#eee] dark:border-[#374151] pt-4">
+              <h3 className="text-xs font-bold uppercase tracking-wide text-[#777] dark:text-[#b8bec7]">
+                Recent bridge jobs
+              </h3>
+              <div className="mt-2 space-y-2">
+                {bridgeJobs.slice(0, 5).map(job => (
+                  <div key={job.job_id} className="flex items-center gap-3 text-xs">
+                    {['completed'].includes(job.state)
+                      ? <CheckCircle2 size={14} className="text-emerald-600" />
+                      : ['failed', 'cancelled'].includes(job.state)
+                        ? <X size={14} className="text-red-600" />
+                        : job.state === 'cancelling'
+                          ? <Pause size={14} className="text-amber-600" />
+                          : <Play size={14} className="text-violet-600" />}
+                    <span className="min-w-0 flex-1 truncate capitalize">
+                      {job.provider} · {job.operation.replaceAll('_', ' ')}
+                    </span>
+                    <span className="text-[#777] dark:text-[#b8bec7]">
+                      {job.state.replaceAll('_', ' ')} · {job.progress}%
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </section>
+
+        <section className={`${panel} mt-5`}>
           <div className="mb-4 flex items-center gap-2">
             <Monitor
               size={20}

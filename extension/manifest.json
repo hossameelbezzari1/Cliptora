@@ -1,0 +1,26 @@
+{
+  "manifest_version": 3,
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA0eKL08fpnmDHquwpKwa53rbcZialIyGa0DWqrn+0wS+CQv0eIYSvbAbIvqWUqiiAb2xfV6xbf49VBbaapaU6qk1hLOB3t20yUSiLW5Qc8TdZ5BcvrmJOYE+YUYgZZ5WOs3P6dtdGr3Lns8JeQO+tjDJ8Xa0S6mdG0oEitmqTCkz2+uCK1W3GSqrg0F7sISJ1rdTmm9ekAieRjh22bGaPo21BDCv+pP90Z50largP3RsiS9IuRNzQMRsxh5BFyQx7N1B3/u+aRWa5p49mjQBkV8vltigL776oafqxabur049AszFiiIfCuFeN1EEc8hvzvDqE1s3HNzKVlces9XJRpQIDAQAB",
+  "name": "CLIPTORA Browser Bridge",
+  "version": "1.0.0",
+  "description": "Authorized browser execution agent for CLIPTORA workflows.",
+  "action": {
+    "default_title": "CLIPTORA Browser Bridge",
+    "default_popup": "popup/index.html",
+    "default_icon": {"16": "icons/logo16.png", "48": "icons/logo48.png", "128": "icons/logo128.png"}
+  },
+  "background": {"service_worker": "background.js", "type": "module"},
+  "icons": {"16": "icons/logo16.png", "48": "icons/logo48.png", "128": "icons/logo128.png"},
+  "permissions": ["storage", "tabs", "scripting", "alarms", "downloads"],
+  "externally_connectable": {
+    "matches": ["http://localhost/*", "http://127.0.0.1/*"]
+  },
+  "host_permissions": [
+    "http://localhost/*", "http://127.0.0.1/*",
+    "https://www.youtube.com/*", "https://studio.youtube.com/*",
+    "https://accounts.google.com/*", "https://myaccount.google.com/*",
+    "https://www.tiktok.com/*", "https://www.instagram.com/*",
+    "https://www.facebook.com/*", "https://business.facebook.com/*"
+  ]
+}
+

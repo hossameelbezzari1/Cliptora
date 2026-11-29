@@ -11,7 +11,15 @@ class CSRFMiddleware:
             return await self.app(scope, receive, send)
         path = scope.get("path", "")
         method = scope.get("method", "GET")
-        if path.startswith("/api/v1/") and method in {"POST", "PUT", "PATCH", "DELETE"}:
+        extension_pairing = path in {
+            "/api/v1/browser-bridge/pair",
+            "/api/v1/browser-bridge/auto-pair",
+        }
+        if (
+            path.startswith("/api/v1/")
+            and not extension_pairing
+            and method in {"POST", "PUT", "PATCH", "DELETE"}
+        ):
             from starlette.requests import Request
             request = Request(scope, receive=receive)
             cookie = request.cookies.get(CSRF_COOKIE)

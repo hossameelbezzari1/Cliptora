@@ -249,7 +249,7 @@ export function WorkflowsTab(props: Props) {
               }
               onOpen={() =>
                 navigate(
-                  `/projects/${workflow.projectId}/workflows/${workflow.id}`,
+                  `/workflows/${workflow.id}`,
                 )
               }
               onRun={() =>

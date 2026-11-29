@@ -132,11 +132,6 @@ function resultRecords(value: unknown): number | undefined {
   return undefined
 }
 
-function resultStatus(value: unknown): Status {
-  const data = object(value)
-  return status(data.status ?? data.state)
-}
-
 function parseGhostTasks(value: unknown): Map<string, Task[]> {
   const groups = new Map<string, Task[]>()
   const seen = new Set<string>()

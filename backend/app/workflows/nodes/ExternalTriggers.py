@@ -79,10 +79,12 @@ class TelegramTriggerNode(Node):
                 "match_mode": "command",
                 "test_chat_id": 0,
                 "test_message": "CLIPTORA bot is connected.",
+                "manual_test_message": "/recap Test",
                 "start_message": "Workflow started. Choose an option:",
                 "menu_items": [],
-                "project_id": 0,
+                "credential_id": None,
             },
+            "credentials": ["telegram"],
             "input_types": [],
             "output_types": ["json", "text"],
         }
@@ -106,6 +108,12 @@ class TelegramTriggerNode(Node):
             },
             "test_chat_id": {"type": "integer", "title": "Test Chat ID", "default": 0},
             "test_message": {"type": "string", "title": "Test Message", "default": "CLIPTORA bot is connected."},
+            "manual_test_message": {
+                "type": "string",
+                "title": "Manual Test Input",
+                "default": "/recap Test",
+                "description": "Used only when you execute this trigger manually in the editor.",
+            },
             "start_message": {"type": "string", "title": "Reply when workflow starts", "default": "Workflow started. Choose an option:"},
             "menu_items": {
                 "type": "array", "title": "Dynamic Menu",
@@ -120,24 +128,49 @@ class TelegramTriggerNode(Node):
                 },
                 "description": "Add buttons dynamically. Buttons on the same row number appear side by side.",
             },
-            "project_id": {"type": "integer", "title": "Run in Project ID", "default": 0, "description": "A project linked to this shared workflow."},
         }
     }
 
     def execute_operation(self, operation, node, outputs, source, workdir):
         settings = node.get("settings") or {}
-        payload = _event(node, "telegram")
         if settings.get("enabled") is not True:
             raise ValueError("Telegram trigger is disabled")
         allowed = settings.get("allowed_chat_ids")
         if not isinstance(allowed, list) or not allowed or any(type(x) is not int for x in allowed):
             raise ValueError("Telegram trigger needs an explicit chat ID allowlist")
-        chat_id = payload.get("chat_id")
-        if type(chat_id) is not int or chat_id not in allowed:
-            raise ValueError("Telegram chat is not allowed")
         command = str(settings.get("command") or "/recap").strip()
         if not re.fullmatch(r"/[A-Za-z][A-Za-z0-9_]{0,31}", command):
             raise ValueError("Telegram command must look like /recap")
+        payload = settings.get("__cliptora_trigger_event")
+        simulated = not isinstance(payload, dict) or payload.get("origin") != "telegram"
+        if simulated:
+            test_chat_id = settings.get("test_chat_id")
+            if type(test_chat_id) is not int or test_chat_id not in allowed:
+                raise ValueError(
+                    "Manual Telegram execution requires Test Chat ID to be in Allowed Telegram Chat IDs"
+                )
+            manual_text = str(
+                settings.get("manual_test_message") or f"{command} Test"
+            ).strip()
+            if (
+                settings.get("match_mode") != "any"
+                and not re.match(
+                    rf"^{re.escape(command)}(?:@[A-Za-z0-9_]+)?(?:\s+.*)?$",
+                    manual_text,
+                    re.IGNORECASE | re.DOTALL,
+                )
+            ):
+                manual_text = f"{command} {manual_text or 'Test'}"
+            payload = {
+                "origin": "telegram",
+                "chat_id": test_chat_id,
+                "message_id": None,
+                "update_id": None,
+                "text": manual_text,
+            }
+        chat_id = payload.get("chat_id")
+        if type(chat_id) is not int or chat_id not in allowed:
+            raise ValueError("Telegram chat is not allowed")
         text = str(payload.get("text") or "").strip()
         if settings.get("match_mode") == "any":
             film_name = text
@@ -149,7 +182,10 @@ class TelegramTriggerNode(Node):
         if not film_name or len(film_name) > 250:
             raise ValueError("Film title must contain 1 to 250 characters")
         return {
-            "trigger": {"type": "telegram", "status": "received"},
+            "trigger": {
+                "type": "telegram",
+                "status": "test" if simulated else "received",
+            },
             "chat_id": chat_id,
             "message_id": payload.get("message_id"),
             "update_id": payload.get("update_id"),

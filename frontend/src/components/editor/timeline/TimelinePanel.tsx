@@ -996,7 +996,9 @@ function ClipBar({ clip, track, zoom, onMenu, onPointerDrag, multiSelected, hasM
         const canMerge = !!clip.props?.attached_to || store.tracks.some(t => t.clips.some(c => c.props?.attached_to === clip.client_id))
         const isEmptyElement = clip.props?.empty_element === true || clip.props?.shape_kind === 'Empty Element'
         const workflowId = clip.props?.workflow_id ?? null
-        const workflowUrl = (id: number | 'new') => `/projects/${store.projectId}/workflows/${id}?element=${encodeURIComponent(clip.client_id)}`
+        const workflowUrl = (id: number | 'new') => id === 'new'
+            ? `/projects/${store.projectId}/workflows/new?element=${encodeURIComponent(clip.client_id)}`
+            : `/workflows/${id}?project=${store.projectId}&element=${encodeURIComponent(clip.client_id)}`
         const saveTimelineAndOpen = async (id: number | 'new', linkId?: number) => {
             if (!store.projectId) return
             try {

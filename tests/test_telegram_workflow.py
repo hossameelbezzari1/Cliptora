@@ -58,3 +58,27 @@ def test_telegram_command_can_run_without_argument():
         'core.telegram_trigger', node, {}, None, Path('.'),
     )
     assert result['film_name'] == '/recap'
+
+
+def test_telegram_trigger_can_run_manually_with_test_input():
+    node = _node(
+        test_chat_id=123,
+        manual_test_message='/recap Manual Film',
+    )
+    del node['settings']['__cliptora_trigger_event']
+    result = TelegramTriggerNode().execute_operation(
+        'core.telegram_trigger', node, {}, None, Path('.'),
+    )
+    assert result['trigger']['status'] == 'test'
+    assert result['chat_id'] == 123
+    assert result['film_name'] == 'Manual Film'
+
+
+def test_existing_telegram_node_gets_a_safe_manual_default():
+    node = _node(test_chat_id=123)
+    del node['settings']['__cliptora_trigger_event']
+    result = TelegramTriggerNode().execute_operation(
+        'core.telegram_trigger', node, {}, None, Path('.'),
+    )
+    assert result['trigger']['status'] == 'test'
+    assert result['film_name'] == 'Test'

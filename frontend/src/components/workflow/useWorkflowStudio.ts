@@ -35,6 +35,7 @@ export type WorkflowStudioProps = {
   projectId: number
   initialWorkflowId?: number | null
   initialName?: string
+  initialNodes?: WorkflowNode[]
   onSaved?: (workflow: WorkflowDefinition) => void | Promise<void>
   onClose: () => void
 }
@@ -229,6 +230,7 @@ export function useWorkflowStudio({
   projectId,
   initialWorkflowId = null,
   initialName = 'Untitled Workflow',
+  initialNodes = [],
   onSaved,
   onClose,
 }: WorkflowStudioProps) {
@@ -244,8 +246,8 @@ export function useWorkflowStudio({
   const [activeId, setActiveId] = useState<number | null>(null)
   const [name, setName] = useState(initialName)
 
-  const [nodes, setNodesState] = useState<WorkflowNode[]>([])
-  const nodesRef = useRef<WorkflowNode[]>([])
+  const [nodes, setNodesState] = useState<WorkflowNode[]>(() => clone(initialNodes))
+  const nodesRef = useRef<WorkflowNode[]>(clone(initialNodes))
   const [historyVersion, setHistoryVersion] = useState(0)
 
   const nodeHistory = useRef<{
@@ -969,7 +971,7 @@ export function useWorkflowStudio({
       return
     }
 
-    if (type === 'core.video_source') {
+    if (type === 'core.video_source' || type === 'core.project_context') {
       const existing = nodes.find(node => node.type === type)
 
       if (existing) {
@@ -986,7 +988,7 @@ export function useWorkflowStudio({
       type,
       when: 'always',
       retry_limit: defaultRetryLimit(type),
-      cache: true,
+      cache: type !== 'core.project_context',
       settings: structuredClone(item.settings),
       depends_on: [],
       position: position ?? {

@@ -57,6 +57,19 @@ class WorkflowController:
             project_id=project_id, db=db, user=user
         )
 
+    def global_definitions(
+        self, db: Session = Depends(wf_db), user: User = Depends(current_user),
+    ):
+        return self.service.global_definitions(db=db, user=user)
+
+    def global_definition(
+        self, definition_id: int,
+        db: Session = Depends(wf_db), user: User = Depends(current_user),
+    ):
+        return self.service.global_definition(
+            definition_id=definition_id, db=db, user=user
+        )
+
     def create_definition(
         self, project_id: int, body: DefinitionBody,
         db: Session = Depends(wf_db),
@@ -374,6 +387,8 @@ router.add_api_route("/gemini/status", controller.gemini_status, methods=["GET"]
 router.add_api_route("/ollama/status", controller.ollama_status, methods=["GET"])
 router.add_api_route("/templates", controller.templates, methods=["GET"])
 
+router.add_api_route("/definitions", controller.global_definitions, methods=["GET"])
+router.add_api_route("/definitions/{definition_id}", controller.global_definition, methods=["GET"])
 router.add_api_route("/{project_id}/definitions", controller.definitions, methods=["GET"])
 router.add_api_route("/{project_id}/definitions", controller.create_definition, methods=["POST"], status_code=201)
 router.add_api_route("/{project_id}/definitions/{definition_id}", controller.update_definition, methods=["PUT"])

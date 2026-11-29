@@ -6,6 +6,7 @@ class WorkflowResource:
     def definition(row):
         project_ids = sorted({int(link.project_id) for link in getattr(row, 'project_links', [])}) or [int(row.project_id)]
         return {"id": row.id, "name": row.name, "nodes": json.loads(row.nodes_json),
+                "project_id": row.project_id,
                 "version": row.current_version,
                 "project_ids": project_ids,
                 "updated_at": row.updated_at.isoformat() if row.updated_at else None}

@@ -18,13 +18,30 @@ def health():
 # Create only the missing credential table. Existing workflow/project tables remain intact.
 from app.core.Database import Base, engine
 from app.core.Database import SessionLocal
-from app.models import Credential, WorkflowRun
+from app.models import (
+    BrowserAccount,
+    BrowserAuditLog,
+    BrowserConnection,
+    BrowserJob,
+    Credential,
+    WorkflowRun,
+)
 from app.models.Timestamps import now
 from sqlalchemy import select
 
 @app.on_event("startup")
 def prepare_credentials():
-    Base.metadata.create_all(bind=engine, tables=[Credential.__table__], checkfirst=True)
+    Base.metadata.create_all(
+        bind=engine,
+        tables=[
+            Credential.__table__,
+            BrowserConnection.__table__,
+            BrowserAccount.__table__,
+            BrowserJob.__table__,
+            BrowserAuditLog.__table__,
+        ],
+        checkfirst=True,
+    )
 
     # Background workflow tasks are process-local.  After a service restart,
     # queued/running rows have no worker left and must not block the single-run

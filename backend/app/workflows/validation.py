@@ -31,9 +31,17 @@ from app.workflows.Catalog import NODE_TYPES
 MAX_NODES = 100
 
 
-def validate_workflow(nodes: list[dict]) -> list[dict]:
-    if not isinstance(nodes, list) or not 1 <= len(nodes) <= MAX_NODES:
+def validate_workflow(
+    nodes: list[dict],
+    *,
+    allow_empty: bool = False,
+) -> list[dict]:
+    if not isinstance(nodes, list) or len(nodes) > MAX_NODES:
         raise ValueError(f"Workflow must have 1 to {MAX_NODES} nodes")
+    if not nodes:
+        if allow_empty:
+            return []
+        raise ValueError("Add at least one node before running this workflow")
 
     by_id: dict[str, dict] = {}
 
@@ -77,6 +85,7 @@ def validate_workflow(nodes: list[dict]) -> list[dict]:
             forbidden = {
                 "api_key", "apiKey", "api_token", "secret",
                 "client_secret", "password", "access_token", "refresh_token",
+                "bot_token",
             }
             if isinstance(value, dict):
                 return any(
@@ -147,14 +156,20 @@ def validate_workflow(nodes: list[dict]) -> list[dict]:
                 f"Cache setting for {ident} must be boolean"
             )
 
+        has_side_effectful_orchestration = kind in {
+            "core.project_context",
+            "core.workflow",
+            "publish.youtube_upload",
+        }
+
         by_id[ident] = {
             "id": ident,
             "type": kind,
             "depends_on": deps,
             "settings": settings,
             "when": node.get("when", "always"),
-            "retry_limit": retry_limit,
-            "cache": node.get("cache", True),
+            "retry_limit": 0 if has_side_effectful_orchestration else retry_limit,
+            "cache": False if has_side_effectful_orchestration else node.get("cache", True),
             "position": {"x": round(x, 2), "y": round(y, 2)},
         }
 

@@ -205,6 +205,20 @@ def sync_definition_projects(
         row.project_id = min(target)
 
 
+def referenced_project_ids(nodes: list[dict[str, Any]]) -> set[int]:
+    """Projects explicitly selected by project-aware workflow nodes."""
+    result: set[int] = set()
+    for node in nodes:
+        if not isinstance(node, dict) or node.get("type") not in {
+            "core.project_context",
+        }:
+            continue
+        project_id = (node.get("settings") or {}).get("project_id")
+        if type(project_id) is int and project_id > 0:
+            result.add(project_id)
+    return result
+
+
 def view_definition(row):
     return WorkflowResource.definition(row)
 
@@ -498,8 +512,18 @@ class WorkflowService:
             raise HTTPException(422, 'Set Test Chat ID and save the workflow first')
         if chat_id not in settings.get('allowed_chat_ids', []):
             raise HTTPException(422, 'Test Chat ID must also be in Allowed Telegram Chat IDs')
-        from app.core.Config import settings as app_settings
-        token = (os.environ.get('CLIPTORA_TELEGRAM_BOT_TOKEN') or app_settings().cliptora_telegram_bot_token).strip()
+        credential_id = settings.get('credential_id')
+        if type(credential_id) is int and credential_id > 0:
+            from app.services.CredentialService import CredentialService
+            try:
+                token = str(CredentialService().resolve(
+                    db, user.id, credential_id, 'telegram'
+                ).get('bot_token') or '').strip()
+            except (HTTPException, ValueError) as exc:
+                raise HTTPException(422, 'Select a valid Telegram credential') from exc
+        else:
+            from app.core.Config import settings as app_settings
+            token = (os.environ.get('CLIPTORA_TELEGRAM_BOT_TOKEN') or app_settings().cliptora_telegram_bot_token).strip()
         if not re.fullmatch(r'[0-9]{4,15}:[A-Za-z0-9_-]{20,}', token):
             raise HTTPException(503, 'Telegram bot token is not configured')
         from app.workers.TelegramWorkflowRunner import _api, _menu
@@ -530,13 +554,33 @@ class WorkflowService:
         ).unique().all()
         return [view_definition(row) for row in rows]
 
+    def global_definitions(self, db: Session = Depends(wf_db), user: User = Depends(current_user)):
+        rows = db.scalars(
+            select(WorkflowDefinition)
+            .where(WorkflowDefinition.user_id == user.id)
+            .order_by(WorkflowDefinition.id.desc())
+        ).all()
+        return [view_definition(row) for row in rows]
+
+    def global_definition(self, definition_id: int, db: Session = Depends(wf_db), user: User = Depends(current_user)):
+        row = db.scalar(select(WorkflowDefinition).where(
+            WorkflowDefinition.id == definition_id,
+            WorkflowDefinition.user_id == user.id,
+        ))
+        if row is None:
+            raise HTTPException(404, "Workflow not found")
+        return view_definition(row)
+
     def create_definition(self, project_id: int, body: DefinitionBody, db: Session = Depends(wf_db), user: User = Depends(current_user)):
         authorize(db, project_id, user.id)
         try:
-            nodes = validate_workflow(body.nodes)
+            nodes = validate_workflow(body.nodes, allow_empty=True)
         except ValueError as exc:
             raise HTTPException(422, str(exc)) from exc
-        project_ids = body.project_ids or [project_id]
+        project_ids = sorted(
+            set(body.project_ids or [project_id])
+            | referenced_project_ids(nodes)
+        )
         row = WorkflowDefinition(user_id=user.id, project_id=project_id, name=body.name.strip(), nodes_json=json.dumps(nodes, ensure_ascii=False))
         db.add(row)
         db.flush()
@@ -550,25 +594,28 @@ class WorkflowService:
         authorize(db, project_id, user.id)
         row = owned_definition(db, definition_id, user.id, project_id)
         try:
-            nodes = validate_workflow(body.nodes)
+            nodes = validate_workflow(body.nodes, allow_empty=True)
         except ValueError as exc:
             raise HTTPException(422, str(exc)) from exc
         next_json = json.dumps(nodes, ensure_ascii=False)
         content_changed = row.name != body.name.strip() or row.nodes_json != next_json
-        links_changed = (
-            body.project_ids is not None
-            and set(body.project_ids) != {
-                link.project_id for link in row.project_links
-            }
-        )
+        current_project_ids = {
+            link.project_id for link in row.project_links
+        }
+        target_project_ids = (
+            set(body.project_ids)
+            if body.project_ids is not None
+            else set(current_project_ids)
+        ) | referenced_project_ids(nodes)
+        links_changed = target_project_ids != current_project_ids
         if not content_changed and not links_changed:
             return view_definition(row)
         if content_changed:
             row.current_version += 1
             row.name, row.nodes_json, row.updated_at = body.name.strip(), next_json, now()
             snapshot(db, row)
-        if body.project_ids is not None:
-            sync_definition_projects(db, row, body.project_ids)
+        if links_changed:
+            sync_definition_projects(db, row, sorted(target_project_ids))
         db.commit()
         db.refresh(row)
         return view_definition(row)
@@ -888,10 +935,8 @@ class WorkflowService:
             row_cred = db.scalar(select(Credential).where(Credential.id == credential_id, Credential.user_id == user.id))
             if row_cred is None:
                 raise HTTPException(422, f'Credential for node {workflow_node["id"]} is missing or inaccessible')
-            kind = workflow_node['type']
-            expected = ('gemini' if kind in ('ai.gemini', 'video.clip_voiceover_sync') or (kind in ('ai.highlights','ai.summary') and cfg.get('mode') == 'gemini')
-                        else 'ollama' if kind == 'ai.ollama' else
-                        str(cfg.get('provider') or 'openai') if kind.startswith('ai.') else None)
+            from app.workflows.Credentials import provider_for_node
+            expected = provider_for_node(workflow_node)
             if expected != row_cred.provider:
                 raise HTTPException(422, f'Credential provider does not match node {workflow_node["id"]}')
         if source_id is not None:

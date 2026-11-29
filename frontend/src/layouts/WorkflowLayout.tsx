@@ -1,5 +1,6 @@
 
 import { useState, type ReactNode } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { WorkflowTopbar } from '../components/workflow/WorkflowTopbar'
 import { ToolLibrary } from '../components/workflow/ToolLibrary'
 import { WorkflowCanvas } from '../components/workflow/WorkflowCanvas'
@@ -17,6 +18,7 @@ export function WorkflowLayout({
   children,
   studio,
 }: WorkflowLayoutProps) {
+  const navigate = useNavigate()
   const [nodeEditorOpen, setNodeEditorOpen] = useState(false)
 
   if (!studio) {
@@ -77,6 +79,7 @@ export function WorkflowLayout({
         <WorkflowNodeEditor
           studio={studio}
           onExecuteStep={studio.testStep}
+          onManageCredentials={() => navigate('/settings')}
           onClose={() => setNodeEditorOpen(false)}
         />
       )}

@@ -16,6 +16,7 @@ export function AppRouter(){return <Routes>
  <Route path="/forgot-password" element={<ForgotPage/>}/><Route path="/reset-password" element={<ResetPage/>}/>
  <Route path="/dashboard" element={<Protected><HomePage/></Protected>}/>
  <Route path="/projects/:id/editor" element={<Protected><EditorPage/></Protected>}/>
+ <Route path="/workflows/:workflowId" element={<Protected><WorkflowPage/></Protected>}/>
  <Route path="/projects/:id/workflows/:workflowId" element={<Protected><WorkflowPage/></Protected>}/>
  <Route path="/projects/:id/ai-studio" element={<Protected><AIStudioPage/></Protected>}/>
  <Route path="/profile" element={<Protected><ProfilePage/></Protected>}/>

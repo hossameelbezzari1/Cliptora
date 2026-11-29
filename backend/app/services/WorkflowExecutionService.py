@@ -168,26 +168,8 @@ class WorkflowExecutionService(WorkflowService):
                     "is missing or inaccessible",
                 )
 
-            kind = node["type"]
-
-            expected = (
-                "gemini"
-                if (
-                    kind in (
-                        "ai.gemini",
-                        "video.clip_voiceover_sync",
-                    )
-                    or (
-                        kind in ("ai.highlights", "ai.summary")
-                        and cfg.get("mode") == "gemini"
-                    )
-                )
-                else "ollama"
-                if kind == "ai.ollama"
-                else str(cfg.get("provider") or "openai")
-                if kind.startswith("ai.")
-                else None
-            )
+            from app.workflows.Credentials import provider_for_node
+            expected = provider_for_node(node)
 
             if expected != credential.provider:
                 raise HTTPException(

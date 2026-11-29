@@ -22,6 +22,7 @@ from app.models import (
 from app.workflows.MediaStorage import project_media_dir, run_media_dir
 from app.workflows.SourceSelection import SOURCE_NODE_TYPES
 from app.workflows.Validation import validate_workflow
+from app.workflows.WorkflowArtifactStore import load_artifact
 
 ACTIVE = ("queued", "running", "cancelling")
 TRIGGERS = {
@@ -39,6 +40,7 @@ def launch_external_event(
     user_id: int | None = None,
     project_id: int | None = None,
     media_id: int | None = None,
+    allow_synthetic_trigger: bool = False,
 ) -> WorkflowRun:
     """Create one queued run, transactionally checking workflow concurrency.
 
@@ -83,6 +85,25 @@ def launch_external_event(
 
     trigger_type = TRIGGERS[origin]
     roots = [node for node in nodes if node["type"] == trigger_type]
+    if origin == "timeline" and not roots and allow_synthetic_trigger:
+        used_ids = {node["id"] for node in nodes}
+        trigger_id = "project_timeline_trigger"
+        suffix = 2
+        while trigger_id in used_ids:
+            trigger_id = f"project_timeline_trigger_{suffix}"
+            suffix += 1
+        root = {
+            "id": trigger_id,
+            "type": "core.timeline_trigger",
+            "depends_on": [],
+            "settings": {"enabled": True},
+            "when": "always",
+            "retry_limit": 0,
+            "cache": False,
+            "position": {"x": 0, "y": 0},
+        }
+        nodes.append(root)
+        roots = [root]
     if len(roots) != 1 or roots[0]["depends_on"]:
         raise HTTPException(422, f"Workflow needs exactly one root {trigger_type} node")
     root = roots[0]
@@ -188,12 +209,21 @@ def timeline_render_result(db: Session, run: WorkflowRun) -> dict[str, Any] | No
     for node in reversed(nodes):
         if node.get("type") not in {"video.remix_render", "video.render"}:
             continue
+        data = load_artifact(
+            run_id=run.id,
+            node_id=node["id"],
+            user_id=run.user_id,
+            project_id=run.project_id,
+        )
+        # Legacy runs stored JSON beside the workflow workspace. Keep this
+        # fallback while current executions use the MySQL artifact store.
         artifact = workspace / f"{node['id']}.json"
-        if not artifact.is_file():
-            continue
-        try:
-            data = json.loads(artifact.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
+        if data is None and artifact.is_file():
+            try:
+                data = json.loads(artifact.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                data = None
+        if not isinstance(data, dict):
             continue
         details = data.get("render") or {}
         path_str = details.get("video_path") or data.get("video_path")

@@ -17,3 +17,7 @@ from .AutomationCommand import AutomationCommand
 from .AutomationBinding import AutomationBinding
 from .AutomationRun import AutomationRun
 from .Credential import Credential
+from .BrowserConnection import BrowserConnection
+from .BrowserAccount import BrowserAccount
+from .BrowserJob import BrowserJob
+from .BrowserAuditLog import BrowserAuditLog

@@ -143,6 +143,10 @@ const brandFiles: Record<string, string> = {
   ollama: '/icons/nodes/ollama.svg',
   qwen: '/icons/nodes/qwen.svg',
   translategemma: '/icons/nodes/translategemma.svg',
+  youtube: '/icons/nodes/youtube.png',
+  tiktok: '/icons/nodes/tiktok.png',
+  instagram: '/icons/nodes/instagram.png',
+  facebook: '/icons/nodes/facebook.png',
 }
 
 /**
@@ -395,6 +399,7 @@ export function NodeIcon({
           width: safeSize,
           height: safeSize,
           flexShrink: 0,
+          objectFit: 'contain',
         }}
         onError={() => setBroken(true)}
       />

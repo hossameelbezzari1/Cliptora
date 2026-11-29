@@ -10,7 +10,6 @@ import {
 } from 'react'
 import {
   ArrowRight,
-  Check,
   ChevronDown,
   ChevronRight,
   Copy,
@@ -30,7 +29,6 @@ import type { WorkflowRun } from '../workflowTypes'
 import { getNodeUI } from '../nodeRegistry'
 import {
   formatJSON,
-  getObject,
   lightButton,
   titleize,
 } from './WorkflowNodeFields'

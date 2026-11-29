@@ -102,6 +102,55 @@ export function EditorPage() {
     return () => window.clearTimeout(timer)
   }, [dirty, project, save])
 
+  // Workflow runs can publish a rendered video into this timeline from a
+  // different page (for example Telegram -> Project -> linked workflow).
+  // Refresh only a clean editor so an external render can never overwrite
+  // unsaved local timeline changes.
+  useEffect(() => {
+    if (!project) return
+    let cancelled = false
+    let checking = false
+    const refreshPublishedRender = async () => {
+      if (checking || saving.current) return
+      const before = useEditor.getState()
+      if (before.dirty !== lastSave.current) return
+      checking = true
+      try {
+        const remoteProject = await api<Project>(`/projects/${projectId}`)
+        const current = useEditor.getState()
+        if (cancelled || saving.current || current.dirty !== lastSave.current || remoteProject.revision <= current.revision) return
+        const [timeline, media] = await Promise.all([
+          api<Timeline>(`/projects/${projectId}/timeline`),
+          api<MediaAsset[]>(`/projects/${projectId}/media`),
+        ])
+        const latest = useEditor.getState()
+        if (cancelled || saving.current || latest.dirty !== lastSave.current || timeline.revision <= latest.revision) return
+        const playhead = latest.playhead
+        const selectedClipId = latest.selectedClipId
+        const selectedTrackId = latest.selectedTrackId
+        hydrate(projectId, timeline)
+        setMedia(media)
+        const refreshed = useEditor.getState()
+        refreshed.setPlayhead(playhead)
+        if (selectedTrackId && refreshed.tracks.some(track => track.client_id === selectedTrackId)) refreshed.selectTrack(selectedTrackId)
+        if (selectedClipId && refreshed.tracks.some(track => track.clips.some(clip => clip.client_id === selectedClipId))) refreshed.selectClip(selectedClipId)
+        lastSave.current = refreshed.dirty
+        setProject(remoteProject)
+        setSaveStatus('saved')
+      } catch {
+        // A background refresh is best-effort. Normal load/save errors remain
+        // visible, while a temporary polling failure is retried on next tick.
+      } finally {
+        checking = false
+      }
+    }
+    const timer = window.setInterval(() => { void refreshPublishedRender() }, 2500)
+    return () => {
+      cancelled = true
+      window.clearInterval(timer)
+    }
+  }, [project, projectId, hydrate, setMedia])
+
   const playing = useEditor(s => s.playing)
   useEffect(() => {
     if (!playing) return

@@ -59,6 +59,33 @@ type Credential = {
   provider: string
 }
 
+type ProjectOption = {
+  id: number
+  name: string
+}
+
+type WorkflowOption = {
+  id: number
+  name: string
+}
+
+type ProjectElementOption = {
+  id: string
+  label: string
+  workflowId: number
+}
+
+type TimelineOptionResponse = {
+  tracks: Array<{
+    name: string
+    clips: Array<{
+      client_id: string
+      name: string
+      props?: { workflow_id?: unknown }
+    }>
+  }>
+}
+
 type ModelOption = {
   id: string
   label: string
@@ -981,9 +1008,16 @@ export function WorkflowSchemaParameters({
       : '')
     : node.type === 'ai.chat_model' ? (['openai','gemini','ollama'].includes(configuredProvider) ? configuredProvider : 'openai')
     : catalog?.credentials?.[0] ?? ''
+  const browserCredential = ['youtube', 'tiktok', 'instagram'].includes(provider)
 
   const [credentials, setCredentials] = useState<Credential[]>([])
   const [credentialsError, setCredentialsError] = useState('')
+  const [projects, setProjects] = useState<ProjectOption[]>([])
+  const [projectsError, setProjectsError] = useState('')
+  const [projectElements, setProjectElements] = useState<ProjectElementOption[]>([])
+  const [projectElementsError, setProjectElementsError] = useState('')
+  const [workflowOptions, setWorkflowOptions] = useState<WorkflowOption[]>([])
+  const [workflowOptionsError, setWorkflowOptionsError] = useState('')
   const [credentialName, setCredentialName] =
     useState('My AI Connection')
   const [apiSecret, setApiSecret] = useState('')
@@ -1063,6 +1097,14 @@ export function WorkflowSchemaParameters({
   const isSource = catalog?.source_picker === true
 
   const isScheduleTrigger = /schedule|cron/i.test(node.type)
+  const showsProjectPicker =
+    node.type === 'core.project_context'
+  const showsWorkflowPicker = node.type === 'core.workflow'
+  const selectedProjectId =
+    typeof settings.project_id === 'number' && settings.project_id > 0
+      ? settings.project_id
+      : studio?.projectId ?? 0
+  const needsWorkflowOptions = showsWorkflowPicker || showsProjectPicker
 
   const refreshCredentials = useCallback(async () => {
     if (!provider) return
@@ -1089,7 +1131,7 @@ export function WorkflowSchemaParameters({
     setModels([])
     setModelsError('')
 
-    if (!localAIProvider && (!credentialId || !provider)) {
+    if (provider === 'telegram' || browserCredential || (!localAIProvider && (!credentialId || !provider))) {
       setLoadingModels(false)
       return
     }
@@ -1155,11 +1197,73 @@ export function WorkflowSchemaParameters({
     localAIModelSource,
     localAIProvider,
     provider,
+    browserCredential,
   ])
 
   useEffect(() => {
     void refreshCredentials()
   }, [refreshCredentials])
+
+  useEffect(() => {
+    if (!showsProjectPicker) return
+    let active = true
+    void api<ProjectOption[]>('/projects')
+      .then(rows => {
+        if (!active) return
+        setProjects(rows)
+        setProjectsError('')
+      })
+      .catch(error => {
+        if (!active) return
+        setProjectsError(error instanceof Error ? error.message : String(error))
+      })
+    return () => { active = false }
+  }, [showsProjectPicker])
+
+  useEffect(() => {
+    if (!needsWorkflowOptions) return
+    let active = true
+    void api<WorkflowOption[]>('/workflows/definitions')
+      .then(rows => {
+        if (!active) return
+        setWorkflowOptions(rows)
+        setWorkflowOptionsError('')
+      })
+      .catch(error => {
+        if (!active) return
+        setWorkflowOptionsError(error instanceof Error ? error.message : String(error))
+      })
+    return () => { active = false }
+  }, [needsWorkflowOptions])
+
+  useEffect(() => {
+    if (!showsProjectPicker || selectedProjectId < 1) return
+    let active = true
+    setProjectElements([])
+    void api<TimelineOptionResponse>(`/projects/${selectedProjectId}/timeline`)
+      .then(timeline => {
+        if (!active) return
+        const options = timeline.tracks.flatMap(track =>
+          track.clips.flatMap(clip => {
+            const workflowId = clip.props?.workflow_id
+            return typeof workflowId === 'number' && workflowId > 0
+              ? [{
+                id: clip.client_id,
+                workflowId,
+                label: `${track.name} — ${clip.name}`,
+              }]
+              : []
+          }),
+        )
+        setProjectElements(options)
+        setProjectElementsError('')
+      })
+      .catch(error => {
+        if (!active) return
+        setProjectElementsError(error instanceof Error ? error.message : String(error))
+      })
+    return () => { active = false }
+  }, [selectedProjectId, showsProjectPicker])
 
   useEffect(() => {
     void refreshModels()
@@ -1189,7 +1293,9 @@ export function WorkflowSchemaParameters({
           data:
             provider === 'ollama'
               ? { base_url: apiSecret.trim() }
-              : { api_key: apiSecret.trim() },
+              : provider === 'telegram'
+                ? { bot_token: apiSecret.trim() }
+                : { api_key: apiSecret.trim() },
         }),
       })
 
@@ -1320,6 +1426,8 @@ export function WorkflowSchemaParameters({
         !hidden.has(name) &&
         !name.startsWith('__'),
     )
+    .filter(name => !(showsProjectPicker && (name === 'project_id' || name === 'element_id')))
+    .filter(name => !(showsWorkflowPicker && name === 'workflow_id'))
     .filter(
       name =>
         !actions.length ||
@@ -1435,6 +1543,86 @@ export function WorkflowSchemaParameters({
         />
       )}
 
+      {showsProjectPicker && (
+        <section className="space-y-3">
+          <Label>Project</Label>
+          <select
+            aria-label="Workflow project"
+            className={control}
+            value={
+              typeof settings.project_id === 'number' && settings.project_id > 0
+                ? settings.project_id
+                : 0
+            }
+            onChange={event => {
+              if (studio) {
+                studio.updateSelectedSettings({
+                  project_id: Number(event.target.value),
+                  element_id: '',
+                })
+              } else {
+                onChange('project_id', Number(event.target.value))
+              }
+            }}
+          >
+            <option value={0}>
+              {studio
+                ? `Current workflow project${projects.find(item => item.id === studio.projectId)?.name ? ` — ${projects.find(item => item.id === studio.projectId)?.name}` : ''}`
+                : 'Current workflow project'}
+            </option>
+            {projects
+              .filter(item => item.id !== studio?.projectId)
+              .map(item => (
+                <option key={item.id} value={item.id}>{item.name}</option>
+              ))}
+          </select>
+          {projectsError && <p className="text-xs text-red-600 dark:text-red-300">{projectsError}</p>}
+
+          <Label>Linked Timeline element</Label>
+          <select
+            aria-label="Linked Timeline element"
+            className={control}
+            value={typeof settings.element_id === 'string' ? settings.element_id : ''}
+            onChange={event => onChange('element_id', event.target.value)}
+          >
+            <option value="">Project context only…</option>
+            {projectElements.map(item => (
+              <option key={item.id} value={item.id}>
+                {item.label} — {workflowOptions.find(workflow => workflow.id === item.workflowId)?.name ?? `Workflow #${item.workflowId}`}
+              </option>
+            ))}
+          </select>
+          {projectElements.length === 0 && !projectElementsError && (
+            <p className="text-xs text-[#777]">No Timeline elements linked to a workflow were found in this project.</p>
+          )}
+          {projectElementsError && <p className="text-xs text-red-600 dark:text-red-300">{projectElementsError}</p>}
+        </section>
+      )}
+
+      {showsWorkflowPicker && (
+        <section className="space-y-3">
+          <Label>Workflow</Label>
+          <select
+            aria-label="Sub-workflow"
+            className={control}
+            value={
+              typeof settings.workflow_id === 'number' && settings.workflow_id > 0
+                ? settings.workflow_id
+                : 0
+            }
+            onChange={event => onChange('workflow_id', Number(event.target.value))}
+          >
+            <option value={0}>Select a workflow…</option>
+            {workflowOptions
+              .filter(item => item.id !== studio?.activeId)
+              .map(item => (
+                <option key={item.id} value={item.id}>{item.name}</option>
+              ))}
+          </select>
+          {workflowOptionsError && <p className="text-xs text-red-600 dark:text-red-300">{workflowOptionsError}</p>}
+        </section>
+      )}
+
       {provider && (
         <section className="space-y-3">
           <Label>Credential</Label>
@@ -1443,9 +1631,9 @@ export function WorkflowSchemaParameters({
             credentialId === null ? (
             <button
               type="button"
-              onClick={() =>
-                setConnectOpen(previous => !previous)
-              }
+              onClick={() => browserCredential
+                ? onManageCredentials?.()
+                : setConnectOpen(previous => !previous)}
               className="inline-flex max-w-full items-center gap-2 rounded-xl border border-[#e1e1e4] bg-white px-3.5 py-2.5 text-left text-[14px] text-[#2e2e2e] transition hover:bg-[#f8f8fa] dark:border-[#414753] dark:bg-cl-dark-panel dark:text-white dark:hover:bg-[#283244]"
             >
               <KeyRound
@@ -1457,6 +1645,10 @@ export function WorkflowSchemaParameters({
                 Connect to{' '}
                 {provider === 'gemini'
                   ? 'Google Gemini (PaLM) API'
+                  : provider === 'telegram'
+                    ? 'Telegram Bot'
+                    : browserCredential
+                      ? `${provider[0].toUpperCase()}${provider.slice(1)} account`
                   : `${provider.toUpperCase()} API`}
               </span>
             </button>
@@ -1519,10 +1711,12 @@ export function WorkflowSchemaParameters({
                   type="button"
                   className="font-medium text-violet-600 dark:text-violet-300"
                   onClick={() =>
-                    setConnectOpen(previous => !previous)
+                    browserCredential
+                      ? onManageCredentials?.()
+                      : setConnectOpen(previous => !previous)
                   }
                 >
-                  {connectOpen ? 'Cancel' : '+ Connect'}
+                  {browserCredential ? '+ Connect in Settings' : connectOpen ? 'Cancel' : '+ Connect'}
                 </button>
               )}
 
@@ -1537,7 +1731,7 @@ export function WorkflowSchemaParameters({
             )}
           </div>
 
-          {connectOpen && (
+          {connectOpen && !browserCredential && (
             <div className="space-y-3 rounded-xl border border-[#e4e4e6] p-3 dark:border-[#414753]">
               <input
                 className={control}
@@ -1554,6 +1748,8 @@ export function WorkflowSchemaParameters({
                 aria-label={
                   provider === 'ollama'
                     ? 'Base URL'
+                    : provider === 'telegram'
+                      ? 'Telegram bot token'
                     : 'API key'
                 }
                 type={
@@ -1565,6 +1761,8 @@ export function WorkflowSchemaParameters({
                 placeholder={
                   provider === 'ollama'
                     ? 'Ollama base URL'
+                    : provider === 'telegram'
+                      ? 'Telegram bot token'
                     : 'API key'
                 }
                 value={apiSecret}

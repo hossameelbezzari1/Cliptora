@@ -10,6 +10,7 @@ import threading
 import time
 import uuid
 
+from contextlib import contextmanager
 from dataclasses import dataclass
 from urllib.parse import urlsplit
 
@@ -90,6 +91,47 @@ class BrowserSessionService:
         self._lock = threading.RLock()
         self._live: dict[str, _Live] = {}
 
+    @staticmethod
+    def _driver_alive(driver: object) -> bool:
+        """Return False when Chrome/ChromeDriver was closed outside the UI."""
+        try:
+            service = getattr(driver, "service", None)
+            process = getattr(service, "process", None)
+            if process is not None and process.poll() is not None:
+                return False
+            return bool(driver.window_handles)
+        except Exception:
+            return False
+
+    @staticmethod
+    def _dispose(session: _Live) -> None:
+        try:
+            session.driver.quit()
+        except Exception:
+            pass
+        finally:
+            shutil.rmtree(
+                session.profile_path,
+                ignore_errors=True,
+            )
+
+    def _owner_has_live_session(self, user_id: int) -> bool:
+        """Reap manually closed browsers before enforcing one active capture."""
+        stale: list[_Live] = []
+        active = False
+        with self._lock:
+            for capture_id, session in list(self._live.items()):
+                if session.owner_id != user_id:
+                    continue
+                if self._driver_alive(session.driver):
+                    active = True
+                    continue
+                self._live.pop(capture_id, None)
+                stale.append(session)
+        for session in stale:
+            self._dispose(session)
+        return active
+
     def _get(
         self,
         user_id: int,
@@ -140,17 +182,14 @@ class BrowserSessionService:
                 "Invalid connection name",
             )
 
-        with self._lock:
-            if any(
-                session.owner_id == user_id
-                for session in self._live.values()
-            ):
-                raise HTTPException(
-                    409,
-                    "Close your active browser session "
-                    "before opening another",
-                )
+        if self._owner_has_live_session(user_id):
+            raise HTTPException(
+                409,
+                "Close your active browser session "
+                "before opening another",
+            )
 
+        with self._lock:
             from selenium import webdriver
             from selenium.webdriver.chrome.options import Options
 
@@ -517,6 +556,51 @@ class BrowserSessionService:
 
         driver.refresh()
 
+    @contextmanager
+    def restored_driver(
+        self,
+        provider: str,
+        snapshot: dict,
+        *,
+        visible: bool = False,
+    ):
+        """Open an isolated browser from an encrypted, owner-checked snapshot.
+
+        Workflow publishing uses this bounded context instead of registering a
+        long-lived interactive capture. The temporary profile is always
+        removed, including when the website rejects or interrupts an upload.
+        """
+        _desktop_only()
+        if provider not in SITES:
+            raise ValueError("Unsupported browser provider")
+
+        from selenium import webdriver
+        from selenium.webdriver.chrome.options import Options
+
+        path = tempfile.mkdtemp(prefix="cliptora_workflow_browser_")
+        opts = Options()
+        opts.add_argument(f"--user-data-dir={path}")
+        opts.add_argument("--no-first-run")
+        opts.add_argument("--disable-default-apps")
+        opts.add_argument("--window-size=1440,1000")
+        if not visible:
+            opts.add_argument("--headless=new")
+
+        driver = None
+        try:
+            driver = webdriver.Chrome(options=opts)
+            driver.set_page_load_timeout(45)
+            driver.set_script_timeout(30)
+            self._restore(driver, provider, snapshot)
+            yield driver
+        finally:
+            if driver is not None:
+                try:
+                    driver.quit()
+                except Exception:
+                    pass
+            shutil.rmtree(path, ignore_errors=True)
+
     def close(
         self,
         user_id: int,
@@ -533,15 +617,7 @@ class BrowserSessionService:
                 None,
             )
 
-        try:
-            session.driver.quit()
-        except Exception:
-            pass
-        finally:
-            shutil.rmtree(
-                session.profile_path,
-                ignore_errors=True,
-            )
+        self._dispose(session)
 
         return {"closed": True}
 

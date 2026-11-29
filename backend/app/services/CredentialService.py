@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 import urllib.error
 import urllib.request
 from urllib.parse import urlsplit
@@ -14,8 +15,9 @@ from sqlalchemy.orm import Session
 from app.core.Encryption import encrypt, decrypt
 from app.models import Credential
 
-BROWSER_PROVIDERS = {"tiktok", "instagram", "youtube"}
-API_PROVIDERS = {"gemini", "openai", "ollama"}
+BROWSER_PROVIDERS = {"tiktok", "instagram", "youtube", "facebook"}
+API_PROVIDERS = {"gemini", "openai", "ollama", "telegram"}
+MODEL_PROVIDERS = {"gemini", "openai", "ollama"}
 
 
 class CredentialService:
@@ -48,6 +50,20 @@ class CredentialService:
                     data.get("allow_paid_actions") is True
                 ),
             }
+
+        if provider == "telegram":
+            if set(data) - {"bot_token"}:
+                raise ValueError("Only bot_token is accepted for Telegram")
+            token = data.get("bot_token")
+            if (
+                not isinstance(token, str)
+                or not re.fullmatch(
+                    r"[0-9]{4,15}:[A-Za-z0-9_-]{20,}",
+                    token.strip(),
+                )
+            ):
+                raise ValueError("A valid Telegram bot token is required")
+            return {"bot_token": token.strip()}
 
         if set(data) - {"base_url"}:
             raise ValueError("Only base_url is accepted for Ollama")
@@ -107,7 +123,40 @@ class CredentialService:
             .order_by(Credential.id.desc())
         ).all()
 
-        return [self.view(row) for row in rows]
+        from app.models import BrowserAccount
+
+        accounts = {
+            item.credential_id: item
+            for item in db.scalars(
+                select(BrowserAccount).where(
+                    BrowserAccount.user_id == user_id,
+                    BrowserAccount.credential_id.is_not(None),
+                )
+            ).all()
+        }
+        result = []
+        for row in rows:
+            item = self.view(row)
+            account = accounts.get(row.id)
+            if account is not None:
+                item.update({
+                    "browser_account_id": account.id,
+                    "connection_id": account.connection_id,
+                    "account_id": account.external_account_id,
+                    "account_name": account.account_name,
+                    "username": account.username,
+                    "avatar_url": account.avatar_url,
+                    "channel_id": account.channel_id or None,
+                    "channel_name": account.channel_name,
+                    "session_status": account.session_status,
+                    "active": account.is_active,
+                    "last_verified_at": (
+                        account.last_verified_at.isoformat()
+                        if account.last_verified_at else None
+                    ),
+                })
+            result.append(item)
+        return result
 
     def get_owned(
         self,
@@ -172,11 +221,11 @@ class CredentialService:
             row.name = name.strip()
 
         if data is not None:
-            if row.auth_type == "browser_session":
+            if row.auth_type in {"browser_session", "browser_bridge"}:
                 raise HTTPException(
                     422,
-                    "Browser snapshots can only be updated "
-                    "by local Selenium capture",
+                    "Browser connections can only be updated "
+                    "through their connection manager",
                 )
 
             try:
@@ -274,6 +323,18 @@ class CredentialService:
     ):
         row = self.get_owned(db, user_id, ident)
 
+        self.ensure_not_used(db, user_id, ident)
+        db.delete(row)
+        db.commit()
+
+    def ensure_not_used(
+        self,
+        db: Session,
+        user_id: int,
+        ident: int,
+    ) -> None:
+        """Reject credential removal while a saved workflow still references it."""
+
         from app.models import WorkflowDefinition
 
         for workflow in db.scalars(
@@ -301,9 +362,6 @@ class CredentialService:
                     "Credential is still used by a workflow",
                 )
 
-        db.delete(row)
-        db.commit()
-
     def resolve(
         self,
         db: Session,
@@ -315,7 +373,7 @@ class CredentialService:
 
         if (
             row.provider != provider
-            or row.auth_type == "browser_session"
+            or row.auth_type in {"browser_session", "browser_bridge"}
         ):
             raise ValueError(
                 "Selected credential has the wrong "
@@ -333,7 +391,7 @@ class CredentialService:
         row = self.get_owned(db, user_id, ident)
 
         if (
-            row.provider not in API_PROVIDERS
+            row.provider not in MODEL_PROVIDERS
             or row.auth_type == "browser_session"
         ):
             raise HTTPException(

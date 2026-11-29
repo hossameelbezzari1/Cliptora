@@ -24,6 +24,9 @@ from app.http.controllers.CredentialsController import (
 from app.http.controllers.WorkflowExternalController import (
     router as workflow_external_router,
 )
+from app.http.controllers.BrowserBridgeController import (
+    router as browser_bridge_router,
+)
 
 from app.core.Security import current_user
 from app.workflows.ListNodes import get_nodes, get_families
@@ -45,6 +48,7 @@ for child in (
     workflow_router,
     credentials_router,
     workflow_external_router,
+    browser_bridge_router,
 ):
     router.include_router(child)
 

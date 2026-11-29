@@ -199,7 +199,6 @@ export function WorkflowNodesTree({
 }
 
 const FRAME_KEY = '__cliptora_ui_frame_id'
-const labelKey = '__cliptora_ui_label'
 const typedConnectionKey = '__cliptora_ui_target_handles'
 const connectionKey = '__cliptora_ui_source_handles'
 const edgeLabelKey = '__cliptora_ui_edge_labels'

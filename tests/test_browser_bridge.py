@@ -1,0 +1,184 @@
+from __future__ import annotations
+
+import json
+import hashlib
+import hmac
+import time
+import uuid
+from pathlib import Path
+
+import pytest
+from fastapi import HTTPException
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session
+from sqlalchemy.pool import StaticPool
+
+from app.core.Database import Base
+from app.core.Encryption import encrypt
+from app.models import (
+    BrowserAccount,
+    BrowserAuditLog,
+    BrowserConnection,
+    BrowserJob,
+    Credential,
+    User,
+)
+from app.services.BrowserBridgeService import (
+    DOMAINS,
+    OPERATIONS,
+    BrowserBridgeService,
+    PairingStore,
+)
+from app.workflows.Registry import node_metadata
+
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+@pytest.fixture()
+def bridge_db():
+    engine = create_engine(
+        "sqlite+pysqlite:///:memory:",
+        connect_args={"check_same_thread": False},
+        poolclass=StaticPool,
+    )
+    Base.metadata.create_all(
+        engine,
+        tables=[
+            User.__table__, Credential.__table__, BrowserConnection.__table__,
+            BrowserAccount.__table__, BrowserJob.__table__, BrowserAuditLog.__table__,
+        ],
+    )
+    with Session(engine) as db:
+        db.add(User(
+            id=1, email="bridge@example.test", display_name="Bridge Test",
+            password_hash="not-used",
+        ))
+        db.add(BrowserConnection(
+            id="11111111-1111-4111-8111-111111111111", user_id=1,
+            name="Test Chrome", installation_id="test-installation-001",
+            encrypted_secret=encrypt({"pairing_secret": "s" * 48}), status="online",
+        ))
+        db.commit()
+        yield db
+
+
+def test_multiple_accounts_and_channels_create_reference_credentials(bridge_db):
+    service = BrowserBridgeService()
+    connection = bridge_db.get(BrowserConnection, "11111111-1111-4111-8111-111111111111")
+    rows = service.register_accounts(bridge_db, connection, "youtube", [
+        {"account_id": "google-a", "account_name": "Account A", "channel_id": "UC-one", "channel_name": "Channel One", "verified": True},
+        {"account_id": "google-a", "account_name": "Account A", "channel_id": "UC-two", "channel_name": "Channel Two", "verified": True},
+    ])
+
+    assert [row["channel_id"] for row in rows] == ["UC-one", "UC-two"]
+    assert len({row["credential_id"] for row in rows}) == 2
+    credentials = bridge_db.query(Credential).all()
+    assert len(credentials) == 2
+    assert all(row.auth_type == "browser_bridge" for row in credentials)
+
+
+def test_dispatch_is_idempotent_sequential_per_platform_and_parallel_between_platforms(bridge_db):
+    service = BrowserBridgeService()
+    common = dict(
+        db=bridge_db, user_id=1,
+        connection_id="11111111-1111-4111-8111-111111111111",
+        parameters={}, node_id="test", timeout_seconds=120,
+    )
+    first = service.create_job(
+        **common, provider="youtube", operation="get_my_videos",
+        idempotency_key="same-request",
+    )
+    duplicate = service.create_job(
+        **common, provider="youtube", operation="get_my_videos",
+        idempotency_key="same-request",
+    )
+    second = service.create_job(
+        **common, provider="youtube", operation="get_video",
+        idempotency_key="second-youtube",
+    )
+    instagram = service.create_job(
+        **common, provider="instagram", operation="get_account",
+        idempotency_key="first-instagram",
+    )
+
+    assert duplicate.id == first.id
+    dispatched = service.next_jobs(
+        bridge_db,
+        bridge_db.get(BrowserConnection, "11111111-1111-4111-8111-111111111111"),
+    )
+    assert {row.id for row in dispatched} == {first.id, instagram.id}
+    bridge_db.refresh(second)
+    assert second.state == "queued"
+
+
+def test_hmac_auth_rejects_replay_and_media_token_tampering(bridge_db):
+    service = BrowserBridgeService()
+    connection_id = "11111111-1111-4111-8111-111111111111"
+    timestamp = int(time.time())
+    nonce = uuid.uuid4().hex
+    signature = hmac.new(
+        ("s" * 48).encode(), f"{connection_id}:{timestamp}:{nonce}".encode(), hashlib.sha256
+    ).hexdigest()
+
+    assert service.authenticate(bridge_db, connection_id, timestamp, nonce, signature).id == connection_id
+    with pytest.raises(HTTPException) as replay:
+        service.authenticate(bridge_db, connection_id, timestamp, nonce, signature)
+    assert replay.value.status_code == 409
+
+    job = BrowserJob(id=str(uuid.uuid4()), user_id=1)
+    token = service.media_token(job, 120)
+    service.validate_media_token(job, token)
+    with pytest.raises(HTTPException):
+        service.validate_media_token(job, token[:-1] + ("0" if token[-1] != "0" else "1"))
+
+
+def test_pairing_codes_are_one_time_and_case_insensitive():
+    store = PairingStore()
+    code = store.issue(12, "My Chrome")
+
+    assert store.consume(code.lower()) == (12, "My Chrome")
+    with pytest.raises(HTTPException) as reused:
+        store.consume(code)
+    assert reused.value.status_code == 422
+
+
+def test_social_publish_nodes_are_discoverable_and_browser_backed():
+    metadata = node_metadata()
+    expected = {
+        "publish.youtube_upload": "youtube",
+        "publish.tiktok_upload": "tiktok",
+        "publish.instagram_upload_reel": "instagram",
+        "publish.facebook_upload_video": "facebook",
+    }
+
+    for node_type, provider in expected.items():
+        node = metadata[node_type]
+        assert node["credentials"] == [provider]
+        assert node["settings"]["connection_method"] in {
+            "browser_bridge", "browser_session"
+        }
+
+
+def test_operation_and_domain_allowlists_cover_each_platform():
+    for provider in ("youtube", "tiktok", "instagram", "facebook"):
+        assert "discover_accounts" in OPERATIONS[provider]
+        assert "verify_account" in OPERATIONS[provider]
+        assert DOMAINS[provider]
+        assert all(domain.endswith((".com", ".google")) for domain in DOMAINS[provider])
+
+
+def test_extension_is_manifest_v3_without_cookie_or_remote_code_permissions():
+    manifest = json.loads((ROOT / "extension" / "manifest.json").read_text("utf-8"))
+    assert manifest["manifest_version"] == 3
+    assert manifest["background"]["type"] == "module"
+    assert "cookies" not in manifest["permissions"]
+
+    source = "\n".join(
+        path.read_text("utf-8")
+        for path in (ROOT / "extension").rglob("*.js")
+    )
+    assert "eval(" not in source
+    assert "new Function" not in source
+    assert "chrome.cookies" not in source
+    assert "document.cookie" not in source

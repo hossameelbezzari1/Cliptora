@@ -8,6 +8,21 @@ from app.services.CredentialService import CredentialService
 _owner: ContextVar[int|None] = ContextVar('cliptora_workflow_owner',default=None)
 _active: ContextVar[tuple[str,dict]|None] = ContextVar('cliptora_workflow_credentials',default=None)
 
+def provider_for_node(node:dict)->str|None:
+    settings=node.get('settings') or {}
+    node_type=str(node.get('type') or '')
+    if node_type in ('ai.gemini', 'video.clip_voiceover_sync'):return 'gemini'
+    if node_type=='ai.ollama':return 'ollama'
+    if node_type in ('ai.openai','ai.agent'):return 'openai'
+    if node_type=='core.telegram_trigger':return 'telegram'
+    if node_type.startswith('publish.youtube_'):return 'youtube'
+    if node_type.startswith('publish.tiktok_'):return 'tiktok'
+    if node_type.startswith('publish.instagram_'):return 'instagram'
+    if node_type.startswith('publish.facebook_'):return 'facebook'
+    if node_type in ('ai.highlights','ai.summary') and settings.get('mode')=='gemini':return 'gemini'
+    if node_type.startswith('ai.'):return str(settings.get('provider') or 'openai').lower()
+    return None
+
 @contextmanager
 def execution_owner(user_id:int):
     token=_owner.set(user_id)
@@ -18,16 +33,7 @@ def execution_owner(user_id:int):
 def bind_for_node(node:dict):
     settings=node.get('settings') or {}
     ident=settings.get('credential_id')
-    node_type=str(node.get('type') or '')
-    if node_type in ('ai.gemini', 'video.clip_voiceover_sync'):provider='gemini'
-    elif node_type=='ai.ollama':provider='ollama'
-    elif node_type in ('ai.openai','ai.agent'):provider='openai'
-    elif node_type in ('ai.highlights','ai.summary') and (settings.get('mode')=='gemini'):
-        provider='gemini'
-    elif node_type.startswith('ai.'):
-        provider=str(settings.get('provider') or 'openai').lower()
-    else:
-        provider=None
+    provider=provider_for_node(node)
     if ident is None:
         token=_active.set(None)
         try:yield
@@ -35,7 +41,15 @@ def bind_for_node(node:dict):
         return
     user_id=_owner.get()
     if user_id is None:raise ValueError('Credential execution requires an authenticated workflow owner')
-    if type(ident) is not int or ident<1 or provider not in ('gemini','openai','ollama'):
+    if provider in ('youtube','tiktok','instagram','facebook'):
+        # Browser credentials are decrypted only by the publishing node after
+        # it validates ownership and provider. Never expose their snapshot as
+        # an API-key-style active credential.
+        token=_active.set(None)
+        try:yield
+        finally:_active.reset(token)
+        return
+    if type(ident) is not int or ident<1 or provider not in ('gemini','openai','ollama','telegram'):
         raise ValueError('Invalid credential reference or node provider')
     with SessionLocal() as db:
         value=CredentialService().resolve(db,user_id,ident,provider)
