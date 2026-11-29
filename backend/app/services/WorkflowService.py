@@ -47,7 +47,7 @@ from app.core.Database import Base, SessionLocal, engine, get_db
 
 from app.core.Security import current_user
 
-from app.models import MediaAsset, User
+from app.models import MediaAsset, Project, User
 
 from app.workflows.Validation import execution_nodes, validate_workflow
 from app.workflows.Catalog import preset_templates, tool_catalog
@@ -81,7 +81,13 @@ def ensure_schema() -> None:
         if _schema_ready:
             return
         try:
-            tables = [WorkflowDefinition.__table__, WorkflowSource.__table__, WorkflowRun.__table__, WorkflowVersion.__table__]
+            tables = [
+                WorkflowDefinition.__table__,
+                WorkflowProjectLink.__table__,
+                WorkflowSource.__table__,
+                WorkflowRun.__table__,
+                WorkflowVersion.__table__,
+            ]
             Base.metadata.create_all(bind=engine, tables=tables, checkfirst=True)
             columns = {column["name"] for column in inspect(engine).get_columns("workflow_definitions")}
             if "current_version" not in columns:
@@ -94,6 +100,38 @@ def ensure_schema() -> None:
             for table in tables:
                 if not inspect(engine).has_table(table.name):
                     raise RuntimeError(f"Missing table {table.name}")
+            # Existing definitions were project-owned. Backfill one link for
+            # each row so the migration is lossless and immediately usable.
+            with SessionLocal() as session:
+                existing = {
+                    (workflow_id, project_id)
+                    for workflow_id, project_id in session.execute(
+                        select(
+                            WorkflowProjectLink.workflow_id,
+                            WorkflowProjectLink.project_id,
+                        )
+                    )
+                }
+                projects = {
+                    (project_id, owner_id)
+                    for project_id, owner_id in session.execute(
+                        select(Project.id, Project.owner_id)
+                    )
+                }
+                for definition in session.scalars(
+                    select(WorkflowDefinition)
+                ):
+                    key = (definition.id, definition.project_id)
+                    if (
+                        key not in existing
+                        and (definition.project_id, definition.user_id) in projects
+                    ):
+                        session.add(WorkflowProjectLink(
+                            workflow_id=definition.id,
+                            project_id=definition.project_id,
+                            user_id=definition.user_id,
+                        ))
+                session.commit()
         except Exception as exc:
             raise HTTPException(status_code=503, detail="Workflow DB unavailable. Start MySQL and check DATABASE_URL / cliptora_v2") from exc
         _schema_ready = True
@@ -108,6 +146,63 @@ def authorize(db: Session, project_id: int, user_id: int) -> None:
 
 def owner(db: Session, model: Any, identifier: int, user_id: int, project_id: int):
     return WorkflowRepository(db).owned(model, identifier, user_id, project_id)
+
+
+def owned_definition(
+    db: Session,
+    identifier: int,
+    user_id: int,
+    project_id: int,
+) -> WorkflowDefinition:
+    """Authorize a workflow through its project link, not its legacy owner."""
+    row = db.scalar(
+        select(WorkflowDefinition)
+        .join(
+            WorkflowProjectLink,
+            WorkflowProjectLink.workflow_id == WorkflowDefinition.id,
+        )
+        .where(
+            WorkflowDefinition.id == identifier,
+            WorkflowDefinition.user_id == user_id,
+            WorkflowProjectLink.user_id == user_id,
+            WorkflowProjectLink.project_id == project_id,
+        )
+    )
+    if row is None:
+        raise HTTPException(404, "Workflow not found in this project")
+    return row
+
+
+def sync_definition_projects(
+    db: Session,
+    row: WorkflowDefinition,
+    project_ids: list[int],
+) -> None:
+    target = set(project_ids)
+    owned = set(db.scalars(
+        select(Project.id).where(
+            Project.owner_id == row.user_id,
+            Project.id.in_(target),
+        )
+    ).all())
+    if owned != target:
+        raise HTTPException(404, "One or more projects were not found")
+
+    current = {
+        link.project_id: link
+        for link in list(row.project_links)
+    }
+    for project_id, link in current.items():
+        if project_id not in target:
+            db.delete(link)
+    for project_id in target - current.keys():
+        db.add(WorkflowProjectLink(
+            workflow_id=row.id,
+            project_id=project_id,
+            user_id=row.user_id,
+        ))
+    if row.project_id not in target:
+        row.project_id = min(target)
 
 
 def view_definition(row):
@@ -351,8 +446,14 @@ def enqueue_run(row: WorkflowRun, background: BackgroundTasks, db: Session) -> N
         from app.jobs.RunWorkflow import RunWorkflowJob
         background.add_task(RunWorkflowJob().execute, row.id)
 
-from app.models import WorkflowDefinition, WorkflowSource, WorkflowRun, WorkflowVersion
-from app.http.requests.WorkflowRequest import BrowserDevCommand, BrowserDevStart, DefinitionBody, StartRun
+from app.models import (
+    WorkflowDefinition,
+    WorkflowProjectLink,
+    WorkflowRun,
+    WorkflowSource,
+    WorkflowVersion,
+)
+from app.http.requests.WorkflowRequest import BrowserDevCommand, BrowserDevStart, DefinitionBody, StartRun, TelegramTestRequest
 from app.repositories.WorkflowRepository import WorkflowRepository
 
 
@@ -383,9 +484,50 @@ class WorkflowService:
     def templates(self, user: User = Depends(current_user)):
         return preset_templates()
 
+    def test_telegram(self, project_id: int, definition_id: int, body: TelegramTestRequest,
+                      db: Session = Depends(wf_db), user: User = Depends(current_user)):
+        authorize(db, project_id, user.id)
+        row = owned_definition(db, definition_id, user.id, project_id)
+        nodes = validate_workflow(json.loads(row.nodes_json))
+        node = next((item for item in nodes if item['id'] == body.node_id and item['type'] == 'core.telegram_trigger'), None)
+        if node is None:
+            raise HTTPException(404, 'Telegram trigger node not found')
+        settings = node.get('settings') or {}
+        chat_id = settings.get('test_chat_id')
+        if type(chat_id) is not int or chat_id == 0:
+            raise HTTPException(422, 'Set Test Chat ID and save the workflow first')
+        if chat_id not in settings.get('allowed_chat_ids', []):
+            raise HTTPException(422, 'Test Chat ID must also be in Allowed Telegram Chat IDs')
+        from app.core.Config import settings as app_settings
+        token = (os.environ.get('CLIPTORA_TELEGRAM_BOT_TOKEN') or app_settings().cliptora_telegram_bot_token).strip()
+        if not re.fullmatch(r'[0-9]{4,15}:[A-Za-z0-9_-]{20,}', token):
+            raise HTTPException(503, 'Telegram bot token is not configured')
+        from app.workers.TelegramWorkflowRunner import _api, _menu
+        data = {'chat_id': chat_id, 'text': str(settings.get('test_message') or 'CLIPTORA bot is connected.')[:3900]}
+        markup = _menu(settings)
+        if markup:
+            data['reply_markup'] = markup
+        try:
+            result = _api(token, 'sendMessage', data)
+        except RuntimeError as exc:
+            raise HTTPException(502, str(exc)) from None
+        return {'sent': True, 'chat_id': chat_id, 'message_id': result.get('message_id') if isinstance(result, dict) else None}
+
     def definitions(self, project_id: int, db: Session = Depends(wf_db), user: User = Depends(current_user)):
         authorize(db, project_id, user.id)
-        rows = db.scalars(select(WorkflowDefinition).where(WorkflowDefinition.user_id == user.id, WorkflowDefinition.project_id == project_id).order_by(WorkflowDefinition.id.desc())).all()
+        rows = db.scalars(
+            select(WorkflowDefinition)
+            .join(
+                WorkflowProjectLink,
+                WorkflowProjectLink.workflow_id == WorkflowDefinition.id,
+            )
+            .where(
+                WorkflowDefinition.user_id == user.id,
+                WorkflowProjectLink.user_id == user.id,
+                WorkflowProjectLink.project_id == project_id,
+            )
+            .order_by(WorkflowDefinition.id.desc())
+        ).unique().all()
         return [view_definition(row) for row in rows]
 
     def create_definition(self, project_id: int, body: DefinitionBody, db: Session = Depends(wf_db), user: User = Depends(current_user)):
@@ -394,9 +536,11 @@ class WorkflowService:
             nodes = validate_workflow(body.nodes)
         except ValueError as exc:
             raise HTTPException(422, str(exc)) from exc
+        project_ids = body.project_ids or [project_id]
         row = WorkflowDefinition(user_id=user.id, project_id=project_id, name=body.name.strip(), nodes_json=json.dumps(nodes, ensure_ascii=False))
         db.add(row)
         db.flush()
+        sync_definition_projects(db, row, project_ids)
         snapshot(db, row)
         db.commit()
         db.refresh(row)
@@ -404,18 +548,29 @@ class WorkflowService:
 
     def update_definition(self, project_id: int, definition_id: int, body: DefinitionBody, db: Session = Depends(wf_db), user: User = Depends(current_user)):
         authorize(db, project_id, user.id)
-        row = owner(db, WorkflowDefinition, definition_id, user.id, project_id)
+        row = owned_definition(db, definition_id, user.id, project_id)
         try:
             nodes = validate_workflow(body.nodes)
         except ValueError as exc:
             raise HTTPException(422, str(exc)) from exc
         next_json = json.dumps(nodes, ensure_ascii=False)
-        if row.name == body.name.strip() and row.nodes_json == next_json:
+        content_changed = row.name != body.name.strip() or row.nodes_json != next_json
+        links_changed = (
+            body.project_ids is not None
+            and set(body.project_ids) != {
+                link.project_id for link in row.project_links
+            }
+        )
+        if not content_changed and not links_changed:
             return view_definition(row)
-        row.current_version += 1
-        row.name, row.nodes_json, row.updated_at = body.name.strip(), next_json, now()
-        snapshot(db, row)
+        if content_changed:
+            row.current_version += 1
+            row.name, row.nodes_json, row.updated_at = body.name.strip(), next_json, now()
+            snapshot(db, row)
+        if body.project_ids is not None:
+            sync_definition_projects(db, row, body.project_ids)
         db.commit()
+        db.refresh(row)
         return view_definition(row)
 
     @staticmethod
@@ -430,7 +585,7 @@ class WorkflowService:
     def start_browser_dev(self, project_id: int, definition_id: int, body: BrowserDevStart,
                           db: Session = Depends(wf_db), user: User = Depends(current_user)):
         authorize(db, project_id, user.id)
-        row = owner(db, WorkflowDefinition, definition_id, user.id, project_id)
+        row = owned_definition(db, definition_id, user.id, project_id)
         _, browser_node = self._browser_dev_nodes(row, body.browser_node_id)
         cfg = browser_node.get("settings") or {}
         from app.workflows.nodes.Browser import _positive, _public_url
@@ -464,14 +619,14 @@ class WorkflowService:
     def browser_dev_status(self, project_id: int, definition_id: int,
                            db: Session = Depends(wf_db), user: User = Depends(current_user)):
         authorize(db, project_id, user.id)
-        owner(db, WorkflowDefinition, definition_id, user.id, project_id)
+        owned_definition(db, definition_id, user.id, project_id)
         session = browser_dev_sessions.get((user.id, project_id, definition_id))
         return session.state() if session is not None else {"status": "inactive", "history": []}
 
     def execute_browser_dev_command(self, project_id: int, definition_id: int, body: BrowserDevCommand,
                                     db: Session = Depends(wf_db), user: User = Depends(current_user)):
         authorize(db, project_id, user.id)
-        row = owner(db, WorkflowDefinition, definition_id, user.id, project_id)
+        row = owned_definition(db, definition_id, user.id, project_id)
         by_id, browser_node = self._browser_dev_nodes(row, body.browser_node_id)
         commands_node = by_id.get(body.commands_node_id)
         if (
@@ -498,17 +653,18 @@ class WorkflowService:
     def close_browser_dev(self, project_id: int, definition_id: int,
                           db: Session = Depends(wf_db), user: User = Depends(current_user)):
         authorize(db, project_id, user.id)
-        owner(db, WorkflowDefinition, definition_id, user.id, project_id)
+        owned_definition(db, definition_id, user.id, project_id)
         result = browser_dev_sessions.close((user.id, project_id, definition_id))
         return result or {"status": "inactive", "history": []}
 
     def duplicate_definition(self, project_id: int, definition_id: int, db: Session = Depends(wf_db), user: User = Depends(current_user)):
         authorize(db, project_id, user.id)
-        source = owner(db, WorkflowDefinition, definition_id, user.id, project_id)
+        source = owned_definition(db, definition_id, user.id, project_id)
         row = WorkflowDefinition(user_id=user.id, project_id=project_id,
                                  name=f"{source.name} (copy)"[:160], nodes_json=source.nodes_json)
         db.add(row)
         db.flush()
+        sync_definition_projects(db, row, [project_id])
         snapshot(db, row)
         db.commit()
         db.refresh(row)
@@ -516,23 +672,21 @@ class WorkflowService:
 
     def definition_versions(self, project_id: int, definition_id: int, db: Session = Depends(wf_db), user: User = Depends(current_user)):
         authorize(db, project_id, user.id)
-        owner(db, WorkflowDefinition, definition_id, user.id, project_id)
+        owned_definition(db, definition_id, user.id, project_id)
         rows = db.scalars(select(WorkflowVersion).where(
             WorkflowVersion.workflow_id == definition_id,
             WorkflowVersion.user_id == user.id,
-            WorkflowVersion.project_id == project_id,
         ).order_by(WorkflowVersion.version.desc())).all()
         return [{"id": item.id, "version": item.version, "name": item.name,
                  "nodes": json.loads(item.nodes_json), "created_at": item.created_at.isoformat()} for item in rows]
 
     def restore_version(self, project_id: int, definition_id: int, version: int, db: Session = Depends(wf_db), user: User = Depends(current_user)):
         authorize(db, project_id, user.id)
-        row = owner(db, WorkflowDefinition, definition_id, user.id, project_id)
+        row = owned_definition(db, definition_id, user.id, project_id)
         old = db.scalar(select(WorkflowVersion).where(
             WorkflowVersion.workflow_id == definition_id,
             WorkflowVersion.version == version,
             WorkflowVersion.user_id == user.id,
-            WorkflowVersion.project_id == project_id,
         ))
         if old is None:
             raise HTTPException(404, "Workflow version not found")
@@ -544,7 +698,7 @@ class WorkflowService:
 
     def delete_definition(self, project_id: int, definition_id: int, db: Session = Depends(wf_db), user: User = Depends(current_user)):
         authorize(db, project_id, user.id)
-        row = owner(db, WorkflowDefinition, definition_id, user.id, project_id)
+        row = owned_definition(db, definition_id, user.id, project_id)
         db.delete(row)
         db.commit()
 
@@ -674,7 +828,7 @@ class WorkflowService:
                             headers={"Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff"})
     def start_run(self, project_id: int, body: StartRun, background: BackgroundTasks, db: Session = Depends(wf_db), user: User = Depends(current_user)):
         authorize(db, project_id, user.id)
-        definition = owner(db, WorkflowDefinition, body.workflow_id, user.id, project_id)
+        definition = owned_definition(db, body.workflow_id, user.id, project_id)
 
         # Serialize starts for one workflow definition.  The row lock closes
         # the race where two near-simultaneous POST requests both check before
@@ -683,7 +837,6 @@ class WorkflowService:
             select(WorkflowDefinition.id).where(
                 WorkflowDefinition.id == definition.id,
                 WorkflowDefinition.user_id == user.id,
-                WorkflowDefinition.project_id == project_id,
             ).with_for_update()
         ).scalar_one()
 

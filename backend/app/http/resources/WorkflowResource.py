@@ -4,8 +4,10 @@ import json
 class WorkflowResource:
     @staticmethod
     def definition(row):
+        project_ids = sorted({int(link.project_id) for link in getattr(row, 'project_links', [])}) or [int(row.project_id)]
         return {"id": row.id, "name": row.name, "nodes": json.loads(row.nodes_json),
                 "version": row.current_version,
+                "project_ids": project_ids,
                 "updated_at": row.updated_at.isoformat() if row.updated_at else None}
 
     @staticmethod

@@ -213,8 +213,6 @@ export function WorkflowAudioPreview({
     [result],
   )
 
-  // An actual result should not cause an unnecessary
-  // fallback API request, even when no audio is found.
   const hasResult = result !== undefined && result !== null
 
   useEffect(() => {
@@ -226,7 +224,6 @@ export function WorkflowAudioPreview({
     setApiItems([])
 
     if (
-      hasResult ||
       typeof projectId !== 'number' ||
       typeof runId !== 'number'
     ) {
@@ -276,11 +273,35 @@ export function WorkflowAudioPreview({
   }, [
     projectId,
     runId,
-    hasResult,
     refreshKey,
   ])
 
-  const items = hasResult ? outputItems : apiItems
+  const items = useMemo(() => {
+    if (!outputItems.length) return apiItems
+    if (!apiItems.length) return outputItems
+
+    const inventoryByFilename = new Map(
+      apiItems.map(item => [item.filename.toLowerCase(), item]),
+    )
+
+    return outputItems.map(item => {
+      const inventory = inventoryByFilename.get(
+        item.filename.toLowerCase(),
+      )
+
+      if (!inventory) return item
+
+      return {
+        ...item,
+        id: inventory.id,
+        url: inventory.url,
+        size_bytes: inventory.size_bytes,
+        format: inventory.format,
+        mime_type: inventory.mime_type,
+        node_id: inventory.node_id || item.node_id,
+      }
+    })
+  }, [apiItems, outputItems])
 
   const visible = useMemo(
     () => items.filter(
@@ -308,7 +329,7 @@ export function WorkflowAudioPreview({
           {visible.length}
         </span>
 
-        {!hasResult && typeof runId === 'number' && (
+        {typeof runId === 'number' && (
           <button
             type="button"
             title="Refresh audio"
@@ -425,7 +446,7 @@ export function WorkflowAudioPreview({
                   key={url}
                   data-cliptora-run-audio
                   controls
-                  preload="metadata"
+                  preload="none"
                   src={url}
                   aria-label={`Play ${item.filename}`}
                   className={`mt-3 block w-full ${

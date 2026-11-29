@@ -462,6 +462,17 @@ def _manifest(outputs: dict[str, Any], path: str) -> dict:
     return result
 
 
+def _include_original_audio(manifest: dict, cfg: dict) -> bool:
+    """A dedicated audio-policy node overrides the render checkbox."""
+    policy = manifest.get('audio_policy')
+    if (
+        isinstance(policy, dict)
+        and policy.get('include_original_audio') is False
+    ):
+        return False
+    return bool(cfg.get('include_audio', True))
+
+
 def _clip_seconds(clip: dict) -> float:
     value = clip.get('timeline_duration')
     if value is not None:
@@ -833,7 +844,7 @@ def _preview_timeline(manifest: dict, workdir: Path, cfg: dict) -> dict[str, Any
     if group_voiceovers:
         issues.append('Legacy per-group voiceovers are not supported in per-clip browser preview')
 
-    source_audio = bool(cfg.get('include_audio', True))
+    source_audio = _include_original_audio(manifest, cfg)
     original_volume = _num(cfg.get('original_audio_volume', 0.18), 'Original audio volume', 0, 1)
     return {
         'mode': 'browser',
@@ -1562,7 +1573,7 @@ class VideoRemixNode(Node):
         height -= height % 2
 
         audio = bool(
-            cfg.get('include_audio', True)
+            _include_original_audio(manifest, cfg)
             and any(s.get('codec_type') == 'audio' for s in streams)
         )
 
@@ -2088,8 +2099,8 @@ def _preview_timeline(
         "invalid_voiceovers": invalid,
         "issues": issues,
         "ready": not issues,
-        "include_original_audio": bool(
-            cfg.get("include_audio", True)
+        "include_original_audio": _include_original_audio(
+            manifest, cfg
         ),
         "original_audio_volume": _num(
             cfg.get("original_audio_volume", 0.18),

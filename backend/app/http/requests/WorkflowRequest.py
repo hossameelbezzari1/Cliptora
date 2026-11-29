@@ -21,6 +21,7 @@ NODE_ID_PATTERN = r"^[A-Za-z][A-Za-z0-9_-]{0,47}$"
 class DefinitionBody(BaseModel):
     name: str = Field(min_length=2, max_length=160)
     nodes: list[dict[str, Any]]
+    project_ids: list[int] | None = Field(default=None, min_length=1)
 
 
 class StartRun(BaseModel):
@@ -95,3 +96,7 @@ class BrowserDevCommand(BaseModel):
         pattern=NODE_ID_PATTERN
     )
     command_index: int = Field(ge=0, le=99)
+
+
+class TelegramTestRequest(BaseModel):
+    node_id: str = Field(pattern=NODE_ID_PATTERN)

@@ -64,10 +64,13 @@ $script:node = $null
 $script:backendProcess = $null
 $script:frontendProcess = $null
 $script:schedulerProcess = $null
+$script:telegramProcess = $null
+$script:telegramConfigured = $false
 
 $script:nextBackendAttempt = [datetime]::MinValue
 $script:nextFrontendAttempt = [datetime]::MinValue
 $script:nextSchedulerAttempt = [datetime]::MinValue
+$script:nextTelegramAttempt = [datetime]::MinValue
 
 $script:exitCode = 0
 
@@ -354,7 +357,52 @@ function Configure-Environment {
 
     $env:FRONTEND_ORIGIN = $script:frontendUrl
 
+    $existingToken = [Environment]::GetEnvironmentVariable(
+        'CLIPTORA_TELEGRAM_BOT_TOKEN'
+    )
+
+    if (-not [string]::IsNullOrWhiteSpace($existingToken)) {
+        $script:telegramConfigured = $true
+    }
+
+    $envFile = Join-Path $script:backendDir '.env'
+
+    if (
+        -not $script:telegramConfigured -and
+        (Test-Path -LiteralPath $envFile -PathType Leaf)
+    ) {
+        $tokenLine = Get-Content -LiteralPath $envFile |
+            Where-Object {
+                $_ -match '^\s*CLIPTORA_TELEGRAM_BOT_TOKEN\s*='
+            } |
+            Select-Object -Last 1
+
+        if ($tokenLine) {
+            $token = ($tokenLine -split '=', 2)[1].Trim()
+
+            if (
+                $token.Length -ge 2 -and
+                (($token[0] -eq '"' -and $token[-1] -eq '"') -or
+                 ($token[0] -eq "'" -and $token[-1] -eq "'"))
+            ) {
+                $token = $token.Substring(1, $token.Length - 2)
+            }
+
+            if (-not [string]::IsNullOrWhiteSpace($token)) {
+                $env:CLIPTORA_TELEGRAM_BOT_TOKEN = $token
+                $script:telegramConfigured = $true
+            }
+        }
+    }
+
     Success 'Environment configured'
+
+    if ($script:telegramConfigured) {
+        Success 'Telegram bot configured'
+    }
+    else {
+        Warning 'Telegram bot token not configured; worker disabled'
+    }
 }
 
 # ==================================================
@@ -680,6 +728,38 @@ function Start-Scheduler {
 }
 
 # ==================================================
+# TELEGRAM WORKFLOW RUNNER
+# ==================================================
+
+function Start-Telegram {
+
+    if (-not $script:telegramConfigured) {
+        return
+    }
+
+    Step 'Starting Telegram Workflow Runner...'
+
+    try {
+        $script:telegramProcess = Start-Process `
+            -FilePath $script:python `
+            -ArgumentList '-u -m app.workers.TelegramWorkflowRunner' `
+            -WorkingDirectory $script:backendDir `
+            -NoNewWindow `
+            -PassThru
+
+        Success "Telegram Runner PID: $($script:telegramProcess.Id)"
+    }
+    catch {
+        $script:telegramProcess = $null
+        Warning "Telegram Runner error: $($_.Exception.Message)"
+    }
+
+    $script:nextTelegramAttempt = (
+        [datetime]::UtcNow.AddSeconds(10)
+    )
+}
+
+# ==================================================
 # SOURCE WATCHER
 # ==================================================
 
@@ -722,11 +802,17 @@ function Restart-PythonServices {
         -Name 'FastAPI' `
         -Process $script:backendProcess
 
+    Stop-ProcessTree `
+        -Name 'Telegram Workflow Runner' `
+        -Process $script:telegramProcess
+
     $script:schedulerProcess = $null
     $script:backendProcess = $null
+    $script:telegramProcess = $null
 
     Start-Backend
     Start-Scheduler
+    Start-Telegram
 
     Success 'Python services restarted'
 }
@@ -762,6 +848,10 @@ try {
 
     Require-File (
         Join-Path $script:workersDir 'ScheduleRunner.py'
+    )
+
+    Require-File (
+        Join-Path $script:workersDir 'TelegramWorkflowRunner.py'
     )
 
     Require-File (
@@ -806,6 +896,7 @@ try {
     Start-Backend
     Start-Frontend
     Start-Scheduler
+    Start-Telegram
 
     Write-Host ''
     Write-Host '==================================================' `
@@ -922,6 +1013,22 @@ try {
 
             Start-Scheduler
         }
+
+        # ----------------------------------------------
+        # Recover Telegram Workflow Runner
+        # ----------------------------------------------
+
+        if (
+            $script:telegramConfigured -and
+            -not $sourcePending -and
+            -not (Test-Running $script:telegramProcess) -and
+            $currentTime -ge $script:nextTelegramAttempt
+        ) {
+
+            Warning 'Telegram Runner stopped. Attempting recovery.'
+
+            Start-Telegram
+        }
     }
 }
 catch {
@@ -947,6 +1054,10 @@ finally {
     Stop-ProcessTree `
         -Name 'Schedule Runner' `
         -Process $script:schedulerProcess
+
+    Stop-ProcessTree `
+        -Name 'Telegram Workflow Runner' `
+        -Process $script:telegramProcess
 
     Stop-ProcessTree `
         -Name 'React' `

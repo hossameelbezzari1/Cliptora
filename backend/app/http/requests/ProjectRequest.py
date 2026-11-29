@@ -9,3 +9,4 @@ class ProjectIn(BaseModel):
     width: int = Field(default=1920,ge=144,le=7680)
     height: int = Field(default=1080,ge=144,le=4320)
     fps: int = Field(default=30,ge=1,le=120)
+    workflow_ids: list[int] | None = None

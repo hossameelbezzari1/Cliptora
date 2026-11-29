@@ -13,6 +13,8 @@ export type ProjectSummary = Project & {
 
 export type WorkflowSummary = WorkflowDefinition & {
   projectId: number
+  projectIds: number[]
+  projectNames: string[]
   projectName: string
   triggerType: string
   lastRun: WorkflowRun | null
@@ -41,7 +43,7 @@ export type HomeData = {
   stats: HomeStats
 }
 
-export type ProjectDraft = Pick<Project, 'name' | 'width' | 'height' | 'fps'>
+export type ProjectDraft = Pick<Project, 'name' | 'width' | 'height' | 'fps'> & { workflowIds?: number[] }
 
 export type WorkflowDraft = {
   name: string

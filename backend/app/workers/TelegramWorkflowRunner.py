@@ -24,12 +24,13 @@ from fastapi import HTTPException
 from sqlalchemy import select
 
 from app.core.Database import SessionLocal
+from app.core.Config import settings as app_settings
 from app.models import WorkflowDefinition, WorkflowRun
 from app.services.WorkflowService import ensure_schema, process_run, root_dir
 from app.services.WorkflowExternalEvents import launch_external_event
 
 log = logging.getLogger("cliptora.telegram")
-COMMAND = re.compile(r"^(/[A-Za-z][A-Za-z0-9_]{0,31})(?:@[A-Za-z0-9_]+)?\s+(.+)$", re.DOTALL)
+COMMAND = re.compile(r"^(/[A-Za-z][A-Za-z0-9_]{0,31})(?:@[A-Za-z0-9_]+)?(?:\s+.*)?$", re.DOTALL)
 
 
 def _api(token: str, method: str, data: dict[str, Any]) -> Any:
@@ -51,9 +52,33 @@ def _api(token: str, method: str, data: dict[str, Any]) -> Any:
     return result.get("result")
 
 
-def _notify(token: str, chat_id: int, message: str) -> None:
+def _menu(settings: dict[str, Any]) -> str | None:
+    rows: dict[int, list[dict[str, str]]] = {}
+    for item in settings.get("menu_items") or []:
+        if not isinstance(item, dict):
+            continue
+        label = str(item.get("label") or "").strip()[:64]
+        value = str(item.get("value") or label).strip()[:64]
+        if not label or not value:
+            continue
+        try:
+            row = max(0, min(20, int(item.get("row", len(rows)))))
+        except (TypeError, ValueError):
+            row = len(rows)
+        rows.setdefault(row, []).append({"text": label})
+    if not rows:
+        return None
+    keyboard = [rows[key][:8] for key in sorted(rows)][:20]
+    return json.dumps({"keyboard": keyboard, "resize_keyboard": True, "one_time_keyboard": False})
+
+
+def _notify(token: str, chat_id: int, message: str, settings: dict[str, Any] | None = None) -> None:
     try:
-        _api(token, "sendMessage", {"chat_id": chat_id, "text": message[:3900]})
+        data: dict[str, Any] = {"chat_id": chat_id, "text": message[:3900]}
+        markup = _menu(settings or {})
+        if markup:
+            data["reply_markup"] = markup
+        _api(token, "sendMessage", data)
     except Exception:
         log.exception("Unable to notify Telegram chat %s", chat_id)
 
@@ -79,9 +104,9 @@ def _candidate(message: dict[str, Any]) -> tuple[int, dict[str, Any]] | None:
     """A Telegram message may trigger exactly one matching saved workflow."""
     chat_id = message.get("chat", {}).get("id")
     text = str(message.get("text") or "").strip()
-    if type(chat_id) is not int or not COMMAND.match(text) or len(text) > 1000:
+    if type(chat_id) is not int or not text or len(text) > 1000:
         return None
-    matches: list[int] = []
+    matches: list[tuple[int, str]] = []
     with SessionLocal() as db:
         for definition in db.scalars(select(WorkflowDefinition)).all():
             try:
@@ -91,11 +116,20 @@ def _candidate(message: dict[str, Any]) -> tuple[int, dict[str, Any]] | None:
                     continue
                 cfg = telegram[0].get("settings") or {}
                 command = str(cfg.get("command") or "/recap").strip()
+                effective_text = text
+                for item in cfg.get("menu_items") or []:
+                    if isinstance(item, dict) and str(item.get("label") or "").strip().casefold() == text.casefold():
+                        effective_text = str(item.get("value") or text).strip()
+                        break
+                matches_message = (
+                    cfg.get("match_mode") == "any"
+                    or bool(re.match(rf"^{re.escape(command)}(?:@[A-Za-z0-9_]+)?(?:\s+.*)?$", effective_text, re.I | re.S))
+                )
                 if (cfg.get("enabled") is not True
                     or chat_id not in cfg.get("allowed_chat_ids", [])
-                    or not re.match(rf"^{re.escape(command)}(?:@[A-Za-z0-9_]+)?\s+", text, re.I)):
+                    or not matches_message):
                     continue
-                matches.append(definition.id)
+                matches.append((definition.id, effective_text))
             except (TypeError, ValueError):
                 continue
     if len(matches) > 1:
@@ -103,7 +137,14 @@ def _candidate(message: dict[str, Any]) -> tuple[int, dict[str, Any]] | None:
         return None
     if not matches:
         return None
-    return matches[0], {"chat_id": chat_id, "text": text, "message_id": message.get("message_id")}
+    workflow_id, effective_text = matches[0]
+    with SessionLocal() as db:
+        definition = db.get(WorkflowDefinition, workflow_id)
+        nodes = json.loads(definition.nodes_json) if definition else []
+        trigger = next((n for n in nodes if n.get("type") == "core.telegram_trigger"), {})
+        configured_project = (trigger.get("settings") or {}).get("project_id")
+        project_id = configured_project if type(configured_project) is int and configured_project > 0 else definition.project_id
+    return workflow_id, {"chat_id": chat_id, "text": effective_text, "original_text": text, "message_id": message.get("message_id"), "project_id": project_id}
 
 
 def _store_updates(queue: sqlite3.Connection, updates: list[dict[str, Any]]) -> None:
@@ -137,6 +178,7 @@ def _dispatch_pending(queue: sqlite3.Connection, workers: ThreadPoolExecutor, to
                 run = launch_external_event(
                     db, workflow_id=workflow_id, origin="telegram",
                     event=json.loads(payload_json),
+                    project_id=json.loads(payload_json).get("project_id"),
                 )
             queue.execute(
                 "UPDATE incoming SET state='started',run_id=? WHERE update_id=?",
@@ -148,7 +190,14 @@ def _dispatch_pending(queue: sqlite3.Connection, workers: ThreadPoolExecutor, to
                 run_workflow.delay(run.id)
             else:
                 workers.submit(process_run, run.id)
-            _notify(token, chat_id, f"CLIPTORA: Workflow #{workflow_id}, Run #{run.id} started.")
+            with SessionLocal() as db:
+                definition = db.get(WorkflowDefinition, workflow_id)
+                nodes = json.loads(definition.nodes_json) if definition else []
+                trigger = next((n for n in nodes if n.get("type") == "core.telegram_trigger"), {})
+                settings = trigger.get("settings") or {}
+            start_message = str(settings.get("start_message") or f"CLIPTORA: Workflow #{workflow_id}, Run #{run.id} started.")
+            start_message = start_message.replace('{workflow_id}', str(workflow_id)).replace('{run_id}', str(run.id))
+            _notify(token, chat_id, start_message, settings)
         except HTTPException as exc:
             if exc.status_code == 409:
                 continue  # FIFO pending until this workflow finishes.
@@ -178,7 +227,7 @@ def _report_completed(queue: sqlite3.Connection, token: str) -> None:
 
 def main() -> None:
     logging.basicConfig(level=logging.INFO)
-    token = os.environ.get("CLIPTORA_TELEGRAM_BOT_TOKEN", "").strip()
+    token = (os.environ.get("CLIPTORA_TELEGRAM_BOT_TOKEN") or app_settings().cliptora_telegram_bot_token).strip()
     if not re.fullmatch(r"[0-9]{4,15}:[A-Za-z0-9_-]{20,}", token):
         raise RuntimeError("Set CLIPTORA_TELEGRAM_BOT_TOKEN in the worker environment")
     ensure_schema()

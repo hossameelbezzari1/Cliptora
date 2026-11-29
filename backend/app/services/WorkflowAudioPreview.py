@@ -225,6 +225,17 @@ def _fallback_id(path: Path, roots: list[Path]) -> str:
     raise ValueError("Audio file outside authorized roots")
 
 
+def _generated_path_id(path: Path) -> str:
+    """ID used by Edge TTS results created before inventory scanning.
+
+    The path is never resolved from this ID. Callers still enumerate only
+    files contained by the authorized run roots, then compare the digest.
+    """
+    return hashlib.sha256(
+        str(path.resolve()).encode("utf-8")
+    ).hexdigest()[:24]
+
+
 def _category(path: Path) -> str:
     parts = {part.lower() for part in path.parts}
 
@@ -358,7 +369,81 @@ def get_audio_by_id(
         return None
 
     for info, path in scan_run_audio(workspace):
-        if info["id"] == file_id:
+        if (
+            info["id"] == file_id
+            or _generated_path_id(path) == file_id
+        ):
             return info, path
 
     return None
+
+
+def refresh_audio_urls(
+    value: Any,
+    workspace: Path,
+    project_id: int,
+    run_id: int,
+) -> Any:
+    """Return an artifact copy with run-current audio URLs.
+
+    Cached node outputs can be copied to a newer run while retaining the
+    opaque ID derived from the old path.  Resolve entries only against the
+    authorized run inventory, then replace their URL with the current ID.
+    """
+    inventory = scan_run_audio(workspace)
+    if not inventory:
+        return value
+
+    by_path = {
+        str(path.resolve()).lower(): info
+        for info, path in inventory
+    }
+    by_name: dict[str, list[dict[str, Any]]] = {}
+
+    for info, path in inventory:
+        by_name.setdefault(path.name.lower(), []).append(info)
+
+    base = (
+        f"/api/v1/workflows/{project_id}/runs/{run_id}/audios"
+    )
+
+    def rewrite(current: Any) -> Any:
+        if isinstance(current, list):
+            return [rewrite(item) for item in current]
+
+        if not isinstance(current, dict):
+            return current
+
+        result = {
+            key: rewrite(child)
+            for key, child in current.items()
+        }
+
+        raw_url = result.get("url")
+        if not isinstance(raw_url, str) or not _AUDIO_URL.search(raw_url):
+            return result
+
+        match: dict[str, Any] | None = None
+        raw_path = result.get("path")
+
+        if isinstance(raw_path, str) and raw_path.strip():
+            try:
+                match = by_path.get(
+                    str(Path(raw_path).resolve()).lower()
+                )
+            except (OSError, ValueError):
+                match = None
+
+        if match is None:
+            filename = result.get("filename")
+            if isinstance(filename, str) and Path(filename).name == filename:
+                candidates = by_name.get(filename.lower(), [])
+                if len(candidates) == 1:
+                    match = candidates[0]
+
+        if match is not None:
+            result["url"] = f'{base}/{match["id"]}'
+
+        return result
+
+    return rewrite(value)

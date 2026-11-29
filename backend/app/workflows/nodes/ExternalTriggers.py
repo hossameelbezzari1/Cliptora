@@ -76,6 +76,12 @@ class TelegramTriggerNode(Node):
                 "enabled": False,
                 "allowed_chat_ids": [],
                 "command": "/recap",
+                "match_mode": "command",
+                "test_chat_id": 0,
+                "test_message": "CLIPTORA bot is connected.",
+                "start_message": "Workflow started. Choose an option:",
+                "menu_items": [],
+                "project_id": 0,
             },
             "input_types": [],
             "output_types": ["json", "text"],
@@ -93,6 +99,28 @@ class TelegramTriggerNode(Node):
                 "type": "string", "title": "Command", "default": "/recap",
                 "description": "Example: /recap Film Title",
             },
+            "match_mode": {
+                "type": "string", "title": "Message matching", "default": "command",
+                "enum": ["command", "any"],
+                "description": "Command requires /recap. Any starts on every allowed text message.",
+            },
+            "test_chat_id": {"type": "integer", "title": "Test Chat ID", "default": 0},
+            "test_message": {"type": "string", "title": "Test Message", "default": "CLIPTORA bot is connected."},
+            "start_message": {"type": "string", "title": "Reply when workflow starts", "default": "Workflow started. Choose an option:"},
+            "menu_items": {
+                "type": "array", "title": "Dynamic Menu",
+                "items": {
+                    "type": "object",
+                    "properties": {
+                        "label": {"type": "string", "title": "Button label"},
+                        "value": {"type": "string", "title": "Message / command"},
+                        "row": {"type": "integer", "title": "Menu row", "default": 0},
+                    },
+                    "additionalProperties": False,
+                },
+                "description": "Add buttons dynamically. Buttons on the same row number appear side by side.",
+            },
+            "project_id": {"type": "integer", "title": "Run in Project ID", "default": 0, "description": "A project linked to this shared workflow."},
         }
     }
 
@@ -111,10 +139,13 @@ class TelegramTriggerNode(Node):
         if not re.fullmatch(r"/[A-Za-z][A-Za-z0-9_]{0,31}", command):
             raise ValueError("Telegram command must look like /recap")
         text = str(payload.get("text") or "").strip()
-        match = re.fullmatch(rf"{re.escape(command)}(?:@[A-Za-z0-9_]+)?\s+(.+)", text, flags=re.IGNORECASE | re.DOTALL)
-        if not match:
-            raise ValueError(f"Send {command} followed by a film title")
-        film_name = match.group(1).strip()
+        if settings.get("match_mode") == "any":
+            film_name = text
+        else:
+            match = re.fullmatch(rf"{re.escape(command)}(?:@[A-Za-z0-9_]+)?(?:\s+(.+))?", text, flags=re.IGNORECASE | re.DOTALL)
+            if not match:
+                raise ValueError(f"Send {command} followed by an optional message")
+            film_name = str(match.group(1) or command).strip()
         if not film_name or len(film_name) > 250:
             raise ValueError("Film title must contain 1 to 250 characters")
         return {

@@ -294,6 +294,31 @@ class ExecuteStepTests(unittest.TestCase):
             ).exists()
         )
 
+    def test_rebase_refreshes_audio_url_id_for_copied_voiceover(self):
+        import hashlib
+
+        old_audio = self.old / 'media' / 'audio' / 'voiceovers' / 'group_0001.mp3'
+        old_audio.parent.mkdir(parents=True)
+        old_audio.write_bytes(b'mp3')
+        old_id = hashlib.sha256(
+            str(old_audio.resolve()).encode('utf-8')
+        ).hexdigest()[:24]
+
+        result = reuse.rebase({
+            'path': str(old_audio.resolve()),
+            'url': f'/api/v1/workflows/5/runs/12/audios/{old_id}',
+        }, self.old, self.new)
+
+        new_audio = self.new / 'media' / 'audio' / 'voiceovers' / 'group_0001.mp3'
+        new_id = hashlib.sha256(
+            str(new_audio.resolve()).encode('utf-8')
+        ).hexdigest()[:24]
+        self.assertEqual(result['path'], str(new_audio.resolve()))
+        self.assertEqual(
+            result['url'],
+            f'/api/v1/workflows/5/runs/13/audios/{new_id}',
+        )
+
 if __name__ == '__main__': unittest.main()
 
 class EngineStrictTests(unittest.TestCase):

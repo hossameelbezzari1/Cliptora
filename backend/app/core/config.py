@@ -10,6 +10,7 @@ class Settings(BaseSettings):
     max_upload_mb: int = 250
     storage_dir: str = '../storage'
     frontend_origin: str = 'http://localhost:5173'
+    cliptora_telegram_bot_token: str = ''
     model_config = SettingsConfigDict(env_file=str(Path(__file__).resolve().parents[2] / '.env'), extra='ignore')
 
     @property

@@ -16,6 +16,7 @@ import {
   LoaderCircle,
   Plus,
   RefreshCw,
+  Send,
   Trash2,
   X,
 } from 'lucide-react'
@@ -989,6 +990,8 @@ export function WorkflowSchemaParameters({
   const [connectOpen, setConnectOpen] = useState(false)
   const [connecting, setConnecting] = useState(false)
   const [credentialNotice, setCredentialNotice] = useState('')
+  const [telegramTesting, setTelegramTesting] = useState(false)
+  const [telegramNotice, setTelegramNotice] = useState('')
 
   const [models, setModels] = useState<string[]>([])
   const [modelsError, setModelsError] = useState('')
@@ -2072,6 +2075,35 @@ export function WorkflowSchemaParameters({
             <Plus size={19} />
             Add Option
           </button>
+        </section>
+      )}
+
+      {node.type === 'core.telegram_trigger' && (
+        <section className="space-y-2 rounded-xl border border-violet-200 bg-violet-50/60 p-3 dark:border-violet-500/30 dark:bg-violet-500/10">
+          <button
+            type="button"
+            disabled={telegramTesting || !studio}
+            className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-violet-600 px-4 text-sm font-semibold text-white disabled:opacity-50"
+            onClick={() => void (async () => {
+              if (!studio) return
+              setTelegramTesting(true)
+              setTelegramNotice('')
+              try {
+                const definition = await studio.save()
+                if (!definition) throw new Error('Save the workflow before testing Telegram')
+                const result = await api<{ sent: boolean; chat_id: number }>(`/workflows/${studio.projectId}/definitions/${definition.id}/telegram-test`, { method: 'POST', body: JSON.stringify({ node_id: node.id }) })
+                setTelegramNotice(`Test message sent to chat ${result.chat_id}.`)
+              } catch (reason) {
+                setTelegramNotice(reason instanceof Error ? reason.message : 'Telegram test failed')
+              } finally {
+                setTelegramTesting(false)
+              }
+            })()}
+          >
+            {telegramTesting ? <LoaderCircle className="animate-spin" size={16} /> : <Send size={16} />}
+            {telegramTesting ? 'Sending…' : 'Save & send test message'}
+          </button>
+          {telegramNotice && <p className="text-xs text-violet-800 dark:text-violet-200">{telegramNotice}</p>}
         </section>
       )}
 

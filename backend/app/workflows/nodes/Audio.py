@@ -1,6 +1,7 @@
 
 from __future__ import annotations
 
+import copy
 import hashlib
 import json
 import math
@@ -8,6 +9,7 @@ import re
 from pathlib import Path
 
 from app.workflows.Node import Node
+from app.workflows.InputResolver import resolve_input_path
 from app.workflows.MediaStorage import run_media_dir
 from app.helpers import Media as media
 
@@ -28,7 +30,46 @@ class AudioNode(Node):
                 "channels": "mono",
                 "trim_enabled": False,
             },
+        },
+        "audio.remove_original": {
+            "icon": "lucide:volume-x",
+            "label": "Remove Original Audio (Keep Voice-over)",
+            "settings": {
+                "input_path": "",
+                "require_voiceover": True,
+            },
+            "input_types": ["json"],
+            "output_types": ["json"],
         }
+    }
+
+    operations["audio.remove_original"]["input_contract"] = {
+        "type": "object",
+        "properties": {
+            "clip_manifest": {
+                "type": "object",
+                "x-semantic": "clip_manifest",
+                "x-contract-version": 1,
+            },
+        },
+        "required": ["clip_manifest"],
+    }
+    operations["audio.remove_original"]["output_contract"] = {
+        "type": "object",
+        "properties": {
+            "clip_manifest": {
+                "type": "object",
+                "x-semantic": "clip_manifest",
+                "x-contract-version": 1,
+            },
+            "original_audio_removed": {"type": "boolean"},
+            "voiceovers_preserved": {"type": "integer"},
+        },
+        "required": [
+            "clip_manifest",
+            "original_audio_removed",
+            "voiceovers_preserved",
+        ],
     }
 
     operations["audio.extract"]["inputs"] = [{
@@ -92,12 +133,116 @@ class AudioNode(Node):
                 "type": "string",
                 "group": "Advanced",
             },
-        }
+        },
+        "audio.remove_original": {
+            "input_path": {
+                "type": "string",
+                "title": "Edge TTS / Clip Manifest",
+                "widget": "upstream",
+                "accepts": ["json"],
+            },
+            "require_voiceover": {
+                "type": "boolean",
+                "title": "Require Edge TTS Voice-over",
+                "default": True,
+                "description": (
+                    "Stops instead of creating a silent video when no "
+                    "generated voice-over is attached."
+                ),
+            },
+        },
     }
+
+    @staticmethod
+    def _remove_original_audio(
+        node: dict,
+        outputs: dict,
+    ) -> dict:
+        cfg = node.get("settings") or {}
+        input_path = str(cfg.get("input_path") or "").strip()
+        upstream: dict | None = None
+
+        if input_path:
+            selected = resolve_input_path(outputs, input_path)
+            if (
+                isinstance(selected, dict)
+                and isinstance(selected.get("clip_manifest"), dict)
+            ):
+                upstream = selected
+                manifest = selected["clip_manifest"]
+            else:
+                manifest = selected
+        else:
+            candidates = [
+                value
+                for value in outputs.values()
+                if (
+                    isinstance(value, dict)
+                    and isinstance(value.get("clip_manifest"), dict)
+                )
+            ]
+            if len(candidates) != 1:
+                raise ValueError(
+                    "Remove Original Audio requires exactly one connected "
+                    "Edge TTS or clip manifest output"
+                )
+            upstream = candidates[0]
+            manifest = upstream["clip_manifest"]
+
+        if (
+            not isinstance(manifest, dict)
+            or manifest.get("version") != 1
+            or not isinstance(manifest.get("groups"), list)
+        ):
+            raise ValueError(
+                "Remove Original Audio requires clip_manifest version 1"
+            )
+
+        result_manifest = copy.deepcopy(manifest)
+        voiceovers = 0
+        for group in result_manifest["groups"]:
+            if not isinstance(group, dict) or not isinstance(
+                group.get("clips"), list
+            ):
+                raise ValueError("Invalid clip manifest group")
+            if isinstance(group.get("voiceover"), dict):
+                voiceovers += 1
+            voiceovers += sum(
+                isinstance(clip, dict)
+                and isinstance(clip.get("voiceover"), dict)
+                for clip in group["clips"]
+            )
+
+        if cfg.get("require_voiceover", True) and voiceovers == 0:
+            raise ValueError(
+                "No Edge TTS voice-over is attached; refusing to mute the "
+                "original audio and create a silent video"
+            )
+
+        result_manifest["audio_policy"] = {
+            "include_original_audio": False,
+            "mode": "voiceover_only",
+            "source_node_id": str(node.get("id") or "")[:48],
+        }
+
+        result = copy.deepcopy(upstream) if upstream is not None else {}
+        result.update({
+            "clip_manifest": result_manifest,
+            "original_audio_removed": True,
+            "voiceovers_preserved": voiceovers,
+            "audio_policy": copy.deepcopy(result_manifest["audio_policy"]),
+        })
+        return result
 
     def execute_operation(
         self, operation, node, outputs, source, workdir
     ):
+        if operation == "audio.remove_original":
+            return self._remove_original_audio(node, outputs)
+
+        if operation != "audio.extract":
+            raise ValueError(f"Unsupported audio operation: {operation}")
+
         if source is None or not source.is_file():
             raise ValueError(
                 "Extract Audio requires a selected source video"

@@ -13,6 +13,7 @@ from app.services.WorkflowService import (
     File,
     Session,
     StartRun,
+    TelegramTestRequest,
     UploadFile,
     User,
     current_user,
@@ -42,6 +43,10 @@ class WorkflowController:
 
     def templates(self, user: User = Depends(current_user)):
         return self.service.templates(user=user)
+
+    def test_telegram(self, project_id: int, definition_id: int, body: TelegramTestRequest,
+                      db: Session = Depends(wf_db), user: User = Depends(current_user)):
+        return self.service.test_telegram(project_id=project_id, definition_id=definition_id, body=body, db=db, user=user)
 
     def definitions(
         self, project_id: int,
@@ -372,6 +377,7 @@ router.add_api_route("/templates", controller.templates, methods=["GET"])
 router.add_api_route("/{project_id}/definitions", controller.definitions, methods=["GET"])
 router.add_api_route("/{project_id}/definitions", controller.create_definition, methods=["POST"], status_code=201)
 router.add_api_route("/{project_id}/definitions/{definition_id}", controller.update_definition, methods=["PUT"])
+router.add_api_route("/{project_id}/definitions/{definition_id}/telegram-test", controller.test_telegram, methods=["POST"])
 router.add_api_route("/{project_id}/definitions/{definition_id}/duplicate", controller.duplicate_definition, methods=["POST"], status_code=201)
 router.add_api_route("/{project_id}/definitions/{definition_id}/versions", controller.definition_versions, methods=["GET"])
 router.add_api_route("/{project_id}/definitions/{definition_id}/versions/{version}/restore", controller.restore_version, methods=["POST"])

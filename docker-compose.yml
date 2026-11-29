@@ -49,6 +49,7 @@ services:
       CLIPTORA_WORKFLOW_ROOT: /workspace/storage/workflows
       CLIPTORA_WORKFLOW_MAX_UPLOAD_MB: ${CLIPTORA_WORKFLOW_MAX_UPLOAD_MB:-4096}
       CLIPTORA_WORKFLOW_HTTP_ALLOWED_HOSTS: ${CLIPTORA_WORKFLOW_HTTP_ALLOWED_HOSTS:-}
+      CLIPTORA_TELEGRAM_BOT_TOKEN: ${CLIPTORA_TELEGRAM_BOT_TOKEN:-}
 
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       CLIPTORA_OPENAI_MODEL: ${CLIPTORA_OPENAI_MODEL:-gpt-4o-mini}
@@ -105,6 +106,29 @@ services:
     ports:
       - "5173:5173"
 
+    depends_on:
+      backend:
+        condition: service_healthy
+
+  telegram-worker:
+    image: cliptora-backend:local
+    restart: unless-stopped
+    command:
+      - /bin/sh
+      - -c
+      - |
+        if [ -z "$$CLIPTORA_TELEGRAM_BOT_TOKEN" ]; then
+          echo "Telegram worker disabled: CLIPTORA_TELEGRAM_BOT_TOKEN is empty"
+          exec sleep infinity
+        fi
+        exec python -m app.workers.TelegramWorkflowRunner
+    environment:
+      DATABASE_URL: mysql+pymysql://root:${MYSQL_ROOT_PASSWORD:-cliptora-local-db}@mysql:3306/cliptora_v2?charset=utf8mb4
+      STORAGE_DIR: /workspace/storage
+      CLIPTORA_WORKFLOW_ROOT: /workspace/storage/workflows
+      CLIPTORA_TELEGRAM_BOT_TOKEN: ${CLIPTORA_TELEGRAM_BOT_TOKEN:-}
+    volumes:
+      - ./storage:/workspace/storage
     depends_on:
       backend:
         condition: service_healthy

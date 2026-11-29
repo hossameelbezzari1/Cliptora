@@ -49,17 +49,15 @@ export function useHomeData() {
         workflowCount: definitions.length,
         thumbnail: media.find(item => item.kind === 'image') ?? media.find(item => item.kind === 'video') ?? null,
       }))
-      const workflows: WorkflowSummary[] = rows.flatMap(({ project, definitions, runs }) => definitions.map(definition => {
-        const workflowRuns = runs.filter(run => run.workflow_id === definition.id)
-        return {
-          ...definition,
-          projectId: project.id,
-          projectName: project.name,
-          triggerType: triggerName(definition),
-          lastRun: workflowRuns[0] ?? null,
-          runCount: workflowRuns.length,
-        }
-      }))
+      const projectById = new Map(projects.map(project => [project.id, project]))
+      const definitionsById = new Map<number, WorkflowDefinition>()
+      rows.forEach(({ definitions }) => definitions.forEach(definition => definitionsById.set(definition.id, definition)))
+      const workflows: WorkflowSummary[] = [...definitionsById.values()].map(definition => {
+        const projectIds = definition.project_ids?.length ? definition.project_ids : rows.filter(row => row.definitions.some(item => item.id === definition.id)).map(row => row.project.id)
+        const workflowRuns = rows.flatMap(row => row.runs).filter(run => run.workflow_id === definition.id).sort((a,b) => b.id-a.id)
+        const projectNames = projectIds.map(id => projectById.get(id)?.name).filter((name): name is string => Boolean(name))
+        return { ...definition, projectId: projectIds[0], projectIds, projectNames, projectName: projectNames.join(', '), triggerType: triggerName(definition), lastRun: workflowRuns[0] ?? null, runCount: workflowRuns.length }
+      })
       const names = new Map(workflows.map(item => [`${item.projectId}:${item.id}`, item.name]))
       const executions = rows.flatMap(({ project, runs }) => runs.map(run => ({
         ...run,
@@ -109,7 +107,7 @@ export function useHomeData() {
   const actions = useMemo(() => ({
     saveProject(draft: ProjectDraft, id?: number) {
       return perform(`project:${id ?? 'new'}`, () => api<Project>(id ? `/projects/${id}` : '/projects', {
-        method: id ? 'PATCH' : 'POST', body: JSON.stringify(draft),
+        method: id ? 'PATCH' : 'POST', body: JSON.stringify({ ...draft, workflow_ids: draft.workflowIds, workflowIds: undefined }),
       }))
     },
     duplicateProject(id: number) {
@@ -120,18 +118,14 @@ export function useHomeData() {
     },
     async saveWorkflow(draft: WorkflowDraft, current?: WorkflowSummary) {
       return perform(`workflow:${current?.id ?? 'new'}`, async () => {
-        const targetIds = draft.projectIds.length ? draft.projectIds : [current?.projectId].filter(Boolean) as number[]
-        const saved: WorkflowDefinition[] = []
-        for (const projectId of targetIds) {
-          const editingOriginal = current && projectId === current.projectId
-          saved.push(await api<WorkflowDefinition>(editingOriginal
-            ? `/workflows/${projectId}/definitions/${current.id}`
-            : `/workflows/${projectId}/definitions`, {
-              method: editingOriginal ? 'PUT' : 'POST',
-              body: JSON.stringify({ name: draft.name, nodes: draft.nodes }),
-            }))
-        }
-        return saved
+        const projectId = current?.projectId ?? draft.projectIds[0]
+        const saved = await api<WorkflowDefinition>(current
+          ? `/workflows/${projectId}/definitions/${current.id}`
+          : `/workflows/${projectId}/definitions`, {
+            method: current ? 'PUT' : 'POST',
+            body: JSON.stringify({ name: draft.name, nodes: draft.nodes, project_ids: draft.projectIds }),
+          })
+        return [saved]
       })
     },
     duplicateWorkflow(workflow: WorkflowSummary) {

@@ -16,8 +16,8 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models import (
-    Clip, MediaAsset, Project, Track, WorkflowDefinition, WorkflowRun,
-    WorkflowSource,
+    Clip, MediaAsset, Project, Track, WorkflowDefinition, WorkflowProjectLink,
+    WorkflowRun, WorkflowSource,
 )
 from app.workflows.MediaStorage import project_media_dir, run_media_dir
 from app.workflows.SourceSelection import SOURCE_NODE_TYPES
@@ -58,8 +58,14 @@ def launch_external_event(
         raise HTTPException(404, "Workflow not found")
     if user_id is not None and definition.user_id != user_id:
         raise HTTPException(404, "Workflow not found")
-    if project_id is not None and definition.project_id != project_id:
-        raise HTTPException(404, "Workflow does not belong to this project")
+    run_project_id = project_id or definition.project_id
+    linked = db.scalar(select(WorkflowProjectLink.id).where(
+        WorkflowProjectLink.workflow_id == definition.id,
+        WorkflowProjectLink.project_id == run_project_id,
+        WorkflowProjectLink.user_id == definition.user_id,
+    ))
+    if linked is None:
+        raise HTTPException(404, "Workflow is not linked to this project")
 
     active = db.scalar(
         select(WorkflowRun.id).where(
@@ -89,24 +95,24 @@ def launch_external_event(
             raise HTTPException(422, "Timeline requires a valid source media_id")
         asset = db.scalar(select(MediaAsset).where(
             MediaAsset.id == media_id,
-            MediaAsset.project_id == definition.project_id,
+            MediaAsset.project_id == run_project_id,
         ))
         if asset is None or (asset.kind != "video" and not str(asset.mime).startswith("video/")):
             raise HTTPException(422, "Choose a video in the same CLIPTORA project")
-        safe_base = project_media_dir(definition.user_id, definition.project_id).resolve()
+        safe_base = project_media_dir(definition.user_id, run_project_id).resolve()
         source_path = Path(asset.disk_path).resolve()
         if (not source_path.is_relative_to(safe_base)
                 or not source_path.is_file() or source_path.stat().st_size < 1):
             raise HTTPException(422, "Selected project video is not accessible")
         existing = db.scalar(select(WorkflowSource).where(
             WorkflowSource.user_id == definition.user_id,
-            WorkflowSource.project_id == definition.project_id,
+            WorkflowSource.project_id == run_project_id,
             WorkflowSource.media_id == media_id,
         ).order_by(WorkflowSource.id.desc()).limit(1))
         if existing is None:
             existing = WorkflowSource(
                 user_id=definition.user_id,
-                project_id=definition.project_id,
+                project_id=run_project_id,
                 media_id=media_id,
                 filename=asset.name[:200],
                 stored_name=source_path.name[:80],
@@ -139,7 +145,7 @@ def launch_external_event(
 
     run = WorkflowRun(
         user_id=definition.user_id,
-        project_id=definition.project_id,
+        project_id=run_project_id,
         workflow_id=definition.id,
         source_id=selected_source_id,
         workflow_json=json.dumps(nodes, ensure_ascii=False),

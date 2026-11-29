@@ -18,6 +18,7 @@ from app.services.WorkflowService import (
     project_dir,
     wf_db,
 )
+from app.services.WorkflowAudioPreview import refresh_audio_urls
 from app.workflows.WorkflowArtifactStore import (
     load_artifact,
     node_records,
@@ -76,6 +77,17 @@ def read_node_artifact(
         ) from exc
 
     if value is not None:
+        workspace = (
+            project_dir(user.id, project_id)
+            / "runs"
+            / str(run_id)
+        )
+        value = refresh_audio_urls(
+            value,
+            workspace,
+            project_id,
+            run_id,
+        )
         return JSONResponse(
             value,
             headers={"Cache-Control": "private, no-store"},
@@ -101,6 +113,13 @@ def read_node_artifact(
 
     if not isinstance(value, dict):
         raise HTTPException(404, "Artifact is not a JSON object")
+
+    value = refresh_audio_urls(
+        value,
+        path.parent,
+        project_id,
+        run_id,
+    )
 
     return JSONResponse(
         value,

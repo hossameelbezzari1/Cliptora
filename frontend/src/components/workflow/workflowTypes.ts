@@ -8,7 +8,7 @@ export type WorkflowNode = {
   retry_limit?: number
   cache?: boolean
 }
-export type WorkflowDefinition = { id: number; name: string; nodes: WorkflowNode[]; version?: number; updated_at?: string }
+export type WorkflowDefinition = { id: number; name: string; nodes: WorkflowNode[]; project_ids?: number[]; version?: number; updated_at?: string }
 export type WorkflowVersion = { id: number; version: number; name: string; nodes: WorkflowNode[]; created_at: string }
 export type WorkflowTemplate = { key: string; name: string; description: string; nodes: WorkflowNode[] }
 export type WorkflowCatalogInput = {

@@ -169,7 +169,7 @@ def _rewrite_media(
     new_run_id: int,
 ) -> Any:
     if isinstance(value, dict):
-        return {
+        rewritten = {
             key: _rewrite_media(
                 item,
                 old_dir,
@@ -179,6 +179,29 @@ def _rewrite_media(
             )
             for key, item in value.items()
         }
+
+        # Cached Edge-TTS artifacts contain both a rebased absolute path and
+        # an opaque URL whose ID was derived from the old absolute path. Keep
+        # those two fields synchronized after copying media into the new run.
+        path_value = rewritten.get("path")
+        url_value = rewritten.get("url")
+        if (
+            isinstance(path_value, str)
+            and Path(path_value).is_absolute()
+            and isinstance(url_value, str)
+            and re.search(r"/audios/[a-f0-9]{24}(?:\?|$)", url_value)
+        ):
+            file_id = hashlib.sha256(
+                str(Path(path_value).resolve()).encode("utf-8")
+            ).hexdigest()[:24]
+            rewritten["url"] = re.sub(
+                r"(?<=/audios/)[a-f0-9]{24}(?=\?|$)",
+                file_id,
+                url_value,
+                count=1,
+            )
+
+        return rewritten
 
     if isinstance(value, list):
         return [

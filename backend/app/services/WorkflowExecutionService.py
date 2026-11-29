@@ -20,6 +20,7 @@ from app.services.WorkflowService import (
     authorize,
     enqueue_run,
     owner,
+    owned_definition,
     source_location,
     view_run,
     wf_db,
@@ -71,12 +72,8 @@ class WorkflowExecutionService(WorkflowService):
         user: User,
     ) -> dict[str, Any]:
 
-        definition = owner(
-            db,
-            WorkflowDefinition,
-            workflow_id,
-            user.id,
-            project_id,
+        definition = owned_definition(
+            db, workflow_id, user.id, project_id
         )
 
         # Serialize starts for the same workflow.
@@ -84,7 +81,6 @@ class WorkflowExecutionService(WorkflowService):
             select(WorkflowDefinition.id).where(
                 WorkflowDefinition.id == definition.id,
                 WorkflowDefinition.user_id == user.id,
-                WorkflowDefinition.project_id == project_id,
             ).with_for_update()
         ).scalar_one()
 
@@ -269,12 +265,8 @@ class WorkflowExecutionService(WorkflowService):
     ):
         authorize(db, project_id, user.id)
 
-        definition = owner(
-            db,
-            WorkflowDefinition,
-            body.workflow_id,
-            user.id,
-            project_id,
+        definition = owned_definition(
+            db, body.workflow_id, user.id, project_id
         )
 
         mode = body.execution_mode

@@ -9,6 +9,7 @@ from .Clip import Clip
 from .MediaAsset import MediaAsset
 from .UserLibraryItem import UserLibraryItem
 from .WorkflowDefinition import WorkflowDefinition
+from .WorkflowProjectLink import WorkflowProjectLink
 from .WorkflowSource import WorkflowSource
 from .WorkflowRun import WorkflowRun
 from .WorkflowVersion import WorkflowVersion
