@@ -6560,3 +6560,7 @@ sqlalchemy.exc.IntegrityError: (pymysql.err.IntegrityError) (1452, 'Cannot add o
 [2026-11-29 22:19:21] INFO     cliptora.http: [request:18bdf52997f1] GET /browser-bridge/connections -> 200 (135.51 ms)
 [2026-11-29 22:19:21] INFO     cliptora.http: [request:6ec6d69c35c6] GET /browser-bridge/jobs -> 200 (133.20 ms)
 [2026-11-29 22:19:21] INFO     cliptora.http: [request:7afc296c9665] GET /browser-bridge/accounts -> 200 (175.10 ms)
+[2026-11-29 22:20:13] INFO     cliptora.http: [request:643e546b4b9a] GET /projects/{project_id} -> 200 (34.58 ms)
+[2026-11-29 22:21:13] INFO     cliptora.http: [request:4c733c1bd03a] GET /projects/{project_id} -> 200 (18.06 ms)
+[2026-11-29 22:22:13] INFO     cliptora.http: [request:122c35ff6ea7] GET /projects/{project_id} -> 200 (22.29 ms)
+[2026-11-29 22:23:13] INFO     cliptora.http: [request:6ac687723107] GET /projects/{project_id} -> 200 (33.35 ms)
