@@ -4,9 +4,13 @@ from app.core.Config import settings
 from app.core.AppLogging import install_cliptora_logging
 from app.http.middleware.CSRF import CSRFMiddleware
 from app.http.Routes import router as api_router
+from app.services.BrowserBridgeService import EXPECTED_EXTENSION_ID
 
 app = FastAPI(title="Cliptora API", version="2.0.0")
-app.add_middleware(CORSMiddleware, allow_origins=[settings().frontend_origin],
+app.add_middleware(CORSMiddleware, allow_origins=[
+                       settings().frontend_origin,
+                       f"chrome-extension://{EXPECTED_EXTENSION_ID}",
+                   ],
                    allow_credentials=True, allow_methods=["GET", "POST", "PATCH", "PUT", "DELETE", "OPTIONS"],
                    allow_headers=["Content-Type", "X-CSRF-Token"])
 app.add_middleware(CSRFMiddleware)

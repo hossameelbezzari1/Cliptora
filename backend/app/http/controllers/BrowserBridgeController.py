@@ -41,6 +41,7 @@ from app.services.BrowserBridgeService import (
     browser_bridge,
     connection_view,
     job_view,
+    PROTOCOL_VERSION,
 )
 from app.services.CredentialService import CredentialService
 
@@ -289,6 +290,10 @@ async def _sender(websocket: WebSocket, connection_id: str) -> None:
                 continue
             await websocket.send_json(payload)
             sent.add(key)
+        for payload in browser_bridge.pending_commands(connection_id):
+            await websocket.send_json(payload)
+        for payload in browser_bridge.cancellation_messages(connection_id):
+            await websocket.send_json(payload)
         await asyncio.sleep(0.5)
 
 
@@ -307,8 +312,11 @@ async def websocket_bridge(websocket: WebSocket):
             connection.last_heartbeat_at = now()
             db.commit()
         await websocket.accept()
-        await websocket.send_json({"type": "connected", "connection_id": connection_id,
-                                   "server_time": int(time.time())})
+        await websocket.send_json({
+            "type": "connected", "connection_id": connection_id,
+            "server_time": int(time.time()), "protocol_version": PROTOCOL_VERSION,
+            "negotiate_capabilities": True,
+        })
     except (ValueError, HTTPException):
         await websocket.close(code=4401)
         return
@@ -319,19 +327,29 @@ async def websocket_bridge(websocket: WebSocket):
             payload = await websocket.receive_json()
             if not isinstance(payload, dict):
                 raise ValueError("Invalid Browser Bridge message")
-            with SessionLocal() as db:
-                connection = db.get(BrowserConnection, connection_id)
-                if connection is None:
-                    raise ValueError("Connection removed")
-                browser_bridge.apply_event(db, connection, payload)
+            if str(payload.get("type") or "").startswith("browser_command") or payload.get("type") == "browser_capabilities":
+                browser_bridge.rate_check(connection_id)
+                browser_bridge.apply_command_event(connection_id, payload)
+            else:
+                with SessionLocal() as db:
+                    connection = db.get(BrowserConnection, connection_id)
+                    if connection is None:
+                        raise ValueError("Connection removed")
+                    browser_bridge.apply_event(db, connection, payload)
             if payload.get("type") == "heartbeat":
                 await websocket.send_json({"type": "heartbeat_ack", "at": int(time.time())})
             elif payload.get("type") == "job_result":
                 await websocket.send_json({"type": "job_result_ack", "job_id": payload.get("job_id")})
+            elif payload.get("type") in {"browser_command_result", "browser_command_error", "browser_command_sequence_result"}:
+                await websocket.send_json({
+                    "type": "browser_command_result_ack",
+                    "command_id": payload.get("command_id"),
+                })
     except (WebSocketDisconnect, ValueError, json.JSONDecodeError):
         pass
     finally:
         sender.cancel()
+        browser_bridge.connection_lost(connection_id)
         with SessionLocal() as db:
             connection = db.get(BrowserConnection, connection_id)
             if connection:

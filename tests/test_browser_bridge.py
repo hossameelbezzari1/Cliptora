@@ -5,6 +5,7 @@ import hashlib
 import hmac
 import time
 import uuid
+import base64
 from pathlib import Path
 
 import pytest
@@ -28,6 +29,8 @@ from app.services.BrowserBridgeService import (
     OPERATIONS,
     BrowserBridgeService,
     PairingStore,
+    PROTOCOL_VERSION,
+    EXPECTED_EXTENSION_ID,
 )
 from app.workflows.Registry import node_metadata
 
@@ -182,3 +185,70 @@ def test_extension_is_manifest_v3_without_cookie_or_remote_code_permissions():
     assert "new Function" not in source
     assert "chrome.cookies" not in source
     assert "document.cookie" not in source
+    digest = hashlib.sha256(base64.b64decode(manifest["key"])).digest()[:16]
+    alphabet = "abcdefghijklmnop"
+    derived = "".join(alphabet[nibble] for byte in digest for nibble in (byte >> 4, byte & 15))
+    assert derived == EXPECTED_EXTENSION_ID
+
+
+def test_generic_command_protocol_is_strict_correlated_and_duplicate_safe():
+    service = BrowserBridgeService()
+    with pytest.raises(ValueError, match="Unsupported browser command"):
+        service.validate_command("evaluate", {"code": "alert(1)"})
+    with pytest.raises(ValueError, match="Unsupported browser command parameters"):
+        service.validate_command("click", {"target": "button", "javascript": "x"})
+
+    item = service.queue_command(
+        connection_id="connection-1", session_id="session-1", command="get_title",
+        parameters={}, allowed_hosts=["example.com"], command_id="cmd_test",
+    )
+    duplicate = service.queue_command(
+        connection_id="connection-1", session_id="session-1", command="get_title",
+        parameters={}, allowed_hosts=["example.com"], command_id="cmd_test",
+    )
+    assert duplicate is item
+    [payload] = service.pending_commands("connection-1")
+    assert payload["protocol_version"] == PROTOCOL_VERSION
+    assert payload["command_id"] == "cmd_test"
+    service.apply_command_event("connection-1", {
+        "type": "browser_command_ack", "command_id": "cmd_test",
+    })
+    service.apply_command_event("connection-1", {
+        "type": "browser_command_result", "command_id": "cmd_test",
+        "status": "completed", "result": {"title": "Example"},
+    })
+    assert service.wait_for_command(item, 100) == {"title": "Example"}
+
+
+def test_connection_loss_never_retries_ambiguous_browser_mutations():
+    service = BrowserBridgeService()
+    mutation = service.queue_command(
+        connection_id="connection-1", session_id="session-1", command="click",
+        parameters={"target": "#publish"}, allowed_hosts=["example.com"],
+    )
+    read = service.queue_command(
+        connection_id="connection-1", session_id="session-1", command="get_url",
+        parameters={}, allowed_hosts=["example.com"],
+    )
+    assert len(service.pending_commands("connection-1")) == 2
+    service.connection_lost("connection-1")
+
+    assert mutation.status == "awaiting_user_action"
+    assert mutation.error["code"] == "reconciliation_required"
+    assert read.status == "queued"
+    assert service.pending_commands("connection-1")[0]["command"] == "get_url"
+
+
+def test_command_sequences_are_validated_before_dispatch():
+    service = BrowserBridgeService()
+    item = service.queue_sequence(
+        connection_id="connection-1", session_id="session-1",
+        allowed_hosts=["example.com"], commands=[
+            {"command": "get_url", "parameters": {}},
+            {"command": "exists", "parameters": {"target": "main"}},
+        ], sequence_id="seq_test",
+    )
+    [payload] = service.pending_commands("connection-1")
+    assert payload["type"] == "browser_command_sequence"
+    assert [row["command"] for row in payload["commands"]] == ["get_url", "exists"]
+    assert item.payload["command_id"] == "seq_test"

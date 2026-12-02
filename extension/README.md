@@ -1,40 +1,45 @@
-# CLIPTORA Browser Bridge
+# CLIPTORA Browser Agent
 
-The Browser Bridge is a Manifest V3 Chrome/Edge extension that executes an
-allowlisted CLIPTORA job in the user's existing signed-in browser session. It
-does not read or export passwords, cookies, local storage, or session storage,
-and it does not accept arbitrary JavaScript from the backend.
+The Browser Agent is a Manifest V3 execution endpoint for CLIPTORA's backend
+workflow engine. It accepts only the versioned, allowlisted browser-command
+protocol, executes commands in the user's existing Chrome/Edge profile, and
+returns correlated structured results. Business decisions, selectors, loops,
+conditions, account choices, and AI planning belong in the Python backend.
 
-## Install locally
+It never exports passwords, cookies, local/session storage, or pairing secrets,
+and it does not accept JavaScript, Python, shell, DevTools, or remote code.
+
+## Local installation
 
 1. Start CLIPTORA's FastAPI backend and Vite frontend.
 2. Open `chrome://extensions` (or `edge://extensions`).
 3. Enable **Developer mode**, choose **Load unpacked**, and select this
    `extension` directory.
-4. In CLIPTORA, open **Settings & Connections → CLIPTORA Browser Bridge** and
-   create a one-time pairing code.
-5. Open the extension popup, confirm the backend URL, paste the pairing code,
-   and select **Pair extension**.
-6. Sign in to each platform in normal browser tabs, then use **Discover
-   accounts** in CLIPTORA. Complete MFA, CAPTCHA, channel selection, and any
-   platform confirmation manually when requested.
+4. Open the authenticated CLIPTORA application. The page detects the stable
+   extension ID, requests a one-time authorization ticket, and authorizes the
+   extension automatically. The extension discovers the local backend and
+   reconnects after Chrome or the backend restarts.
 
-The popup shows connection health, discovered accounts/channels, queued jobs,
-progress, logs, cancellation, and actions to open or verify an account.
+The popup is optional. It provides status, pause/cancel controls, and a manual
+pairing fallback for recovery; ordinary setup does not require opening it.
 
-## Security and execution model
+## Protocol and safety
 
-- Pairing codes expire after 10 minutes and can be used only once.
-- The backend returns a per-installation secret encrypted at rest in MySQL.
-- Every WebSocket connection uses an HMAC timestamp and one-time nonce.
-- Jobs are validated against provider, operation, domain, account, and media
-  ownership allowlists. Idempotency keys prevent duplicate backend jobs.
-- One job per platform runs at a time; different platforms may run in parallel.
-- Media uses a short-lived signed URL and Chrome's download manager. The
-  backend never sends a local filesystem path to the extension.
-- Browser Bridge credentials contain references only. They never reveal the
-  pairing secret or browser session data through credential APIs.
+- Protocol `2.0` negotiates capabilities and supports individual commands,
+  sequential batches, acknowledgement, progress, cancellation, timeout,
+  duplicate detection, and unacknowledged-result replay.
+- The backend attaches an HTTPS host allowlist to every command. The extension
+  enforces it again before navigation, scripting, downloads, or tab inspection.
+- Commands and parameters are validated against matching backend/extension
+  schemas. Unsupported operations return `unsupported_operation`; file inputs,
+  security challenges, and manual account actions return `awaiting_user_action`.
+- A disconnect never automatically retries an ambiguous mutation such as a
+  click. The backend requires state reconciliation first. Read-only commands
+  may be replayed.
+- HMAC WebSocket authentication uses a timestamp and one-time nonce. Automatic
+  authorization tickets are short-lived, one-use, and bound to the page origin,
+  page nonce, installation ID, and stable extension ID.
 
-Platform sites change frequently. If a supported UI flow cannot be verified
-safely, the job pauses with `login_required` or `awaiting_user_action` instead
-of guessing, bypassing security checks, or reporting a false success.
+The legacy platform job adapters remain available only for existing workflow
+compatibility while their backend command sequences are migrated and verified.
+They are not used by the new `browser.extension` provider.

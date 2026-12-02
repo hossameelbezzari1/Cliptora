@@ -1,4 +1,6 @@
 import { AccountManager } from './AccountManager.js'
+import { CommandExecutor } from './CommandExecutor.js'
+import { capabilities } from './CommandRegistry.js'
 
 const DEFAULT_SERVER = 'http://localhost:8100'
 const SERVER_CANDIDATES = [
@@ -29,6 +31,7 @@ export class Bridge {
     this.socket = null
     this.reconnectAttempt = 0
     this.accounts = new AccountManager(events)
+    this.commands = new CommandExecutor(events, this)
   }
 
   async setStatus(status, error = '') {
@@ -186,6 +189,7 @@ export class Bridge {
       await chrome.storage.local.set({ connectionStatus: 'connected', lastConnectedAt: new Date().toISOString() })
       await this.events.emit('connected')
       await this.queue.replayResults()
+      await this.commands.replay()
       this.heartbeat()
       void this.autoDiscoverAccounts()
     }
@@ -227,6 +231,11 @@ export class Bridge {
     if (message.type === 'job') await this.queue.enqueue(message)
     if (message.type === 'cancel_job') await this.queue.cancel(message.job_id)
     if (message.type === 'job_result_ack') await this.queue.acknowledge(message.job_id)
+    if (message.type === 'connected' && message.negotiate_capabilities) this.send(capabilities())
+    if (message.type === 'browser_command') await this.commands.handle(message)
+    if (message.type === 'browser_command_sequence') await this.commands.handleSequence(message)
+    if (message.type === 'cancel_browser_command') this.commands.cancel(message.command_id)
+    if (message.type === 'browser_command_result_ack') await this.commands.acknowledge(message.command_id)
     if (message.type === 'heartbeat_ack') {
       await chrome.storage.local.set({ lastHeartbeatAt: new Date().toISOString() })
     }

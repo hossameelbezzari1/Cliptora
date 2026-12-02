@@ -161,6 +161,8 @@ export function SettingsPage() {
 
   useEffect(() => {
     let active = true
+    const onBrowserAgent = () => { window.setTimeout(() => void refresh(), 500) }
+    window.addEventListener('cliptora-browser-agent', onBrowserAgent)
 
     void api<{ status: string }>('/health')
       .then(() => {
@@ -182,6 +184,7 @@ export function SettingsPage() {
 
     return () => {
       active = false
+      window.removeEventListener('cliptora-browser-agent', onBrowserAgent)
     }
   }, [refresh])
 
@@ -471,10 +474,10 @@ export function SettingsPage() {
               </span>
               <div>
                 <h2 className="font-semibold">
-                  CLIPTORA Browser Bridge
+                  CLIPTORA Browser Agent
                 </h2>
                 <p className="mt-1 text-xs text-[#777] dark:text-[#b8bec7]">
-                  One Chrome or Edge extension, multiple authorized accounts.
+                  Automatically authorized execution in your existing Chrome profile.
                 </p>
               </div>
             </div>
@@ -485,7 +488,7 @@ export function SettingsPage() {
               onClick={createPairing}
             >
               <Plus size={14} />
-              Pair extension
+              Manual pairing fallback
             </button>
           </div>
 
@@ -540,7 +543,7 @@ export function SettingsPage() {
             ))}
             {!bridgeConnections.length && (
               <p className="text-xs text-[#777] dark:text-[#b8bec7]">
-                No extension paired yet. Load the unpacked extension, then pair it here.
+                No Browser Agent detected yet. Install it, then reload CLIPTORA; authorization is automatic.
               </p>
             )}
           </div>

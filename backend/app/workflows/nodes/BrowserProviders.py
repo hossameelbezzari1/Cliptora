@@ -1,14 +1,15 @@
 
-"""CLIPTORA: Playwright and Selenium browser provider nodes.
+"""CLIPTORA Playwright, Selenium, and Browser Agent provider nodes.
 
 Keep the existing Browser.py tool nodes (browser.commands, browser.mouse, etc.).
-This module adds two browser entry nodes. Helpers are only consumed if explicitly
+This module adds the browser entry nodes. Helpers are only consumed if explicitly
 listed in depends_on; no automatic discovery of unconnected helpers.
 """
 from __future__ import annotations
 
 import re
 import time
+import base64
 from pathlib import Path
 from typing import Any
 
@@ -48,6 +49,14 @@ def _definition(label: str, engine: str) -> dict:
             "batch_allow_partial": False,
             "batch_cache_salt": "",
         })
+    if engine == "extension":
+        settings.pop("headless", None)
+        settings.update({
+            "connection_id": "", "navigation_timeout_ms": 90000,
+            "account_credential_id": None, "automatic_account_selection": False,
+            "account_verification": False, "keep_tab_open": False,
+            "live_preview": False, "close_managed_tabs": True,
+        })
     return {
         "label": label,
         "icon": "lucide:globe",
@@ -76,6 +85,24 @@ def _fields() -> dict:
         "actions": {"type": "array", "title": "Built-in Commands", "items": {"type": "object"}},
         "attachments": {"type": "object", "title": "Attached Node IDs"},
     }
+
+
+def _extension_fields() -> dict:
+    fields = _fields()
+    fields.pop("headless", None)
+    fields.pop("browser", None)
+    fields.update({
+        "url": {"type": "string", "title": "Initial URL", "expression": True},
+        "connection_id": {"type": "string", "title": "Browser connection", "widget": "browser_connection"},
+        "navigation_timeout_ms": {"type": "integer", "title": "Navigation timeout (ms)", "minimum": 1000, "maximum": 600000},
+        "account_credential_id": {"type": "integer", "title": "Account credential", "widget": "credential", "optional": True},
+        "automatic_account_selection": {"type": "boolean", "title": "Automatic account selection"},
+        "account_verification": {"type": "boolean", "title": "Verify selected account"},
+        "keep_tab_open": {"type": "boolean", "title": "Keep tab open"},
+        "live_preview": {"type": "boolean", "title": "Live preview"},
+        "close_managed_tabs": {"type": "boolean", "title": "Close managed tabs after execution"},
+    })
+    return fields
 
 
 def _batch_fields() -> dict:
@@ -199,11 +226,12 @@ def _inputs(node: dict, outputs: dict) -> tuple[list[dict], dict[str, dict], lis
 
 class BrowserProvidersNode(Node):
     family = "browser_providers"
-    group = "Browser Automation"
+    group = "Browser"
     icon = "lucide:globe"
     operations = {
         "browser.playwright": _definition("Playwright Browser", "chromium"),
         "browser.selenium": _definition("Selenium Browser", "chrome"),
+        "browser.extension": _definition("CLIPTORA Browser Agent", "extension"),
     }
     parameter_fields = {
         "browser.playwright": {
@@ -215,6 +243,7 @@ class BrowserProvidersNode(Node):
             **_fields(),
             "browser": {"type": "string", "title": "Engine", "enum": ["chrome", "firefox", "edge"]},
         },
+        "browser.extension": _extension_fields(),
     }
 
     def execute_operation(self, operation, node, outputs, source, workdir):
@@ -223,7 +252,145 @@ class BrowserProvidersNode(Node):
             return BrowserAutomationNode._run(node, outputs, workdir)
         if operation == "browser.selenium":
             return self._selenium(node, outputs, Path(workdir))
+        if operation == "browser.extension":
+            return self._extension(node, outputs, Path(workdir))
         raise ValueError(f"Unknown Browser Provider: {operation}")
+
+    @staticmethod
+    def _extension(node: dict, outputs: dict, workdir: Path) -> dict:
+        from sqlalchemy import select
+        from app.core.Database import SessionLocal
+        from app.core.Encryption import decrypt
+        from app.models import Credential
+        from app.services.BrowserBridgeDriver import BrowserBridgeDriver
+        from app.workflows.nodes.BrowserBridgeNodeBase import workflow_identity
+
+        cfg = node.get("settings") or {}
+        actions, attached, hosts = _inputs(node, outputs)
+        user_id, _project_id, run_id = workflow_identity(workdir)
+        connection_id = str(cfg.get("connection_id") or "").strip()
+        credential_data: dict[str, Any] = {}
+        credential_id = cfg.get("account_credential_id")
+        if type(credential_id) is int:
+            with SessionLocal() as db:
+                credential = db.scalar(select(Credential).where(
+                    Credential.id == credential_id, Credential.user_id == user_id,
+                    Credential.auth_type == "browser_bridge",
+                ))
+                if credential is None:
+                    raise ValueError("Selected Browser Agent account credential is unavailable")
+                credential_data = decrypt(credential.encrypted_data)
+                connection_id = str(credential_data.get("connection_id") or connection_id)
+        if not connection_id:
+            raise ValueError("Select an online CLIPTORA Browser Agent connection")
+        timeout_ms = _positive(cfg.get("timeout_ms", 15000), "timeout_ms", 1000, 60000)
+        navigation_ms = _positive(cfg.get("navigation_timeout_ms", 90000), "navigation_timeout_ms", 1000, 600000)
+        url = _public_url(_interpolate(str(cfg.get("url") or ""), outputs), hosts)
+        callback = node.get("_progress_callback")
+        output_dir = run_media_dir(workdir) / "browser"
+        output_dir.mkdir(parents=True, exist_ok=True)
+        project_id = workdir.parent.parent.name
+        artifact_base = f"/api/v1/workflows/{project_id}/runs/{run_id}/browser-artifacts"
+        log: list[dict[str, Any]] = []
+        extracted: dict[str, str] = {}
+        images: list[str] = []
+        downloads: list[dict[str, Any]] = []
+        live = BrowserLiveState(workdir, node['id'], 'extension', len(actions)) if (
+            cfg.get("live_preview") is True or "live_preview" in attached
+        ) else None
+
+        def progress(index: int, command: str) -> None:
+            if callable(callback):
+                callback({"stage": "browser_extension", "message": f"Browser Agent: {command}",
+                          "processed": index, "total": len(actions),
+                          "progress": round(100 * index / max(1, len(actions)), 2), "unit": "actions"})
+
+        def save_screenshot(result: dict[str, Any], label: str) -> str:
+            data = str(result.get("data_url") or "")
+            if not data.startswith("data:image/") or "," not in data:
+                raise RuntimeError("Browser Agent returned an invalid screenshot")
+            raw = base64.b64decode(data.split(",", 1)[1], validate=True)
+            if len(raw) > 5 * 1024 * 1024:
+                raise RuntimeError("Browser Agent screenshot exceeds 5 MB")
+            name = _safe_filename(f"{node['id']}_{label}_{len(images)+1}", ".png")
+            (output_dir / name).write_bytes(raw)
+            images.append(name)
+            if live:
+                live.frame(name, step=len(log), label=label)
+            return name
+
+        driver = BrowserBridgeDriver(
+            connection_id=connection_id, user_id=user_id, allowed_hosts=hosts,
+            command_timeout_ms=timeout_ms, navigation_timeout_ms=navigation_ms,
+            maximum_actions=min(500, _positive(cfg.get("max_actions", 60), "max_actions", 1, 100) * 3 + 20),
+            workflow_run_id=run_id, node_id=str(node.get("id") or "browser.extension"),
+            keep_tab_open=cfg.get("keep_tab_open") is True,
+            close_managed_tabs=cfg.get("close_managed_tabs", True) is True,
+            cancelled=node.get("_cancelled_callback"), progress=callback,
+        )
+        try:
+            driver.open(url)
+            if live:
+                live.update(status="running", message="Browser Agent ready", url=driver.get_url())
+            if cfg.get("automatic_account_selection") is True and credential_data.get("external_account_id"):
+                driver.switch_account(str(credential_data["external_account_id"]), channel_id=str(credential_data.get("channel_id") or ""))
+            if cfg.get("account_verification") is True:
+                driver.verify_account(account_id=str(credential_data.get("external_account_id") or ""), channel_id=str(credential_data.get("channel_id") or ""))
+            for index, action in enumerate(actions, 1):
+                command = str(action["command"])
+                target = action.get("target")
+                value = _interpolate(str(action.get("value", "")), outputs)
+                started = time.monotonic()
+                if live:
+                    live.command_started(index, command, target)
+                if command == "navigate": driver.open(_public_url(_interpolate(str(action.get("url") or value), outputs), hosts))
+                elif command == "click": driver.click(target)
+                elif command == "double_click": driver.double_click(target)
+                elif command == "fill": driver.fill(target, value)
+                elif command == "type": driver.type(target, value, int(attached.get("keyboard", {}).get("typing_delay_ms", 0)))
+                elif command == "press": driver.press(value, target)
+                elif command == "hover": driver.hover(target)
+                elif command == "scroll": driver.scroll(int(action.get("pixels", 600)), target)
+                elif command == "mouse_move": driver.mouse_move(**{key: action[key] for key in ("target", "x", "y", "steps") if key in action})
+                elif command == "mouse_drag": driver.mouse_drag(**{key: action[key] for key in ("target", "destination", "start_x", "start_y", "end_x", "end_y", "steps") if key in action})
+                elif command == "wait": driver.wait_for(target, _action_timeout(action, timeout_ms), _wait_state(action))
+                elif command == "select": driver.select(target, value)
+                elif command == "check": driver.check(target)
+                elif command == "uncheck": driver.uncheck(target)
+                elif command == "extract_text": extracted[str(action.get("key") or f"text_{index}")[:80]] = driver.get_text(target)[:10000]
+                elif command == "screenshot": save_screenshot(driver.screenshot(), f"step_{index}")
+                elif command == "back": driver.back()
+                elif command == "forward": driver.forward()
+                elif command == "reload": driver.reload()
+                elif command == "new_tab": driver.new_tab(_public_url(str(action["url"]), hosts) if action.get("url") else None)
+                elif command == "switch_tab": driver.switch_tab(index=int(action.get("tab", 0)))
+                elif command == "download":
+                    if not action.get("url"):
+                        raise ValueError("Browser Agent download requires an explicit allowlisted URL")
+                    downloads.append(driver.download(_public_url(_interpolate(str(action["url"]), outputs), hosts), str(action.get("filename") or "")))
+                else: raise ValueError(f"Unsupported Browser Agent command: {command}")
+                log.append({"index": index, "command": command, "status": "completed", "elapsed_seconds": round(time.monotonic() - started, 3)})
+                if live:
+                    live.command_finished(index, log[-1]["elapsed_seconds"])
+                if cfg.get("live_preview") is True or attached.get("live_preview", {}).get("each_step"):
+                    save_screenshot(driver.screenshot(), f"preview_{index}")
+                progress(index, command)
+            if attached.get("screenshot", {}).get("at_end"):
+                save_screenshot(driver.screenshot(), "final")
+            inspection = driver.snapshot(max_text_chars=_positive(attached.get("inspector", {}).get("max_text_chars", 3000), "max_text_chars", 100, 10000)) if attached.get("inspector", {}).get("enabled") else {}
+            if live:
+                live.finish("completed", "Browser Agent execution completed")
+            return {"status": "completed", "provider": "extension", "url": driver.get_url(),
+                    "title": driver.get_title()[:500], "actions_completed": len(log), "log": log,
+                    "extracted": extracted, "inspection": inspection, "screenshots": images,
+                    "screenshot_urls": [f"{artifact_base}/{name}" for name in images],
+                    "downloads": downloads, "attached_ports": sorted(attached)}
+        except BaseException as exc:
+            if live:
+                live.finish("failed", f"Browser Agent stopped: {type(exc).__name__}")
+            raise
+        finally:
+            driver.close()
 
     @staticmethod
     def _selenium(node: dict, outputs: dict, workdir: Path) -> dict:

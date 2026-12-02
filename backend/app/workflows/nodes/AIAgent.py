@@ -141,11 +141,11 @@ class AIAgentNode(Node):
 
         browser_specs = {
             key: spec for key, spec in (cfg.get('_agent_tool_specs') or {}).items()
-            if spec.get('type') == 'browser.playwright'
+            if spec.get('type') in {'browser.playwright', 'browser.selenium', 'browser.extension'}
         }
         if browser_specs:
             if len(browser_specs) != 1:
-                raise ValueError('AI Agent currently supports one connected Playwright Browser tool')
+                raise ValueError('AI Agent supports one connected Browser Provider tool')
             from app.workflows.AgentBrowserRuntime import run_browser_agent
             tool_id, spec = next(iter(browser_specs.items()))
             result = run_browser_agent(
