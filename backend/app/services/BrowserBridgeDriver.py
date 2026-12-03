@@ -50,6 +50,7 @@ class BrowserBridgeDriver:
         self.tab_id: int | None = None
         self.actions = 0
         self.closed = False
+        self._temporary_downloads: list[int] = []
 
     def _command(self, command: str, parameters: dict[str, Any] | None = None,
                  *, timeout_ms: int | None = None, tab_id: int | None = None) -> dict[str, Any]:
@@ -171,15 +172,47 @@ class BrowserBridgeDriver:
         return self._command("download", params, timeout_ms=self.navigation_timeout_ms)
     def download_status(self, download_id: int) -> dict[str, Any]: return self._command("download_status", {"download_id": download_id})
     def cancel_download(self, download_id: int) -> dict[str, Any]: return self._command("cancel_download", {"download_id": download_id})
-    def select_file(self, target: Any, media_url: str, filename: str = "") -> dict[str, Any]: return self._command("select_file", {"target": target, "media_url": media_url, "filename": filename})
-    def upload_media(self, target: Any, media_url: str, filename: str = "") -> dict[str, Any]: return self._command("upload_media", {"target": target, "media_url": media_url, "filename": filename})
+    def _media_parameters(self, target: Any, media_asset_id: int, filename: str) -> dict[str, Any]:
+        if type(media_asset_id) is not int or media_asset_id < 1:
+            raise ValueError("A project-owned media asset is required")
+        token = self.service.command_media_token(media_asset_id, self.user_id, self.navigation_timeout_ms // 1000 + 60)
+        return {
+            "target": target,
+            "media_url": f"/api/v1/browser-bridge/command-media/{media_asset_id}?token={token}",
+            "filename": filename,
+        }
+
+    def select_file(self, target: Any, media_asset_id: int, filename: str = "") -> dict[str, Any]:
+        result = self._command("select_file", self._media_parameters(target, media_asset_id, filename), timeout_ms=self.navigation_timeout_ms)
+        if type(result.get("download_id")) is int:
+            self._temporary_downloads.append(result["download_id"])
+        return result
+
+    def upload_media(self, target: Any, media_asset_id: int, filename: str = "") -> dict[str, Any]:
+        result = self._command("upload_media", self._media_parameters(target, media_asset_id, filename), timeout_ms=self.navigation_timeout_ms)
+        if type(result.get("download_id")) is int:
+            self._temporary_downloads.append(result["download_id"])
+        return result
     def remove_temporary_media(self, download_id: int | None = None) -> dict[str, Any]: return self._command("remove_temporary_media", {"download_id": download_id} if download_id is not None else {})
 
-    def discover_accounts(self, provider: str = "") -> dict[str, Any]: return self._command("discover_accounts", {"provider": provider} if provider else {})
-    def get_current_account(self, provider: str = "") -> dict[str, Any]: return self._command("get_current_account", {"provider": provider} if provider else {})
-    def switch_account(self, account_id: str, provider: str = "", channel_id: str = "") -> dict[str, Any]: return self._command("switch_account", {"account_id": account_id, **({"provider": provider} if provider else {}), **({"channel_id": channel_id} if channel_id else {})})
-    def verify_account(self, provider: str = "", account_id: str = "", channel_id: str = "") -> dict[str, Any]: return self._command("verify_account", {**({"provider": provider} if provider else {}), **({"account_id": account_id} if account_id else {}), **({"channel_id": channel_id} if channel_id else {})})
-    def get_session_status(self, provider: str = "") -> dict[str, Any]: return self._command("get_session_status", {"provider": provider} if provider else {})
+    def discover_accounts(self, profile: dict[str, Any], provider: str = "") -> dict[str, Any]:
+        return self._command("discover_accounts", {"profile": profile, **({"provider": provider} if provider else {})})
+
+    def get_current_account(self, profile: dict[str, Any], provider: str = "") -> dict[str, Any]:
+        return self._command("get_current_account", {"profile": profile, **({"provider": provider} if provider else {})})
+
+    def switch_account(self, account_id: str, profile: dict[str, Any], provider: str = "", channel_id: str = "") -> dict[str, Any]:
+        return self._command("switch_account", {"account_id": account_id, "profile": profile,
+            **({"provider": provider} if provider else {}), **({"channel_id": channel_id} if channel_id else {})})
+
+    def verify_account(self, profile: dict[str, Any], provider: str = "", account_id: str = "", channel_id: str = "") -> dict[str, Any]:
+        return self._command("verify_account", {"profile": profile,
+            **({"provider": provider} if provider else {}), **({"account_id": account_id} if account_id else {}),
+            **({"channel_id": channel_id} if channel_id else {})})
+
+    def get_session_status(self, provider: str = "", profile: dict[str, Any] | None = None) -> dict[str, Any]:
+        return self._command("get_session_status", {**({"provider": provider} if provider else {}),
+            **({"profile": profile} if profile else {})})
 
     def execute_sequence(self, commands: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
         try:
@@ -197,11 +230,13 @@ class BrowserBridgeDriver:
         )))
         item = self.service.queue_sequence(
             connection_id=self.connection_id, session_id=self.session_id,
-            commands=rows, allowed_hosts=self.allowed_hosts,
+            commands=rows, allowed_hosts=self.allowed_hosts, tab_id=self.tab_id,
             workflow_run_id=self.workflow_run_id, node_id=self.node_id,
             timeout_ms=budget,
         )
         result = self.service.wait_for_command(item, budget, self.cancelled, self.progress)
+        if type(result.get("tab_id")) is int:
+            self.tab_id = result["tab_id"]
         values = result.get("results")
         return values if isinstance(values, list) else []
 
@@ -214,6 +249,12 @@ class BrowserBridgeDriver:
         if self.closed:
             return
         try:
+            for download_id in self._temporary_downloads:
+                try:
+                    self.remove_temporary_media(download_id)
+                except Exception:
+                    pass
+            self._temporary_downloads.clear()
             if self.tab_id is not None and self.close_managed_tabs and not self.keep_tab_open:
                 self.close_tab(self.tab_id)
         finally:

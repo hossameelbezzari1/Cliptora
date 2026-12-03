@@ -1,4 +1,3 @@
-
 import {
   useCallback,
   useEffect,
@@ -28,6 +27,7 @@ import {
 
 import { Link } from 'react-router-dom'
 import { Header } from '../../components/common/Header'
+import { BrowserLiveConsole } from '../../components/browser/BrowserLiveConsole'
 import { api } from '../../lib/api'
 
 type Credential = {
@@ -462,7 +462,7 @@ export function SettingsPage() {
           >
             Some IndexedDB records could not be captured:
             {' '}
-            {warnings.join(' · ')}
+            {warnings.join(' Â· ')}
           </div>
         )}
 
@@ -523,7 +523,7 @@ export function SettingsPage() {
                 </div>
                 <p className="mt-2 text-[11px] text-[#777] dark:text-[#b8bec7]">
                   {connection.browser_name ?? 'browser'}
-                  {' · '}
+                  {' Â· '}
                   Extension {connection.extension_version ?? 'unknown'}
                 </p>
                 <p className="mt-1 text-[11px] text-[#777] dark:text-[#b8bec7]">
@@ -548,6 +548,7 @@ export function SettingsPage() {
             )}
           </div>
 
+          <BrowserLiveConsole connections={bridgeConnections} />
           <div className="mt-5 flex flex-wrap items-end gap-3 border-t border-[#eee] dark:border-[#374151] pt-4">
             <label className="grid min-w-44 gap-1 text-xs font-semibold text-[#555] dark:text-[#b8bec7]">
               Platform
@@ -588,8 +589,8 @@ export function SettingsPage() {
                       {account.channel_name || account.account_name}
                     </strong>
                     <p className="mt-1 truncate text-[11px] capitalize text-[#777] dark:text-[#b8bec7]">
-                      {account.provider} · {account.username || account.account_id}
-                      {account.active ? ' · Active' : ''}
+                      {account.provider} Â· {account.username || account.account_id}
+                      {account.active ? ' Â· Active' : ''}
                     </p>
                   </div>
                 </div>
@@ -635,10 +636,10 @@ export function SettingsPage() {
                           ? <Pause size={14} className="text-amber-600" />
                           : <Play size={14} className="text-violet-600" />}
                     <span className="min-w-0 flex-1 truncate capitalize">
-                      {job.provider} · {job.operation.replaceAll('_', ' ')}
+                      {job.provider} Â· {job.operation.replaceAll('_', ' ')}
                     </span>
                     <span className="text-[#777] dark:text-[#b8bec7]">
-                      {job.state.replaceAll('_', ' ')} · {job.progress}%
+                      {job.state.replaceAll('_', ' ')} Â· {job.progress}%
                     </span>
                   </div>
                 ))}
@@ -732,7 +733,7 @@ export function SettingsPage() {
             <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-violet-200 dark:border-violet-900/70 bg-violet-50/40 dark:bg-violet-950/40 p-4">
               <div>
                 <strong className="text-sm">
-                  Browser open — {capture.name}
+                  Browser open â€” {capture.name}
                 </strong>
 
                 <p className="mt-1 text-xs text-[#777] dark:text-[#b8bec7]">
@@ -801,9 +802,9 @@ export function SettingsPage() {
 
                     <p className="mt-1 text-[11px] capitalize text-[#888] dark:text-[#b8bec7]">
                       {credential.provider}
-                      {' · '}
+                      {' Â· '}
                       Encrypted snapshot saved
-                      {' · '}
+                      {' Â· '}
                       Login not verified
                     </p>
                   </div>
@@ -898,7 +899,7 @@ export function SettingsPage() {
               }
             >
               {healthy === null
-                ? 'Checking…'
+                ? 'Checkingâ€¦'
                 : healthy
                   ? 'Online'
                   : 'Offline'}

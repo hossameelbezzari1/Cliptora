@@ -20,6 +20,7 @@ from app.workflows.nodes.Browser import (
     BrowserAutomationNode, HELPERS, COMMANDS, _public_url,
     _interpolate, _positive, _safe_filename,
 )
+from app.services.BrowserBridgeService import COMMANDS as BRIDGE_COMMANDS
 
 
 def _definition(label: str, engine: str) -> dict:
@@ -53,8 +54,8 @@ def _definition(label: str, engine: str) -> dict:
         settings.pop("headless", None)
         settings.update({
             "connection_id": "", "navigation_timeout_ms": 90000,
-            "account_credential_id": None, "automatic_account_selection": False,
-            "account_verification": False, "keep_tab_open": False,
+            "account_credential_id": None, "automatic_account_selection": True,
+            "account_verification": True, "keep_tab_open": False,
             "live_preview": False, "close_managed_tabs": True,
         })
     return {
@@ -180,7 +181,7 @@ def _batch_fields() -> dict:
     }
 
 
-def _inputs(node: dict, outputs: dict) -> tuple[list[dict], dict[str, dict], list[str]]:
+def _inputs(node: dict, outputs: dict, *, extension: bool = False) -> tuple[list[dict], dict[str, dict], list[str]]:
     cfg = node.get("settings") or {}
     deps = node.get("depends_on") or []
     attachments = cfg.get("attachments") or {}
@@ -213,7 +214,8 @@ def _inputs(node: dict, outputs: dict) -> tuple[list[dict], dict[str, dict], lis
     if len(actions) > max_actions:
         raise ValueError("Too many browser commands")
     for action in actions:
-        if not isinstance(action, dict) or action.get("command") not in COMMANDS:
+        allowed_commands = BRIDGE_COMMANDS if extension else COMMANDS
+        if not isinstance(action, dict) or action.get("command") not in allowed_commands:
             raise ValueError("Unsupported browser command")
     hosts = cfg.get("allowed_hosts")
     if not isinstance(hosts, list) or not 1 <= len(hosts) <= 30 or any(
@@ -261,15 +263,17 @@ class BrowserProvidersNode(Node):
         from sqlalchemy import select
         from app.core.Database import SessionLocal
         from app.core.Encryption import decrypt
-        from app.models import Credential
+        from app.models import BrowserConnection, Credential, MediaAsset
         from app.services.BrowserBridgeDriver import BrowserBridgeDriver
+        from app.services.BrowserAccountProfiles import account_profile
         from app.workflows.nodes.BrowserBridgeNodeBase import workflow_identity
 
         cfg = node.get("settings") or {}
-        actions, attached, hosts = _inputs(node, outputs)
-        user_id, _project_id, run_id = workflow_identity(workdir)
+        actions, attached, hosts = _inputs(node, outputs, extension=True)
+        user_id, project_id, run_id = workflow_identity(workdir)
         connection_id = str(cfg.get("connection_id") or "").strip()
         credential_data: dict[str, Any] = {}
+        credential_provider = ""
         credential_id = cfg.get("account_credential_id")
         if type(credential_id) is int:
             with SessionLocal() as db:
@@ -280,9 +284,17 @@ class BrowserProvidersNode(Node):
                 if credential is None:
                     raise ValueError("Selected Browser Agent account credential is unavailable")
                 credential_data = decrypt(credential.encrypted_data)
+                credential_provider = credential.provider
                 connection_id = str(credential_data.get("connection_id") or connection_id)
         if not connection_id:
-            raise ValueError("Select an online CLIPTORA Browser Agent connection")
+            with SessionLocal() as db:
+                connection = db.scalar(select(BrowserConnection).where(
+                    BrowserConnection.user_id == user_id,
+                    BrowserConnection.status == "online",
+                ).order_by(BrowserConnection.last_heartbeat_at.desc()).limit(1))
+                connection_id = connection.id if connection else ""
+        if not connection_id:
+            raise ValueError("No online CLIPTORA Browser Agent connection is available")
         timeout_ms = _positive(cfg.get("timeout_ms", 15000), "timeout_ms", 1000, 60000)
         navigation_ms = _positive(cfg.get("navigation_timeout_ms", 90000), "navigation_timeout_ms", 1000, 600000)
         url = _public_url(_interpolate(str(cfg.get("url") or ""), outputs), hosts)
@@ -292,7 +304,7 @@ class BrowserProvidersNode(Node):
         project_id = workdir.parent.parent.name
         artifact_base = f"/api/v1/workflows/{project_id}/runs/{run_id}/browser-artifacts"
         log: list[dict[str, Any]] = []
-        extracted: dict[str, str] = {}
+        extracted: dict[str, Any] = {}
         images: list[str] = []
         downloads: list[dict[str, Any]] = []
         live = BrowserLiveState(workdir, node['id'], 'extension', len(actions)) if (
@@ -332,10 +344,25 @@ class BrowserProvidersNode(Node):
             driver.open(url)
             if live:
                 live.update(status="running", message="Browser Agent ready", url=driver.get_url())
-            if cfg.get("automatic_account_selection") is True and credential_data.get("external_account_id"):
-                driver.switch_account(str(credential_data["external_account_id"]), channel_id=str(credential_data.get("channel_id") or ""))
-            if cfg.get("account_verification") is True:
-                driver.verify_account(account_id=str(credential_data.get("external_account_id") or ""), channel_id=str(credential_data.get("channel_id") or ""))
+            if credential_provider and (cfg.get("automatic_account_selection") is True or cfg.get("account_verification") is True):
+                profile = account_profile(credential_provider)
+                expected_account = str(credential_data.get("external_account_id") or "")
+                expected_channel = str(credential_data.get("channel_id") or "")
+                if cfg.get("automatic_account_selection") is True and (expected_account or expected_channel):
+                    current = driver.get_current_account(profile, credential_provider)
+                    actual = str(current.get("channel_id") or current.get("account_id") or current.get("username") or "")
+                    expected = expected_channel or expected_account
+                    if not current.get("authenticated") or (expected and expected not in actual):
+                        switch_url = str(profile.get("switch_url") or profile.get("home_url") or "")
+                        if switch_url:
+                            driver.open(_public_url(switch_url, hosts))
+                        switched = driver.switch_account(expected_account, profile, credential_provider, expected_channel)
+                        if switched.get("switched") is not True:
+                            raise RuntimeError("Browser Agent could not select the requested signed-in account")
+                if cfg.get("account_verification") is True:
+                    verified = driver.verify_account(profile, credential_provider, expected_account, expected_channel)
+                    if verified.get("verified") is not True:
+                        raise RuntimeError("Browser Agent account verification failed")
             for index, action in enumerate(actions, 1):
                 command = str(action["command"])
                 target = action.get("target")
@@ -368,6 +395,30 @@ class BrowserProvidersNode(Node):
                     if not action.get("url"):
                         raise ValueError("Browser Agent download requires an explicit allowlisted URL")
                     downloads.append(driver.download(_public_url(_interpolate(str(action["url"]), outputs), hosts), str(action.get("filename") or "")))
+                elif command in {"upload_media", "select_file"}:
+                    selected = _interpolate(str(action.get("media") or action.get("value") or ""), outputs).strip()
+                    if not selected:
+                        raise ValueError(f"{command} requires a project media path in value/media")
+                    media_path = Path(selected).resolve()
+                    with SessionLocal() as db:
+                        media = db.scalar(select(MediaAsset).where(
+                            MediaAsset.project_id == project_id,
+                            MediaAsset.disk_path == str(media_path),
+                        ))
+                    if media is None or not media_path.is_file():
+                        raise ValueError("Browser Agent media must belong to this CLIPTORA project")
+                    result = driver.upload_media(target, media.id, media.name) if command == "upload_media" else driver.select_file(target, media.id, media.name)
+                    downloads.append({"media_asset_id": media.id, "filename": media.name,
+                                      "selected": result.get("selected") is True})
+                elif command in BRIDGE_COMMANDS:
+                    parameters = action.get("parameters") or {
+                        key: value for key, value in action.items()
+                        if key not in {"command", "key", "timeout_ms"}
+                    }
+                    if not isinstance(parameters, dict):
+                        raise ValueError("Browser Agent command parameters must be an object")
+                    result = driver._command(command, parameters, timeout_ms=_action_timeout(action, timeout_ms))
+                    extracted[str(action.get("key") or f"result_{index}")[:80]] = result
                 else: raise ValueError(f"Unsupported Browser Agent command: {command}")
                 log.append({"index": index, "command": command, "status": "completed", "elapsed_seconds": round(time.monotonic() - started, 3)})
                 if live:

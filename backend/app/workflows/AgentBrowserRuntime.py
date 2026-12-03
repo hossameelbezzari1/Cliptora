@@ -140,8 +140,9 @@ def _run_extension_agent(
     from sqlalchemy import select
     from app.core.Database import SessionLocal
     from app.core.Encryption import decrypt
-    from app.models import Credential
+    from app.models import BrowserConnection, Credential
     from app.services.BrowserBridgeDriver import BrowserBridgeDriver
+    from app.services.BrowserAccountProfiles import account_profile
     from app.workflows.nodes.BrowserBridgeNodeBase import workflow_identity
 
     bc = browser_node.get("settings") or {}
@@ -160,6 +161,8 @@ def _run_extension_agent(
     user_id, _project_id, run_id = workflow_identity(workdir)
     connection_id = str(bc.get("connection_id") or "").strip()
     credential_id = bc.get("account_credential_id")
+    credential_data: dict[str, Any] = {}
+    credential_provider = ""
     if type(credential_id) is int:
         with SessionLocal() as db:
             credential = db.scalar(select(Credential).where(
@@ -168,9 +171,18 @@ def _run_extension_agent(
             ))
             if credential is None:
                 raise ValueError("Selected Browser Agent credential is unavailable")
-            connection_id = str(decrypt(credential.encrypted_data).get("connection_id") or connection_id)
+            credential_data = decrypt(credential.encrypted_data)
+            credential_provider = credential.provider
+            connection_id = str(credential_data.get("connection_id") or connection_id)
     if not connection_id:
-        raise ValueError("Select an online CLIPTORA Browser Agent connection")
+        with SessionLocal() as db:
+            connection = db.scalar(select(BrowserConnection).where(
+                BrowserConnection.user_id == user_id,
+                BrowserConnection.status == "online",
+            ).order_by(BrowserConnection.last_heartbeat_at.desc()).limit(1))
+            connection_id = connection.id if connection else ""
+    if not connection_id:
+        raise ValueError("No online CLIPTORA Browser Agent connection is available")
     if cfg.get("generate_voiceovers_per_group") is True:
         raise ValueError("Browser Agent voice-over downloads require a backend artifact transfer workflow")
 
@@ -193,6 +205,25 @@ purchase, publish, delete, message, or change accounts unless the user explicitl
     )
     try:
         driver.open(url)
+        if credential_provider and (bc.get("automatic_account_selection", True) is True or bc.get("account_verification", True) is True):
+            profile = account_profile(credential_provider)
+            expected_account = str(credential_data.get("external_account_id") or "")
+            expected_channel = str(credential_data.get("channel_id") or "")
+            if bc.get("automatic_account_selection", True) is True and (expected_account or expected_channel):
+                current = driver.get_current_account(profile, credential_provider)
+                actual = str(current.get("channel_id") or current.get("account_id") or current.get("username") or "")
+                expected = expected_channel or expected_account
+                if not current.get("authenticated") or (expected and expected not in actual):
+                    switch_url = str(profile.get("switch_url") or profile.get("home_url") or "")
+                    if switch_url:
+                        driver.open(_public_url(switch_url, hosts))
+                    switched = driver.switch_account(expected_account, profile, credential_provider, expected_channel)
+                    if switched.get("switched") is not True:
+                        raise RuntimeError("Browser Agent could not select the requested signed-in account")
+            if bc.get("account_verification", True) is True:
+                verified = driver.verify_account(profile, credential_provider, expected_account, expected_channel)
+                if verified.get("verified") is not True:
+                    raise RuntimeError("Browser Agent account verification failed")
         for step in range(1, max_steps + 1):
             if callable(cancelled) and cancelled():
                 return {"text": "Agent cancelled", "agent": {"status": "cancelled", "iterations": step - 1, "steps": history}}

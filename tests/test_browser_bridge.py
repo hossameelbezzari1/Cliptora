@@ -12,6 +12,7 @@ import pytest
 from fastapi import HTTPException
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
+from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from app.core.Database import Base
@@ -176,6 +177,7 @@ def test_extension_is_manifest_v3_without_cookie_or_remote_code_permissions():
     assert manifest["manifest_version"] == 3
     assert manifest["background"]["type"] == "module"
     assert "cookies" not in manifest["permissions"]
+    assert "debugger" in manifest["permissions"]
 
     source = "\n".join(
         path.read_text("utf-8")
@@ -185,6 +187,16 @@ def test_extension_is_manifest_v3_without_cookie_or_remote_code_permissions():
     assert "new Function" not in source
     assert "chrome.cookies" not in source
     assert "document.cookie" not in source
+    debugger_users = [
+        path.relative_to(ROOT).as_posix()
+        for path in (ROOT / "extension").rglob("*.js")
+        if "chrome.debugger.sendCommand" in path.read_text("utf-8")
+    ]
+    assert debugger_users == ["extension/core/FileInputController.js"]
+    file_controller = (ROOT / debugger_users[0]).read_text("utf-8")
+    for method in ("DOM.getDocument", "DOM.querySelector", "DOM.describeNode", "DOM.setFileInputFiles"):
+        assert method in file_controller
+    assert "message.method" not in file_controller
     digest = hashlib.sha256(base64.b64decode(manifest["key"])).digest()[:16]
     alphabet = "abcdefghijklmnop"
     derived = "".join(alphabet[nibble] for byte in digest for nibble in (byte >> 4, byte & 15))
@@ -252,3 +264,77 @@ def test_command_sequences_are_validated_before_dispatch():
     assert payload["type"] == "browser_command_sequence"
     assert [row["command"] for row in payload["commands"]] == ["get_url", "exists"]
     assert item.payload["command_id"] == "seq_test"
+
+
+def test_generic_commands_persist_across_service_processes(bridge_db, monkeypatch):
+    import app.core.Database as database
+
+    factory = sessionmaker(bind=bridge_db.get_bind(), expire_on_commit=False)
+    monkeypatch.setattr(database, "SessionLocal", factory)
+    worker_service = BrowserBridgeService()
+    socket_service = BrowserBridgeService()
+    item = worker_service.queue_command(
+        connection_id="11111111-1111-4111-8111-111111111111",
+        session_id="session-cross-process", command="get_title",
+        parameters={}, allowed_hosts=["example.com"],
+        command_id="cmd_cross_process_000000000000001",
+    )
+    [payload] = socket_service.pending_commands(
+        "11111111-1111-4111-8111-111111111111"
+    )
+    assert payload["command_id"] == item.payload["command_id"]
+    socket_service.apply_command_event(
+        "11111111-1111-4111-8111-111111111111",
+        {"type": "browser_command_result", "command_id": payload["command_id"],
+         "status": "completed", "result": {"title": "Persisted"}},
+    )
+    assert worker_service.wait_for_command(item, 500) == {"title": "Persisted"}
+
+
+def test_command_media_tokens_are_owner_bound_and_tamper_evident():
+    service = BrowserBridgeService()
+    token = service.command_media_token(42, 7, 120)
+    assert service.validate_command_media_token(42, token) == 7
+    with pytest.raises(HTTPException):
+        service.validate_command_media_token(43, token)
+
+
+def test_backend_account_profiles_are_declarative_and_bounded():
+    from app.services.BrowserAccountProfiles import PROFILES, account_profile, normalize_identity
+
+    service = BrowserBridgeService()
+    assert set(PROFILES) == {"youtube", "tiktok", "instagram", "facebook"}
+    for provider in PROFILES:
+        profile = account_profile(provider)
+        assert profile["home_url"].startswith("https://")
+        assert isinstance(profile["current"]["fields"], dict)
+        assert len(json.dumps(profile)) < 20_000
+        assert service.validate_command(
+            "get_current_account", {"provider": provider, "profile": profile}
+        )["profile"] == profile
+
+    with pytest.raises(ValueError, match="profile field"):
+        service.validate_command("get_current_account", {
+            "profile": {"bad-field": "selector"},
+        })
+
+    assert normalize_identity("instagram", "/real_creator/") == "real_creator"
+    assert normalize_identity("instagram", "/forgot_password/") == ""
+    assert normalize_identity("facebook", "https://web.facebook.com/real.profile/") == "real.profile"
+    assert normalize_identity("facebook", "https://web.facebook.com/friends/") == ""
+    assert normalize_identity("facebook", "https://l.facebook.com/l.php?u=https://example.com") == ""
+
+
+def test_new_connection_is_flushed_before_its_audit_row(bridge_db):
+    service = BrowserBridgeService()
+    result = service._persist_connection(
+        bridge_db, user_id=1, installation_id="fresh-installation",
+        name="Fresh Chrome", extension_version="2.1.0", browser_name="chrome",
+        rotate_secret=False, event="extension.auto_authorized",
+    )
+
+    assert bridge_db.get(BrowserConnection, result["connection_id"]) is not None
+    audit = bridge_db.query(BrowserAuditLog).filter_by(
+        connection_id=result["connection_id"], event="extension.auto_authorized"
+    ).one()
+    assert audit.user_id == 1

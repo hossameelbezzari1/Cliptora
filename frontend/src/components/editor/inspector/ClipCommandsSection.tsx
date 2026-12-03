@@ -1,165 +1,1625 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
-import { AlertCircle, CheckCircle2, ChevronDown, Clock3, Link2, Play, Plus, RefreshCw, TerminalSquare, Trash2 } from 'lucide-react'
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
+
+import {
+  AlertCircle,
+  CheckCircle2,
+  Clock3,
+  Link2,
+  Play,
+  Plus,
+  RefreshCw,
+  Trash2,
+  LoaderCircle,
+  XCircle,
+  Youtube,
+  Globe,
+  Braces,
+  TerminalSquare,
+  X,
+} from 'lucide-react'
+
 import { api } from '../../../lib/api'
 import { useEditor } from '../../../stores/editorStore'
 
-type CommandKind = 'http_json' | 'json_extract' | 'selenium_youtube_comments'
-type Trigger = 'manual' | 'on_start' | 'on_end' | 'on_repeat'
-type Command = { id: number; name: string; kind: CommandKind; config: Record<string, unknown> }
+import { JsonEditor } from '../../ui/JsonEditor'
+
+import {
+  Group,
+  CheckField,
+  inputStyle,
+  mutedStyle,
+  fieldStyle,
+  secondaryButton,
+  inspectorIconButton,
+} from './InspectorFields'
+
+// ==================================================
+// Types
+// ==================================================
+
+type CommandKind =
+  | 'http_json'
+  | 'json_extract'
+  | 'selenium_youtube_comments'
+
+type Trigger =
+  | 'manual'
+  | 'on_start'
+  | 'on_end'
+  | 'on_repeat'
+
+type Command = {
+  id: number
+  name: string
+  kind: CommandKind
+  config: Record<string, unknown>
+}
+
 type Binding = {
-  id: number; project_id: number; clip_id: string; command_id: number
-  trigger: Trigger; enabled: boolean; inputs: Record<string, unknown>; output_mapping: Record<string, string>
+  id: number
+  project_id: number
+  clip_id: string
+  command_id: number
+  trigger: Trigger
+  enabled: boolean
+  inputs: Record<string, unknown>
+  output_mapping: Record<string, string>
 }
-type Run = { id: number; binding_id: number; state: 'queued'|'running'|'completed'|'failed'; output: unknown; error: string | null }
 
-const inputClass = 'w-full min-w-0 rounded-lg border border-white dark:border-cl-dark-line/10 bg-[#f8fafc] dark:bg-[#25272f] px-2.5 py-2 text-xs text-gray-900 dark:text-white outline-none focus:border-[#aa82ef]'
-const btn = 'rounded-lg border border-[#d1d5db] dark:border-[#474154] bg-[#f8fafc] dark:bg-[#24232d] px-2.5 py-2 text-[11px] text-[#4b5563] dark:text-[#e7def6] hover:border-[#926ce4] disabled:opacity-40'
-const example: Record<CommandKind, { config: Record<string, unknown>; inputs: Record<string, unknown>; description: string }> = {
-  json_extract: {
-    config: { path: 'comments.0.text' },
-    inputs: { data: { comments: [{ author: 'Example', text: 'Sample comment' }] } },
-    description: 'Extract a single field from JSON input; safe, offline, without arbitrary code.'
-  },
-  http_json: {
-    config: { method: 'GET', url: 'https://api.example.com/example' },
-    inputs: {},
-    description: 'Request an HTTPS JSON API on the backend allowlist (CLIPTORA_COMMAND_ALLOWED_HOSTS).'
-  },
+type Run = {
+  id: number
+  binding_id: number
+
+  state:
+    | 'queued'
+    | 'running'
+    | 'completed'
+    | 'failed'
+
+  output: unknown
+  error: string | null
+}
+
+// ==================================================
+// Command examples
+// ==================================================
+
+const examples = {
   selenium_youtube_comments: {
-    config: { max_comments: 20 },
-    inputs: { video_url: 'https://www.youtube.com/watch?v=VIDEO_ID' },
-    description: 'Use a dedicated authorized local Chrome profile. Login, CAPTCHA bypass and unsafe .pkl loading are not performed.'
+    name: 'YouTube Comments Scraper',
+    label: 'YouTube Comments',
+
+    icon: Youtube,
+
+    config: {
+      max_comments: 20,
+    },
+
+    inputs: {
+      video_url:
+        'https://www.youtube.com/watch?v=VIDEO_ID',
+    },
+
+    mapping: {
+      'comments.0.text': 'youtube_comment',
+    },
+
+    description:
+      'Use a dedicated authorized local Chrome profile. Login, CAPTCHA bypass and unsafe .pkl loading are not performed.',
+  },
+
+  http_json: {
+    name: 'Fetch JSON API',
+    label: 'HTTPS JSON API',
+
+    icon: Globe,
+
+    config: {
+      method: 'GET',
+      url: 'https://api.example.com/example',
+    },
+
+    inputs: {},
+
+    mapping: {},
+
+    description:
+      'Request an HTTPS JSON API on the backend allowlist (CLIPTORA_COMMAND_ALLOWED_HOSTS).',
+  },
+
+  json_extract: {
+    name: 'Extract JSON Field',
+    label: 'JSON Extract',
+
+    icon: Braces,
+
+    config: {
+      path: 'comments.0.text',
+    },
+
+    inputs: {
+      data: {
+        comments: [
+          {
+            author: 'Example',
+            text: 'Sample comment',
+          },
+        ],
+      },
+    },
+
+    mapping: {},
+
+    description:
+      'Extract a single field from JSON without executing arbitrary code.',
   },
 }
 
-const safeJson = (raw: string): Record<string, unknown> => {
-  const data: unknown = JSON.parse(raw)
-  if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error('Enter a JSON object, e.g. {"key": "value"}')
-  return data as Record<string, unknown>
+const initialKind: CommandKind =
+  'selenium_youtube_comments'
+
+const triggerOptions: {
+  value: Trigger
+  label: string
+}[] = [
+  {
+    value: 'manual',
+    label: 'Manual',
+  },
+  {
+    value: 'on_start',
+    label: 'On clip start',
+  },
+  {
+    value: 'on_end',
+    label: 'On clip end',
+  },
+  {
+    value: 'on_repeat',
+    label: 'On repeat',
+  },
+]
+
+// ==================================================
+// Shared styles
+// ==================================================
+
+const inlineField = `
+  flex min-w-0 items-center gap-2
+  text-[11px]
+  text-gray-600
+  dark:text-gray-400
+`
+
+const primaryButton = `
+  inline-flex h-8 w-full min-w-0
+  items-center justify-center gap-1.5
+  rounded-md
+  bg-violet-600
+  px-2.5
+  text-[11px] font-medium
+  text-white
+  transition-colors
+  hover:bg-violet-700
+  disabled:cursor-not-allowed
+  disabled:opacity-40
+`
+
+// ==================================================
+// Helpers
+// ==================================================
+
+function showJson(value: unknown): string {
+  return JSON.stringify(value, null, 2) ?? ''
 }
-const showJson = (obj: unknown) => JSON.stringify(obj, null, 2)
 
-/** Put inside Clip Settings. The library is global; each binding is specific to this clip. */
-export function ClipCommandsSection({clipId}: {clipId: string}) {
-  const projectId = useEditor(s => s.projectId)
-  const [commands, setCommands] = useState<Command[]>([])
-  const [bindings, setBindings] = useState<Binding[]>([])
-  const [runs, setRuns] = useState<Run[]>([])
-  const [kind, setKind] = useState<CommandKind>('selenium_youtube_comments')
-  const [name, setName] = useState('YouTube Comments Scraper')
-  const [configuration, setConfiguration] = useState(showJson(example.selenium_youtube_comments.config))
-  const [selectedCommandId, setSelectedCommandId] = useState<number | ''>('')
-  const [trigger, setTrigger] = useState<Trigger>('manual')
-  const [inputs, setInputs] = useState(showJson(example.selenium_youtube_comments.inputs))
-  const [mapping, setMapping] = useState('{"comments.0.text": "youtube_comment"}')
-  const [showAdvanced, setShowAdvanced] = useState(false)
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
-  const [message, setMessage] = useState('')
-  const [open, setOpen] = useState(true)
+function safeJson(
+  raw: string,
+): Record<string, unknown> {
+  const value: unknown = JSON.parse(raw)
 
-  const base = useMemo(() => `/commands/bindings?project_id=${projectId}&clip_id=${encodeURIComponent(clipId)}`, [clipId, projectId])
-  const runsUrl = useMemo(() => `/commands/runs?project_id=${projectId}&clip_id=${encodeURIComponent(clipId)}`, [clipId, projectId])
-  const refresh = useCallback(async (withFeedback = false) => {
-    if (!projectId || !clipId) return
-    try {
-      const [c, b, r] = await Promise.all([
-        api<Command[]>('/commands/library'), api<Binding[]>(base), api<Run[]>(runsUrl)
-      ])
-      setCommands(c); setBindings(b); setRuns(r)
-      if (withFeedback) setMessage('Commands refreshed')
-      setError('')
-    } catch (exc) {
-      setError(exc instanceof Error ? exc.message : 'Could not load commands from FastAPI')
-    }
-  }, [projectId, clipId, base, runsUrl])
-  useEffect(() => { void refresh() }, [refresh])
-  const isRunning = runs.some(run => run.state === 'queued' || run.state === 'running')
-  useEffect(() => {
-    if (!isRunning) return
-    const poll = window.setInterval(() => { void refresh() }, 1500)
-    return () => window.clearInterval(poll)
-  }, [isRunning, refresh])
-
-  const selectKind = (next: CommandKind) => {
-    setKind(next); setConfiguration(showJson(example[next].config)); setInputs(showJson(example[next].inputs))
-    setName(next === 'selenium_youtube_comments' ? 'YouTube Comments Scraper' : next === 'http_json' ? 'Fetch JSON API' : 'Extract JSON Field')
-    setMapping(next === 'selenium_youtube_comments' ? '{"comments.0.text": "youtube_comment"}' : '{}')
+  if (
+    !value ||
+    typeof value !== 'object' ||
+    Array.isArray(value)
+  ) {
+    throw new Error(
+      'Enter a JSON object, e.g. {"key": "value"}',
+    )
   }
-  const action = async (job: () => Promise<void>) => {
-    setBusy(true); setError(''); setMessage('')
-    try { await job(); await refresh() } catch (exc) { setError(exc instanceof Error ? exc.message : 'Request failed') } finally { setBusy(false) }
-  }
-  const saveCommand = () => action(async () => {
-    const created = await api<Command>('/commands/library', { method: 'POST', body: JSON.stringify({ name: name.trim(), kind, config: safeJson(configuration) }) })
-    setSelectedCommandId(created.id)
-    setMessage('Reusable command saved in MySQL')
-  })
-  const addBinding = () => action(async () => {
-    if (selectedCommandId === '') throw new Error('Choose a saved command first')
-    const map = safeJson(mapping)
-    if (!Object.values(map).every(value => typeof value === 'string')) throw new Error('Output mapping values must be variable names')
-    await api('/commands/bindings', { method: 'POST', body: JSON.stringify({
-      project_id: projectId, clip_id: clipId, command_id: selectedCommandId,
-      trigger, enabled: true, inputs: safeJson(inputs), output_mapping: map
-    }) })
-    setMessage('Command attached to the selected timeline element')
-  })
-  const runBinding = (binding: Binding) => action(async () => {
-    const run = await api<Run>(`/commands/bindings/${binding.id}/run`, { method: 'POST' })
-    setRuns(prev => [run, ...prev])
-    setMessage(`Command queued (#${run.id}); results will appear below`)
-  })
-  const removeBinding = (bindingId: number) => action(async () => {
-    await api(`/commands/bindings/${bindingId}`, { method: 'DELETE' })
-    setMessage('Command detached from this clip; global definition preserved')
-  })
-  const removeCommand = (commandId: number) => action(async () => {
-    if (bindings.some(b => b.command_id === commandId)) throw new Error('Detach this command first')
-    if (!window.confirm('Delete this saved command from your global library?')) return
-    await api(`/commands/library/${commandId}`, { method: 'DELETE' })
-    if (selectedCommandId === commandId) setSelectedCommandId('')
-  })
 
-  return <section className="grid gap-3 border-t border-white dark:border-cl-dark-line/10 pt-3" data-clip-commands>
-    <button type="button" onClick={() => setOpen(v => !v)} aria-expanded={open} className="flex items-center justify-between gap-2 text-left text-xs font-semibold text-gray-900 dark:text-white">
-      <span className="flex items-center gap-2"><TerminalSquare size={15} className="text-[#bc8aff]"/> Commands / Automation</span>
-      <ChevronDown size={15} className={`transition-transform ${open ? 'rotate-180' : ''}`} />
-    </button>
-    {open && <>
-      <p className="text-[11px] leading-5 text-[#4b5563] dark:text-[#999fad]">Attach reusable Python/Selenium/API workflows to this clip. Commands are saved in MySQL and can be attached to other clips or projects.</p>
-      <div className="flex items-center justify-between gap-2"><h4 className="text-[11px] font-semibold text-[#d7c5fa]">Attached commands ({bindings.length})</h4><button className={btn} title="Reload command history" type="button" onClick={() => { void refresh(true) }}><RefreshCw size={13}/></button></div>
-      {bindings.length === 0 && <p className="rounded-md border border-dashed border-[#d1d5db] dark:border-[#3c354b] p-3 text-[11px] text-[#4b5563] dark:text-[#929aaa]">No command attached yet.</p>}
-      {bindings.map(binding => {
-        const definition = commands.find(c => c.id === binding.command_id)
-        const latest = runs.find(r => r.binding_id === binding.id)
-        return <div className="grid gap-2 rounded-lg border border-[#d1d5db] dark:border-[#494154] bg-[#f8fafc] dark:bg-[#23222b] p-2.5" key={binding.id}>
-          <div className="flex items-start justify-between gap-2"><div className="min-w-0"><p className="truncate text-xs font-semibold text-gray-900 dark:text-white">{definition?.name ?? 'Missing saved command'}</p><p className="text-[10px] text-[#4b5563] dark:text-[#a1a4af]">{definition?.kind ?? 'unknown'} · {binding.trigger}</p></div><label className="flex items-center gap-1 text-[10px] text-[#4b5563] dark:text-[#babfc9]"><input type="checkbox" checked={binding.enabled} disabled={busy} onChange={e => { void action(async () => { await api(`/commands/bindings/${binding.id}`, { method: 'PATCH', body: JSON.stringify({ enabled: e.target.checked }) }) }) }}/>Enabled</label></div>
-          <div className="flex items-center gap-1.5"><button className={`${btn} flex items-center gap-1`} disabled={busy || !binding.enabled || isRunning} onClick={() => { void runBinding(binding) }}><Play size={13}/> Run</button><button className={`${btn} ml-auto`} title="Detach from element" disabled={busy} onClick={() => { void removeBinding(binding.id) }}><Trash2 size={13}/></button></div>
-          {latest && <div className="text-[10px] text-[#4b5563] dark:text-[#c9c1d9]">{latest.state === 'completed' ? <CheckCircle2 size={12} className="mr-1 inline text-green-700 dark:text-green-400"/> : <Clock3 size={12} className="mr-1 inline text-[#bd9cea]"/>}#{latest.id} · {latest.state}{latest.error && <p className="mt-1 break-words text-red-700 dark:text-red-300">{latest.error}</p>}{latest.state === 'completed' && <details className="mt-1"><summary className="cursor-pointer">View JSON output</summary><pre className="mt-1 max-h-40 overflow-auto whitespace-pre-wrap break-all rounded bg-[#f8fafc] dark:bg-[#18191f] p-2">{showJson(latest.output)}</pre></details>}</div>}
+  return value as Record<string, unknown>
+}
+
+function getCommandLabel(kind: CommandKind) {
+  return examples[kind]?.label ?? kind
+}
+
+function getTriggerLabel(trigger: Trigger) {
+  return triggerOptions.find(
+    item => item.value === trigger,
+  )?.label ?? trigger
+}
+
+function getErrorMessage(
+  error: unknown,
+  fallback: string,
+) {
+  return error instanceof Error
+    ? error.message
+    : fallback
+}
+
+// ==================================================
+// Execution status
+// ==================================================
+
+function RunStatus({
+  run,
+}: {
+  run: Run
+}) {
+  const running = run.state === 'running'
+  const completed = run.state === 'completed'
+  const failed = run.state === 'failed'
+
+  const Icon = completed
+    ? CheckCircle2
+    : failed
+      ? XCircle
+      : running
+        ? LoaderCircle
+        : Clock3
+
+  const color = completed
+    ? 'text-emerald-600 dark:text-emerald-400'
+    : failed
+      ? 'text-rose-600 dark:text-rose-400'
+      : 'text-violet-600 dark:text-violet-300'
+
+  return (
+    <span
+      className="
+        inline-flex min-w-0
+        items-center gap-1
+        text-[10px]
+      "
+    >
+      <Icon
+        size={12}
+        className={`
+          shrink-0
+          ${color}
+          ${running ? 'animate-spin' : ''}
+        `}
+      />
+
+      <span className={color}>
+        {run.state}
+      </span>
+
+      <span className="text-gray-400 tabular-nums">
+        #{run.id}
+      </span>
+    </span>
+  )
+}
+
+// ==================================================
+// Attached command
+// ==================================================
+
+function AttachedCommand({
+  binding,
+  definition,
+  latest,
+  busy,
+  isRunning,
+  onEnabled,
+  onRun,
+  onRemove,
+}: {
+  binding: Binding
+  definition?: Command
+  latest?: Run
+  busy: boolean
+  isRunning: boolean
+  onEnabled: (enabled: boolean) => void
+  onRun: () => void
+  onRemove: () => void
+}) {
+  const [showOutput, setShowOutput] =
+    useState(false)
+
+  const Icon = definition
+    ? examples[definition.kind]?.icon ??
+      TerminalSquare
+    : TerminalSquare
+
+  return (
+    <div
+      className="
+        min-w-0 overflow-hidden
+        rounded-lg
+        border border-gray-300/60
+        dark:border-white/[0.08]
+      "
+    >
+
+      {/* Command header */}
+
+      <div
+        className="
+          flex min-w-0 items-center gap-2
+          px-2 py-2
+        "
+      >
+
+        <div
+          className="
+            flex h-8 w-8 shrink-0
+            items-center justify-center
+            rounded-md
+            bg-violet-500/10
+            text-violet-600
+            dark:text-violet-300
+          "
+        >
+          <Icon size={16}/>
         </div>
-      })}
-      <h4 className="pt-1 text-[11px] font-semibold text-[#d7c5fa]">Attach a saved command</h4>
-      <select aria-label="Saved commands" className={inputClass} value={selectedCommandId} onChange={e => setSelectedCommandId(e.target.value ? Number(e.target.value) : '')}>
-        <option value="">Choose command…</option>{commands.map(c => <option key={c.id} value={c.id}>{c.name} ({c.kind})</option>)}
-      </select>
-      <label className="grid gap-1 text-[11px] text-[#4b5563] dark:text-[#9ba1ab]">Trigger
-        <select className={inputClass} value={trigger} onChange={e => setTrigger(e.target.value as Trigger)}><option value="manual">Manual</option><option value="on_start">On clip start (external event)</option><option value="on_end">On clip end (external event)</option><option value="on_repeat">On repeat (external event)</option></select>
-      </label>
-      <label className="grid gap-1 text-[11px] text-[#4b5563] dark:text-[#9ba1ab]">Input JSON<textarea className={`${inputClass} resize-y font-mono`} rows={3} value={inputs} onChange={e => setInputs(e.target.value)}/></label>
-      <label className="grid gap-1 text-[11px] text-[#4b5563] dark:text-[#9ba1ab]">Result path → Global Variable name (JSON)<textarea className={`${inputClass} resize-y font-mono`} rows={2} value={mapping} onChange={e => setMapping(e.target.value)}/></label>
-      <button className={`${btn} flex items-center justify-center gap-1`} disabled={busy || selectedCommandId === ''} onClick={() => { void addBinding() }}><Link2 size={14}/> Link command to this clip</button>
-      <button className="mt-1 flex items-center gap-1 text-[11px] text-[#c9b2f0]" onClick={() => setShowAdvanced(v => !v)}><Plus size={14}/>{showAdvanced ? 'Close builder' : 'Create reusable command'}</button>
-      {showAdvanced && <div className="grid gap-2 rounded-xl border border-[#d1d5db] dark:border-[#40394d] bg-[#f8fafc] dark:bg-[#1d1e24] p-3">
-        <input aria-label="Command name" className={inputClass} value={name} onChange={e => setName(e.target.value)} placeholder="Command name"/>
-        <select aria-label="Command type" className={inputClass} value={kind} onChange={e => selectKind(e.target.value as CommandKind)}><option value="selenium_youtube_comments">Selenium — YouTube comments</option><option value="http_json">HTTPS JSON API</option><option value="json_extract">JSON Extract / Transform</option></select>
-        <p className="text-[10px] leading-4 text-[#4b5563] dark:text-[#9299a6]">{example[kind].description}</p>
-        <label className="grid gap-1 text-[11px] text-[#4b5563] dark:text-[#a8a0b4]">Configuration JSON<textarea className={`${inputClass} resize-y font-mono`} rows={4} value={configuration} onChange={e => setConfiguration(e.target.value)} /></label>
-        <button className={btn} disabled={busy || !name.trim()} onClick={() => { void saveCommand() }}>Save command to MySQL</button>
-        {selectedCommandId !== '' && <button className={`${btn} flex items-center justify-center gap-1 text-red-700 dark:text-red-300`} disabled={busy} onClick={() => { void removeCommand(Number(selectedCommandId)) }}><Trash2 size={13}/> Delete selected saved command</button>}
-      </div>}
-      {(error || message) && <p role={error ? 'alert' : 'status'} className={`flex gap-1.5 rounded-lg p-2 text-[11px] ${error ? 'bg-red-50/25 dark:bg-red-900/25 text-red-700 dark:text-red-300' : 'bg-[#f8fafc] dark:bg-[#313044] text-[#d6c7ef]'}`}>{error && <AlertCircle size={14} className="shrink-0"/>}{error || message}</p>}
-      <p className="text-[10px] leading-4 text-[#838997] dark:text-[#b8bec7]">For security, automatic triggers run only when an authorized caller dispatches an event. Simply scrubbing Preview will not launch Selenium. Credentials remain server-side.</p>
-    </>}
-  </section>
+
+        <div className="min-w-0 flex-1">
+
+          <p
+            title={
+              definition?.name ??
+              'Missing saved command'
+            }
+            className="
+              truncate
+              text-[11px] font-semibold
+              text-gray-800
+              dark:text-gray-100
+            "
+          >
+            {definition?.name ??
+              'Missing saved command'}
+          </p>
+
+          <p
+            className="
+              mt-0.5 truncate
+              text-[10px]
+              text-gray-500
+              dark:text-gray-400
+            "
+          >
+            {
+              definition
+                ? getCommandLabel(definition.kind)
+                : 'Unknown command'
+            }
+
+            {' · '}
+
+            {getTriggerLabel(binding.trigger)}
+          </p>
+
+        </div>
+
+        {/* Run */}
+
+        <button
+          type="button"
+          title="Run command"
+          aria-label="Run command"
+          disabled={
+            busy ||
+            !binding.enabled ||
+            !definition ||
+            isRunning
+          }
+          onClick={onRun}
+          className={`
+            ${secondaryButton}
+            !w-7 !px-0 shrink-0
+            hover:!text-emerald-600
+          `}
+        >
+          <Play size={13}/>
+        </button>
+
+        {/* Detach */}
+
+        <button
+          type="button"
+          title="Detach command from clip"
+          aria-label="Detach command from clip"
+          disabled={busy}
+          onClick={onRemove}
+          className={`
+            ${secondaryButton}
+            !w-7 !px-0 shrink-0
+            hover:!text-rose-500
+          `}
+        >
+          <Trash2 size={13}/>
+        </button>
+
+      </div>
+
+      {/* Command status */}
+
+      <div
+        className="
+          flex min-w-0 flex-wrap
+          items-center gap-x-2 gap-y-0.5
+
+          border-t border-gray-300/40
+          dark:border-white/[0.06]
+
+          px-2 py-0.5
+        "
+      >
+
+        <div className="w-[82px] shrink-0">
+          <CheckField
+            label="Enabled"
+            checked={binding.enabled}
+            disabled={busy}
+            onChange={onEnabled}
+          />
+        </div>
+
+        {latest && (
+          <>
+            <span
+              className="
+                h-4 w-px shrink-0
+                bg-gray-300/60
+                dark:bg-white/10
+              "
+            />
+
+            <RunStatus run={latest}/>
+          </>
+        )}
+
+        {latest?.state === 'completed' && (
+          <button
+            type="button"
+            aria-expanded={showOutput}
+            onClick={() =>
+              setShowOutput(previous => !previous)
+            }
+            className="
+              ml-auto
+              text-[10px]
+              text-gray-500
+              dark:text-gray-400
+              hover:text-violet-600
+              dark:hover:text-violet-300
+            "
+          >
+            {
+              showOutput
+                ? 'Hide output'
+                : 'View JSON output'
+            }
+          </button>
+        )}
+
+      </div>
+
+      {/* Error */}
+
+      {latest?.error && (
+        <p
+          role="alert"
+          className="
+            mx-2 mb-2
+            break-words
+            rounded-md
+            bg-rose-500/[0.06]
+            px-2 py-1.5
+            text-[10px] leading-4
+            text-rose-600
+            dark:text-rose-400
+          "
+        >
+          {latest.error}
+        </p>
+      )}
+
+      {/* Output JSON */}
+
+      {latest?.state === 'completed' &&
+        showOutput && (
+          <div
+            className="
+              min-w-0
+              border-t border-gray-300/40
+              dark:border-white/[0.06]
+              p-2
+            "
+          >
+            <JsonEditor
+              label="Execution output"
+              value={showJson(latest.output)}
+              onChange={() => {}}
+              rows={6}
+              readOnly
+            />
+          </div>
+        )}
+
+    </div>
+  )
+}
+
+// ==================================================
+// Main entry
+// ==================================================
+
+export function ClipCommandsSection({
+  clipId,
+}: {
+  clipId: string
+}) {
+  const projectId = useEditor(
+    state => state.projectId,
+  )
+
+  return (
+    <ClipCommandsContent
+      key={`${projectId ?? 'none'}:${clipId}`}
+      clipId={clipId}
+    />
+  )
+}
+
+// ==================================================
+// Commands content
+// ==================================================
+
+function ClipCommandsContent({
+  clipId,
+}: {
+  clipId: string
+}) {
+  const projectId = useEditor(
+    state => state.projectId,
+  )
+
+  const [commands, setCommands] =
+    useState<Command[]>([])
+
+  const [bindings, setBindings] =
+    useState<Binding[]>([])
+
+  const [runs, setRuns] =
+    useState<Run[]>([])
+
+  const [kind, setKind] =
+    useState<CommandKind>(initialKind)
+
+  const [name, setName] =
+    useState(examples[initialKind].name)
+
+  const [configuration, setConfiguration] =
+    useState(
+      showJson(examples[initialKind].config),
+    )
+
+  const [selectedCommandId, setSelectedCommandId] =
+    useState<number | ''>('')
+
+  const [trigger, setTrigger] =
+    useState<Trigger>('manual')
+
+  const [inputs, setInputs] =
+    useState(
+      showJson(examples[initialKind].inputs),
+    )
+
+  const [mapping, setMapping] =
+    useState(
+      showJson(examples[initialKind].mapping),
+    )
+
+  const [busy, setBusy] =
+    useState(false)
+
+  const [loading, setLoading] =
+    useState(true)
+
+  const [refreshing, setRefreshing] =
+    useState(false)
+
+  const [error, setError] =
+    useState('')
+
+  const [message, setMessage] =
+    useState('')
+
+  const actionLock = useRef(false)
+
+  const refreshSequence = useRef(0)
+
+  // ==================================================
+  // API URLs
+  // ==================================================
+
+  const base = useMemo(
+    () =>
+      `/commands/bindings?project_id=${projectId}&clip_id=${encodeURIComponent(clipId)}`,
+
+    [projectId, clipId],
+  )
+
+  const runsUrl = useMemo(
+    () =>
+      `/commands/runs?project_id=${projectId}&clip_id=${encodeURIComponent(clipId)}`,
+
+    [projectId, clipId],
+  )
+
+  // ==================================================
+  // Refresh
+  // ==================================================
+
+  const refresh = useCallback(
+    async (withFeedback = false) => {
+      if (!projectId || !clipId) {
+        setLoading(false)
+        return
+      }
+
+      const sequence =
+        ++refreshSequence.current
+
+      if (withFeedback) {
+        setRefreshing(true)
+        setMessage('')
+      }
+
+      try {
+        const [
+          nextCommands,
+          nextBindings,
+          nextRuns,
+        ] = await Promise.all([
+          api<Command[]>('/commands/library'),
+          api<Binding[]>(base),
+          api<Run[]>(runsUrl),
+        ])
+
+        // Ignore stale responses.
+
+        if (
+          sequence !== refreshSequence.current
+        ) {
+          return
+        }
+
+        setCommands(nextCommands)
+        setBindings(nextBindings)
+        setRuns(nextRuns)
+
+        setError('')
+
+        if (withFeedback) {
+          setMessage('Commands refreshed')
+        }
+      } catch (exception) {
+        if (
+          sequence !== refreshSequence.current
+        ) {
+          return
+        }
+
+        setError(
+          getErrorMessage(
+            exception,
+            'Could not load commands from FastAPI',
+          ),
+        )
+      } finally {
+        if (
+          sequence === refreshSequence.current
+        ) {
+          setLoading(false)
+          setRefreshing(false)
+        }
+      }
+    },
+
+    [
+      projectId,
+      clipId,
+      base,
+      runsUrl,
+    ],
+  )
+
+  useEffect(() => {
+    void refresh()
+
+    return () => {
+      refreshSequence.current += 1
+    }
+  }, [refresh])
+
+  // ==================================================
+  // Execution polling
+  // ==================================================
+
+  const isRunning = runs.some(
+    run =>
+      run.state === 'queued' ||
+      run.state === 'running',
+  )
+
+  useEffect(() => {
+    if (!isRunning || busy || refreshing) {
+      return
+    }
+
+    let stopped = false
+    let polling = false
+
+    const poll = window.setInterval(
+      async () => {
+        if (stopped || polling) return
+
+        polling = true
+
+        try {
+          await refresh()
+        } finally {
+          polling = false
+        }
+      },
+
+      1500,
+    )
+
+    return () => {
+      stopped = true
+      window.clearInterval(poll)
+    }
+  }, [
+    isRunning,
+    busy,
+    refreshing,
+    refresh,
+  ])
+
+  // ==================================================
+  // Derived data
+  // ==================================================
+
+  const commandsById = useMemo(
+    () =>
+      new Map(
+        commands.map(command => [
+          command.id,
+          command,
+        ]),
+      ),
+
+    [commands],
+  )
+
+  const selectedCommand =
+    selectedCommandId !== ''
+      ? commandsById.get(selectedCommandId)
+      : undefined
+
+  const latestRuns = useMemo(() => {
+    const result = new Map<number, Run>()
+
+    for (const run of runs) {
+      const previous =
+        result.get(run.binding_id)
+
+      if (
+        !previous ||
+        run.id > previous.id
+      ) {
+        result.set(run.binding_id, run)
+      }
+    }
+
+    return result
+  }, [runs])
+
+  const selectedCommandAttached =
+    selectedCommandId !== '' &&
+    bindings.some(
+      binding =>
+        binding.command_id === selectedCommandId,
+    )
+
+  // ==================================================
+  // Select saved command
+  // ==================================================
+
+  function selectSavedCommand(
+    id: number | '',
+  ) {
+    setSelectedCommandId(id)
+
+    if (id === '') return
+
+    const command = commandsById.get(id)
+
+    if (!command) return
+
+    const example = examples[command.kind]
+
+    if (example) {
+      setInputs(showJson(example.inputs))
+
+      setMapping(showJson(example.mapping))
+    }
+  }
+
+  // ==================================================
+  // Select command kind
+  // ==================================================
+
+  function selectKind(next: CommandKind) {
+    const example = examples[next]
+
+    setKind(next)
+    setName(example.name)
+    setConfiguration(showJson(example.config))
+  }
+
+  // ==================================================
+  // Async action
+  // ==================================================
+
+  async function action(
+    job: () => Promise<void>,
+  ) {
+    if (actionLock.current) return
+
+    actionLock.current = true
+
+    // Invalidate requests started before mutation.
+
+    refreshSequence.current += 1
+
+    setBusy(true)
+    setRefreshing(false)
+    setError('')
+    setMessage('')
+
+    try {
+      await job()
+      await refresh()
+    } catch (exception) {
+      setError(
+        getErrorMessage(
+          exception,
+          'Request failed',
+        ),
+      )
+    } finally {
+      actionLock.current = false
+      setBusy(false)
+    }
+  }
+
+  // ==================================================
+  // Save reusable command
+  // ==================================================
+
+  function saveCommand() {
+    return action(async () => {
+      const commandName = name.trim()
+
+      if (!commandName) {
+        throw new Error(
+          'Enter a command name',
+        )
+      }
+
+      const created = await api<Command>(
+        '/commands/library',
+        {
+          method: 'POST',
+
+          body: JSON.stringify({
+            name: commandName,
+            kind,
+            config: safeJson(configuration),
+          }),
+        },
+      )
+
+      setSelectedCommandId(created.id)
+
+      setInputs(
+        showJson(examples[kind].inputs),
+      )
+
+      setMapping(
+        showJson(examples[kind].mapping),
+      )
+
+      setMessage(
+        'Reusable command saved in MySQL',
+      )
+    })
+  }
+
+  // ==================================================
+  // Attach command
+  // ==================================================
+
+  function addBinding() {
+    return action(async () => {
+      if (!projectId || !clipId) {
+        throw new Error(
+          'No project or clip selected',
+        )
+      }
+
+      if (
+        selectedCommandId === '' ||
+        !selectedCommand
+      ) {
+        throw new Error(
+          'Choose a saved command first',
+        )
+      }
+
+      const outputMapping = safeJson(mapping)
+
+      if (
+        !Object.values(outputMapping).every(
+          value => typeof value === 'string',
+        )
+      ) {
+        throw new Error(
+          'Output mapping values must be variable names',
+        )
+      }
+
+      await api(
+        '/commands/bindings',
+        {
+          method: 'POST',
+
+          body: JSON.stringify({
+            project_id: projectId,
+            clip_id: clipId,
+            command_id: selectedCommandId,
+            trigger,
+            enabled: true,
+            inputs: safeJson(inputs),
+            output_mapping: outputMapping,
+          }),
+        },
+      )
+
+      setMessage(
+        'Command linked to the selected clip',
+      )
+    })
+  }
+
+  // ==================================================
+  // Enable / Disable
+  // ==================================================
+
+  function updateBinding(
+    id: number,
+    enabled: boolean,
+  ) {
+    return action(async () => {
+      await api(
+        `/commands/bindings/${id}`,
+        {
+          method: 'PATCH',
+
+          body: JSON.stringify({
+            enabled,
+          }),
+        },
+      )
+    })
+  }
+
+  // ==================================================
+  // Run
+  // ==================================================
+
+  function runBinding(binding: Binding) {
+    if (!binding.enabled || isRunning) {
+      return
+    }
+
+    return action(async () => {
+      const run = await api<Run>(
+        `/commands/bindings/${binding.id}/run`,
+        {
+          method: 'POST',
+        },
+      )
+
+      setRuns(previous => [
+        run,
+
+        ...previous.filter(
+          item => item.id !== run.id,
+        ),
+      ])
+
+      setMessage(
+        `Command submitted (#${run.id})`,
+      )
+    })
+  }
+
+  // ==================================================
+  // Detach
+  // ==================================================
+
+  function removeBinding(id: number) {
+    return action(async () => {
+      await api(
+        `/commands/bindings/${id}`,
+        {
+          method: 'DELETE',
+        },
+      )
+
+      setMessage(
+        'Command detached; global definition preserved',
+      )
+    })
+  }
+
+  // ==================================================
+  // Delete global command
+  // ==================================================
+
+  function removeCommand(id: number) {
+    if (
+      bindings.some(
+        binding => binding.command_id === id,
+      )
+    ) {
+      setError('Detach this command first')
+      return
+    }
+
+    if (
+      !window.confirm(
+        'Delete this saved command from your global library?',
+      )
+    ) {
+      return
+    }
+
+    return action(async () => {
+      await api(
+        `/commands/library/${id}`,
+        {
+          method: 'DELETE',
+        },
+      )
+
+      if (selectedCommandId === id) {
+        setSelectedCommandId('')
+      }
+
+      setMessage('Saved command deleted')
+    })
+  }
+
+  // ==================================================
+  // Render
+  // ==================================================
+
+  return (
+    <section
+      data-clip-commands
+      className="
+        min-w-0
+        text-xs
+        text-gray-700
+        dark:text-gray-200
+      "
+    >
+
+      {/* ==========================================
+          ATTACHED COMMANDS
+      ========================================== */}
+
+      <Group
+        title={`Attached Commands (${bindings.length})`}
+        subtitle="Reusable commands attached to this timeline element."
+      >
+
+        {/* Status bar */}
+
+        <div
+          className="
+            flex h-7 min-w-0
+            items-center gap-1.5
+
+            rounded-md
+
+            bg-gray-500/[0.055]
+            dark:bg-white/[0.035]
+
+            px-2
+          "
+        >
+
+          <span
+            className="
+              min-w-0 flex-1 truncate
+              text-[10px]
+              text-gray-600
+              dark:text-gray-400
+            "
+          >
+            {commands.length} saved commands
+          </span>
+
+          {isRunning && (
+            <span
+              className="
+                flex shrink-0 items-center gap-1
+                text-[9px]
+                text-violet-600
+                dark:text-violet-300
+              "
+            >
+              <span
+                className="
+                  h-1.5 w-1.5 rounded-full
+                  bg-violet-500
+                  animate-pulse
+                "
+              />
+
+              Running
+            </span>
+          )}
+
+          <button
+            type="button"
+            title="Refresh commands"
+            aria-label="Refresh commands"
+            disabled={
+              busy ||
+              refreshing ||
+              loading
+            }
+            onClick={() => void refresh(true)}
+            className={inspectorIconButton}
+          >
+            <RefreshCw
+              size={13}
+              className={
+                refreshing
+                  ? 'animate-spin'
+                  : ''
+              }
+            />
+          </button>
+
+        </div>
+
+        {/* Loading */}
+
+        {loading && (
+          <div
+            role="status"
+            className="
+              flex items-center justify-center
+              gap-2 py-4
+              text-[11px] text-gray-400
+            "
+          >
+            <LoaderCircle
+              size={14}
+              className="animate-spin"
+            />
+
+            Loading commands...
+          </div>
+        )}
+
+        {/* Empty */}
+
+        {!loading && !error &&
+          bindings.length === 0 && (
+            <div
+              className="
+                flex items-center gap-2
+                px-1 py-3
+                text-[10px]
+                text-gray-400
+              "
+            >
+              <Link2 size={15}/>
+
+              No command attached yet.
+            </div>
+          )}
+
+        {/* Attached command list */}
+
+        <div className="min-w-0 space-y-1.5">
+
+          {bindings.map(binding => (
+            <AttachedCommand
+              key={binding.id}
+              binding={binding}
+              definition={
+                commandsById.get(binding.command_id)
+              }
+              latest={
+                latestRuns.get(binding.id)
+              }
+              busy={busy}
+              isRunning={isRunning}
+              onEnabled={enabled => {
+                void updateBinding(
+                  binding.id,
+                  enabled,
+                )
+              }}
+              onRun={() => {
+                void runBinding(binding)
+              }}
+              onRemove={() => {
+                void removeBinding(binding.id)
+              }}
+            />
+          ))}
+
+        </div>
+
+      </Group>
+
+      {/* ==========================================
+          ATTACH COMMAND
+      ========================================== */}
+
+      <Group
+        title="Attach Command"
+        subtitle="Link a reusable command to the selected clip."
+      >
+
+        {/* Command */}
+
+        <label className={inlineField}>
+
+          <span className="w-[58px] shrink-0">
+            Command
+          </span>
+
+          <select
+            aria-label="Saved commands"
+            value={selectedCommandId}
+            disabled={busy || loading}
+            onChange={event => {
+              selectSavedCommand(
+                event.target.value
+                  ? Number(event.target.value)
+                  : '',
+              )
+            }}
+            className={inputStyle}
+          >
+            <option value="">
+              Choose command...
+            </option>
+
+            {commands.map(command => (
+              <option
+                key={command.id}
+                value={command.id}
+              >
+                {command.name}
+              </option>
+            ))}
+          </select>
+
+        </label>
+
+        {/* Trigger */}
+
+        <label className={inlineField}>
+
+          <span
+            className="w-[58px] shrink-0"
+            title="Automatic triggers require an authorized external event."
+          >
+            Trigger
+          </span>
+
+          <select
+            aria-label="Trigger"
+            value={trigger}
+            disabled={busy}
+            onChange={event =>
+              setTrigger(
+                event.target.value as Trigger,
+              )
+            }
+            className={inputStyle}
+          >
+            {triggerOptions.map(option => (
+              <option
+                key={option.value}
+                value={option.value}
+              >
+                {option.label}
+              </option>
+            ))}
+          </select>
+
+        </label>
+
+        {/* Shared JSON editors */}
+
+        <JsonEditor
+          label="Input JSON"
+          value={inputs}
+          rows={3}
+          disabled={busy}
+          onChange={setInputs}
+        />
+
+        <JsonEditor
+          label="Output Mapping"
+          description="Result path → Global Variable name"
+          value={mapping}
+          rows={3}
+          disabled={busy}
+          onChange={setMapping}
+        />
+
+        {/* Attach button */}
+
+        <button
+          type="button"
+          disabled={
+            busy ||
+            loading ||
+            !selectedCommand ||
+            !projectId
+          }
+          onClick={() => void addBinding()}
+          className={primaryButton}
+        >
+
+          {busy
+            ? <LoaderCircle size={13} className="animate-spin"/>
+            : <Link2 size={14}/>
+          }
+
+          Link to clip
+
+        </button>
+
+      </Group>
+
+      {/* ==========================================
+          COMMAND BUILDER
+      ========================================== */}
+
+      <Group
+        title="Command Builder"
+        subtitle="Create reusable commands stored in MySQL."
+        defaultOpen={false}
+      >
+
+        <label className={fieldStyle}>
+
+          Command name
+
+          <input
+            aria-label="Command name"
+            value={name}
+            disabled={busy}
+            placeholder="Command name"
+            onChange={event =>
+              setName(event.target.value)
+            }
+            className={inputStyle}
+          />
+
+        </label>
+
+        <label className={inlineField}>
+
+          <span className="w-[58px] shrink-0">
+            Type
+          </span>
+
+          <select
+            aria-label="Command type"
+            value={kind}
+            disabled={busy}
+            onChange={event =>
+              selectKind(
+                event.target.value as CommandKind,
+              )
+            }
+            className={inputStyle}
+          >
+
+            {(
+              Object.keys(examples) as CommandKind[]
+            ).map(commandKind => (
+              <option
+                key={commandKind}
+                value={commandKind}
+              >
+                {examples[commandKind].label}
+              </option>
+            ))}
+
+          </select>
+
+        </label>
+
+        <p className={mutedStyle}>
+          {examples[kind].description}
+        </p>
+
+        <JsonEditor
+          label="Configuration JSON"
+          value={configuration}
+          rows={4}
+          disabled={busy}
+          onChange={setConfiguration}
+        />
+
+        <button
+          type="button"
+          disabled={busy || !name.trim()}
+          onClick={() => void saveCommand()}
+          className={primaryButton}
+        >
+          <Plus size={14}/>
+
+          Save Command
+        </button>
+
+        {/* Delete existing command */}
+
+        {selectedCommand && (
+          <button
+            type="button"
+            title={
+              selectedCommandAttached
+                ? 'Detach this command first'
+                : `Delete ${selectedCommand.name}`
+            }
+            disabled={
+              busy ||
+              selectedCommandAttached
+            }
+            onClick={() =>
+              void removeCommand(selectedCommand.id)
+            }
+            className={`
+              ${secondaryButton}
+              w-full
+              !text-rose-600
+              dark:!text-rose-400
+            `}
+          >
+            <Trash2 size={13}/>
+
+            Delete selected command
+          </button>
+        )}
+
+      </Group>
+
+      {/* ==========================================
+          EXECUTION & SECURITY
+      ========================================== */}
+
+      <Group
+        title="Execution & Security"
+        defaultOpen={false}
+      >
+
+        <p className={mutedStyle}>
+          Automatic triggers run only when an
+          authorized caller dispatches an event.
+        </p>
+
+        <p className={mutedStyle}>
+          Scrubbing Preview does not launch
+          Selenium. Credentials remain server-side.
+        </p>
+
+      </Group>
+
+      {/* ==========================================
+          FEEDBACK
+      ========================================== */}
+
+      {(error || message) && (
+        <div
+          role={error ? 'alert' : 'status'}
+          className={`
+            mt-2 flex min-w-0
+            items-start gap-1.5
+            rounded-md
+            px-2 py-1.5
+            text-[10px] leading-4
+
+            ${
+              error
+                ? `
+                  bg-rose-500/[0.07]
+                  text-rose-600
+                  dark:text-rose-400
+                `
+                : `
+                  bg-emerald-500/[0.07]
+                  text-emerald-600
+                  dark:text-emerald-400
+                `
+            }
+          `}
+        >
+
+          {error
+            ? <AlertCircle size={13} className="mt-0.5 shrink-0"/>
+            : <CheckCircle2 size={13} className="mt-0.5 shrink-0"/>
+          }
+
+          <span
+            className="
+              min-w-0 flex-1
+              break-words
+            "
+          >
+            {error || message}
+          </span>
+
+          <button
+            type="button"
+            title="Dismiss message"
+            aria-label="Dismiss message"
+            onClick={() => {
+              setError('')
+              setMessage('')
+            }}
+            className="
+              shrink-0 opacity-60
+              hover:opacity-100
+            "
+          >
+            <X size={12}/>
+          </button>
+
+        </div>
+      )}
+
+    </section>
+  )
 }

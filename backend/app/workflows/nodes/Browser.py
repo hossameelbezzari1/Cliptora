@@ -39,7 +39,7 @@ COMMANDS = frozenset({
     "navigate", "click", "double_click", "fill", "type", "press", "hover", "scroll",
     "mouse_move", "mouse_drag",
     "wait", "select", "check", "uncheck", "extract_text", "screenshot",
-    "back", "forward", "reload", "download", "new_tab", "switch_tab",
+    "back", "forward", "reload", "download", "upload_media", "select_file", "new_tab", "switch_tab",
 })
 WAIT_STATES = frozenset({"visible", "hidden", "attached", "detached"})
 
@@ -220,7 +220,7 @@ class BrowserAutomationNode(Node):
                 "command": {"type": "string", "title": "Operation", "default": "click", "enum": [
                     "navigate", "click", "double_click", "fill", "type", "press", "hover", "scroll",
                     "mouse_move", "mouse_drag", "wait", "select", "check", "uncheck", "extract_text",
-                    "screenshot", "back", "forward", "reload", "download", "new_tab", "switch_tab"
+                    "screenshot", "back", "forward", "reload", "download", "upload_media", "select_file", "new_tab", "switch_tab"
                 ]},
                 "target": {"type": "string", "title": "CSS Selector / Target", "default": ""},
                 "value": {"type": "string", "title": "Value / URL / Expression", "default": ""},
@@ -232,7 +232,7 @@ class BrowserAutomationNode(Node):
                 "command": {"type": "string", "title": "Operation", "default": "click", "enum": [
                     "navigate", "click", "double_click", "fill", "type", "press", "hover", "scroll",
                     "mouse_move", "mouse_drag", "wait", "select", "check", "uncheck", "extract_text",
-                    "screenshot", "back", "forward", "reload", "download", "new_tab", "switch_tab"
+                    "screenshot", "back", "forward", "reload", "download", "upload_media", "select_file", "new_tab", "switch_tab"
                 ]},
                 "target": {"type": "string", "title": "CSS Selector / Target", "default": ""},
                 "value": {"type": "string", "title": "Value / URL / Expression", "default": ""},

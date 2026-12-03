@@ -1,68 +1,16 @@
 <!doctype html>
-<html lang="en">
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>CLIPTORA Browser Agent</title><link rel="stylesheet" href="popup.css"></head>
+<body><main class="shell">
+  <header class="header"><img src="../icons/logo48.png" alt="CLIPTORA" class="logo"><div><strong>CLIPTORA</strong><span>Universal Browser Agent</span></div><i id="statusDot" class="status-dot"></i></header>
+  <section class="status-card"><div><span class="eyebrow">Connection</span><strong id="statusText">Loading…</strong></div><span id="pairingBadge" class="badge">Not paired</span></section>
+  <nav class="tabs" aria-label="Agent sections"><button data-tab="overview" class="active">Overview</button><button data-tab="sessions">Sessions</button><button data-tab="commands">Commands</button><button data-tab="recorder">Recorder</button><button data-tab="cookies">Cookies</button><button data-tab="activity">Activity</button><button data-tab="settings">Settings</button></nav>
 
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>CLIPTORA Browser Bridge</title>
-  <link rel="stylesheet" href="popup.css">
-</head>
-
-<body>
-  <main class="shell">
-    <header class="header">
-      <img src="../icons/logo48.png" alt="CLIPTORA" class="logo">
-      <div><strong>CLIPTORA</strong><span>Browser Bridge</span></div>
-      <i id="statusDot" class="status-dot"></i>
-    </header>
-
-    <section class="status-card">
-      <div><span class="eyebrow">Connection</span><strong id="statusText">Loading…</strong></div>
-      <span id="pairingBadge" class="badge">Not paired</span>
-    </section>
-
-    <section id="pairPanel" class="panel">
-      <h2>Connect to CLIPTORA</h2>
-      <label>Server address<input id="serverAddress" value="http://localhost:8100"></label>
-      <label>Pairing code<input id="pairingCode" placeholder="ABCD-EF12-3456" autocomplete="off"></label>
-      <button id="pairButton" class="primary">Connect securely</button>
-    </section>
-
-    <section id="connectedPanel" class="panel hidden">
-      <div class="row between">
-        <h2>Platforms</h2><button id="openCliptora" class="ghost">Open CLIPTORA</button>
-      </div>
-      <div id="platforms" class="platforms"></div>
-      <div class="queue-grid">
-        <div><span>Running</span><strong id="runningCount">0</strong></div>
-        <div><span>Pending</span><strong id="pendingCount">0</strong></div>
-        <div><span>Progress</span><strong id="progressValue">—</strong></div>
-      </div>
-      <div class="actions">
-        <button id="pauseQueue" class="secondary">Pause queue</button>
-        <button id="resumeQueue" class="secondary">Resume</button>
-        <button id="cancelJob" class="danger">Cancel current</button>
-      </div>
-    </section>
-
-    <section class="panel">
-      <div class="row between">
-        <h2>Registered accounts</h2><span id="accountCount" class="badge">0</span>
-      </div>
-      <div id="accounts" class="list empty">No accounts discovered.</div>
-    </section>
-    <section class="panel">
-      <h2>Recent logs</h2>
-      <div id="logs" class="logs empty">No activity yet.</div>
-    </section>
-    <footer><button id="disconnect" class="ghost hidden">Disconnect</button><select id="theme" aria-label="Theme">
-        <option value="system">System</option>
-        <option value="light">Light</option>
-        <option value="dark">Dark</option>
-      </select></footer>
-    <p id="error" role="alert" class="error hidden"></p>
-  </main>
-  <script type="module" src="popup.js"></script>
-</body>
-
-</html>
+  <section data-panel="overview" class="panel tab-panel"><h2>Agent status</h2><div class="metric-grid"><div><span>Protocol</span><strong id="protocol">2.0</strong></div><div><span>Version</span><strong id="version">—</strong></div><div><span>Sessions</span><strong id="sessionCount">0</strong></div><div><span>Running</span><strong id="runningCount">0</strong></div><div><span>Pending</span><strong id="pendingCount">0</strong></div><div><span>Heartbeat</span><strong id="heartbeat">—</strong></div></div><p class="hint">Sessions are logical groups of managed tabs. They share the current Chrome profile and cookie store.</p></section>
+  <section data-panel="sessions" class="panel tab-panel hidden"><div class="row between"><h2>Managed sessions</h2><button id="refreshSessions" class="ghost">Refresh</button></div><div id="sessions" class="list empty">No active sessions.</div></section>
+  <section data-panel="commands" class="panel tab-panel hidden"><h2>Command execution</h2><div id="runningCommands" class="list empty">No command is running.</div><div class="actions"><button id="pauseQueue" class="secondary">Pause</button><button id="resumeQueue" class="secondary">Resume</button><button id="cancelJob" class="danger">Cancel current</button></div></section>
+  <section data-panel="recorder" class="panel tab-panel hidden"><h2>Native command recorder</h2><label>Session<select id="recorderSession"></select></label><div class="actions"><button id="recordStart" class="primary compact">Record</button><button id="recordPause" class="secondary">Pause</button><button id="recordResume" class="secondary">Resume</button><button id="recordStop" class="danger">Stop</button></div><p id="recorderStatus" class="hint">Stopped</p><textarea id="recordingJson" rows="8" aria-label="Recorded CLIPTORA JSON commands"></textarea><div class="actions"><button id="recordReplay" class="secondary">Replay</button><button id="recordExport" class="secondary">Export JSON</button><label class="file-button">Import JSON<input id="recordImport" type="file" accept="application/json,.json"></label><button id="recordSend" class="secondary">Send to CLIPTORA</button></div></section>
+  <section data-panel="cookies" class="panel tab-panel hidden"><h2>Local cookie management</h2><p class="hint">Values remain local. Remote commands receive metadata only.</p><label>Authorized domain<input id="cookieDomain" placeholder="example.com"></label><div class="actions"><button id="cookieInspect" class="secondary">Inspect metadata</button><button id="cookieExport" class="secondary">Protected export</button><label class="file-button">Local import<input id="cookieImport" type="file" accept="application/json,.json"></label><button id="cookieClear" class="danger">Clear…</button></div><pre id="cookieOutput" class="output">No cookie metadata loaded.</pre></section>
+  <section data-panel="activity" class="panel tab-panel hidden"><h2>Recent activity</h2><div id="logs" class="logs empty">No activity yet.</div></section>
+  <section data-panel="settings" class="panel tab-panel hidden"><h2>Connection settings</h2><label>Backend address<input id="serverAddress" value="http://localhost:8100"></label><label>Pairing code<input id="pairingCode" placeholder="ABCD-EF12-3456" autocomplete="off"></label><div class="actions"><button id="pairButton" class="primary compact">Pair</button><button id="connect" class="secondary">Connect</button><button id="disconnect" class="ghost">Disconnect</button><button id="unpair" class="danger">Unpair</button></div><label>Theme<select id="theme"><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select></label><button id="openCliptora" class="ghost">Open CLIPTORA</button></section>
+  <p id="error" role="alert" class="error hidden"></p>
+</main><script type="module" src="popup.js"></script></body></html>

@@ -3,7 +3,11 @@ import { useAuth } from '../../app/AuthProvider'
 import { api } from '../../lib/api'
 
 const EXTENSION_ID = 'ldimecocncnabobmngnkmmbihmiffkcd'
-const SESSION_KEY = 'cliptora-browser-agent-authorized'
+const BACKEND_URL = String(import.meta.env.VITE_BACKEND_URL || 'http://localhost:8100').replace(/\/$/, '')
+const MESSAGE_TIMEOUT_MS = 5000
+const RETRY_DELAYS_MS = [0, 1500, 3000, 7500, 15000, 30000]
+const REQUEST_CHANNEL = 'cliptora_browser_agent_request_v1'
+const RESPONSE_CHANNEL = 'cliptora_browser_agent_response_v1'
 
 type ExternalRuntime = {
   sendMessage: (
@@ -24,13 +28,38 @@ function runtime(): ExternalRuntime | null {
 function send(message: Record<string, unknown>): Promise<Record<string, unknown>> {
   return new Promise((resolve, reject) => {
     const bridge = runtime()
-    if (!bridge) { reject(new Error('Browser Agent is not installed')); return }
-    bridge.sendMessage(EXTENSION_ID, message, response => {
-      const error = runtime()?.lastError
-      if (error) { reject(new Error(error.message || 'Browser Agent did not respond')); return }
-      if (!response?.ok) { reject(new Error(String(response?.error || 'Browser Agent request failed'))); return }
-      resolve(response)
-    })
+    let settled = false
+    const requestId = crypto.randomUUID().replaceAll('-', '')
+    const finish = (error?: Error, response?: Record<string, unknown>) => {
+      if (settled) return
+      settled = true
+      window.clearTimeout(timer)
+      window.removeEventListener('message', onPageResponse)
+      if (error) reject(error)
+      else resolve(response || {})
+    }
+    const accept = (response?: Record<string, unknown>) => {
+      if (!response?.ok) { finish(new Error(String(response?.error || 'Browser Agent request failed'))); return }
+      finish(undefined, response)
+    }
+    const onPageResponse = (event: MessageEvent) => {
+      if (event.source !== window || event.origin !== location.origin) return
+      if (event.data?.channel !== RESPONSE_CHANNEL || event.data?.requestId !== requestId) return
+      accept(event.data.response)
+    }
+    const timer = window.setTimeout(() => {
+      finish(new Error('Browser Agent did not respond in time'))
+    }, MESSAGE_TIMEOUT_MS)
+    window.addEventListener('message', onPageResponse)
+    if (bridge) {
+      bridge.sendMessage(EXTENSION_ID, message, response => {
+        const error = runtime()?.lastError
+        if (error) { finish(new Error(error.message || 'Browser Agent did not respond')); return }
+        accept(response)
+      })
+      return
+    }
+    window.postMessage({ channel: REQUEST_CHANNEL, requestId, message }, location.origin)
   })
 }
 
@@ -38,9 +67,10 @@ export function BrowserAgentAutoConnect() {
   const { user } = useAuth()
 
   useEffect(() => {
-    if (!user || sessionStorage.getItem(SESSION_KEY) === 'running') return
-    sessionStorage.setItem(SESSION_KEY, 'running')
-    void (async () => {
+    if (!user) return
+    let cancelled = false
+
+    const authorize = async () => {
       try {
         const pageNonce = crypto.randomUUID().replaceAll('-', '')
         const detected = await send({ type: 'cliptora_bridge_detect', nonce: pageNonce })
@@ -53,15 +83,27 @@ export function BrowserAgentAutoConnect() {
         await send({
           type: 'cliptora_bridge_authorize', ticket: ticket.authorization_ticket,
           installationId, extensionId: EXTENSION_ID, pageOrigin: location.origin,
-          pageNonce,
+          pageNonce, serverAddress: BACKEND_URL,
         })
-        sessionStorage.setItem(SESSION_KEY, 'complete')
+        if (cancelled) return true
         window.dispatchEvent(new CustomEvent('cliptora-browser-agent', { detail: { status: 'connected' } }))
+        return true
       } catch (error) {
-        sessionStorage.removeItem(SESSION_KEY)
+        if (cancelled) return false
         window.dispatchEvent(new CustomEvent('cliptora-browser-agent', { detail: { status: 'unavailable', message: String(error) } }))
+        return false
+      }
+    }
+
+    void (async () => {
+      for (const delay of RETRY_DELAYS_MS) {
+        if (cancelled) return
+        if (delay) await new Promise(resolve => window.setTimeout(resolve, delay))
+        if (cancelled || await authorize()) return
       }
     })()
+
+    return () => { cancelled = true }
   }, [user])
 
   return null

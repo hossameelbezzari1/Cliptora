@@ -40,11 +40,33 @@
 body {
     margin: 0;
     width: 390px;
-    min-height: 560px;
+    min-height: 600px;
+    max-height: 720px;
+    overflow-y: auto;
     background: var(--bg);
     color: var(--text);
     font: 13px/1.45 Inter, ui-sans-serif, system-ui, -apple-system, sans-serif
 }
+
+* { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--violet) 45%, transparent) transparent }
+.tabs { display: flex; gap: 5px; overflow-x: auto; margin: 0 0 12px; padding: 2px 0 5px }
+.tabs button { flex: 0 0 auto; min-height: 30px; border: 1px solid var(--line); background: var(--panel); color: var(--muted); font-size: 10px }
+.tabs button.active { border-color: color-mix(in srgb, var(--violet) 45%, var(--line)); background: var(--soft); color: var(--violet) }
+.metric-grid { display: grid; grid-template-columns: repeat(3,1fr); gap: 7px }
+.metric-grid div { display: grid; min-width: 0; padding: 8px; border-radius: 10px; background: var(--soft); text-align: center }
+.metric-grid span { color: var(--muted); font-size: 9px; text-transform: uppercase }
+.metric-grid strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px }
+.hint { margin: 10px 0 0; color: var(--muted); font-size: 10px; line-height: 1.45 }
+.session { display: flex; align-items: center; justify-content: space-between; gap: 8px; border-top: 1px solid var(--line); padding-top: 8px }
+.session div { display: grid; min-width: 0 }
+.session strong,.session small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.session small { color: var(--muted) }
+.session .badge { max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+textarea,.output { width: 100%; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); color: var(--text); padding: 9px; font: 10px/1.45 ui-monospace,Consolas,monospace; resize: vertical }
+.output { max-height: 220px; overflow: auto; white-space: pre-wrap; word-break: break-word }
+.compact { width: auto }
+.file-button { display: inline-flex; align-items: center; min-height: 34px; margin: 0; padding: 0 11px; border-radius: 9px; background: var(--soft); color: var(--violet); cursor: pointer; font-size: 11px }
+.file-button input { display: none }
 
 .shell {
     padding: 16px

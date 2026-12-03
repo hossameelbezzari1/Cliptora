@@ -1,20 +1,4 @@
 export class TabManager {
-  async get(provider, url) {
-    const homes = {
-      youtube: 'https://www.youtube.com/', tiktok: 'https://www.tiktok.com/',
-      instagram: 'https://www.instagram.com/', facebook: 'https://www.facebook.com/',
-      google: 'https://myaccount.google.com/',
-    }
-    const target = new URL(url || homes[provider] || '')
-    let tab = (await chrome.tabs.query({})).find(item => {
-      try { return new URL(item.url).hostname === target.hostname } catch (_) { return false }
-    })
-    if (!tab) tab = await chrome.tabs.create({ url: target.href, active: false })
-    else if (url && tab.url !== target.href) tab = await chrome.tabs.update(tab.id, { url: target.href })
-    await this.waitComplete(tab.id, 30000)
-    return chrome.tabs.get(tab.id)
-  }
-
   assertAllowed(rawUrl, allowedHosts) {
     let url
     try { url = new URL(String(rawUrl || '')) } catch (_) { throw Object.assign(new Error('Invalid browser URL'), { code: 'invalid_url' }) }
@@ -83,8 +67,8 @@ export class TabManager {
     return output
   }
 
-  async run(tabId, func, args = []) {
-    const [result] = await chrome.scripting.executeScript({ target: { tabId }, func, args, world: 'ISOLATED' })
+  async run(tabId, func, args = [], frameId = 0) {
+    const [result] = await chrome.scripting.executeScript({ target: { tabId, frameIds: [frameId] }, func, args, world: 'ISOLATED' })
     if (result?.error) throw new Error(result.error)
     return result?.result
   }

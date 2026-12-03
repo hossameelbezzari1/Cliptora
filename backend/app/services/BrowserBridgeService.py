@@ -70,6 +70,7 @@ JOB_STATES = {
     "processing", "completed", "failed", "cancelling", "cancelled",
 }
 TERMINAL_STATES = {"completed", "failed", "cancelled"}
+COMMAND_TERMINAL_STATES = TERMINAL_STATES | {"unsupported_operation", "awaiting_user_action"}
 ACTIVE_STATES = {
     "switching_account", "verifying_account", "running", "uploading", "processing",
     "cancelling", "awaiting_user_action", "login_required",
@@ -77,6 +78,7 @@ ACTIVE_STATES = {
 
 PROTOCOL_VERSION = "2.0"
 EXPECTED_EXTENSION_ID = "ldimecocncnabobmngnkmmbihmiffkcd"
+BROWSER_COMMAND_PROVIDER = "browser_agent"
 COMMANDS = frozenset({
     "navigate", "reload", "back", "forward", "get_url", "get_title",
     "new_tab", "switch_tab", "close_tab", "list_tabs", "activate_tab",
@@ -88,13 +90,22 @@ COMMANDS = frozenset({
     "wait_for_element", "get_visible_text", "download", "download_status",
     "cancel_download", "upload_media", "select_file", "remove_temporary_media",
     "discover_accounts", "get_current_account", "switch_account",
-    "verify_account", "get_session_status",
+    "verify_account", "get_session_status", "cookies_list", "session_list", "session_forget",
+    "new_window", "close_window", "switch_window", "list_windows", "minimize_window", "maximize_window",
+    "right_click", "focus", "blur", "submit", "drag_and_drop", "find_element", "is_checked", "get_text", "get_element_rect",
+    "mouse_down", "mouse_up", "key_down", "key_up", "keyboard_shortcut",
+    "get_element_html", "extract_links", "extract_images", "extract_table", "get_page_dimensions", "get_scroll_position", "list_frames", "switch_frame", "switch_to_main_frame",
+    "upload_file", "upload_multiple", "wait_for_download", "cookies_import", "cookies_export", "cookies_delete", "cookies_clear",
+    "storage_metadata", "storage_clear", "session_create", "session_get", "session_select", "session_status", "session_close",
 })
 REPLAY_SAFE_COMMANDS = frozenset({
     "get_url", "get_title", "list_tabs", "exists", "extract_text",
     "get_attribute", "find_elements", "count_elements", "is_visible",
     "is_enabled", "snapshot", "get_visible_text", "download_status",
     "get_session_status", "wait", "wait_for_navigation", "wait_for_element",
+    "list_windows", "find_element", "is_checked", "get_text", "get_element_rect",
+    "extract_links", "extract_images", "extract_table", "get_page_dimensions", "get_scroll_position", "list_frames",
+    "storage_metadata", "session_get", "session_list", "session_status", "cookies_list",
 })
 
 _PARAMETERS: dict[str, tuple[set[str], set[str]]] = {
@@ -135,11 +146,48 @@ _PARAMETERS: dict[str, tuple[set[str], set[str]]] = {
     "upload_media": ({"target"}, {"media_url", "filename"}),
     "select_file": ({"target"}, {"media_url", "filename"}),
     "remove_temporary_media": (set(), {"download_id"}),
-    "discover_accounts": (set(), {"provider"}), "get_current_account": (set(), {"provider"}),
-    "switch_account": ({"account_id"}, {"provider", "channel_id"}),
-    "verify_account": (set(), {"provider", "account_id", "channel_id"}),
-    "get_session_status": (set(), {"provider"}),
+    "discover_accounts": ({"profile"}, {"provider"}), "get_current_account": ({"profile"}, {"provider"}),
+    "switch_account": ({"account_id", "profile"}, {"provider", "channel_id"}),
+    "verify_account": ({"profile"}, {"provider", "account_id", "channel_id"}),
+    "get_session_status": (set(), {"provider", "profile"}),
+    "cookies_list": ({"url"}, set()),
+    "session_list": (set(), set()),
+    "session_forget": (set(), set()),
 }
+
+_PARAMETERS.update({
+    "new_window": (set(), {"url", "focused", "incognito"}), "close_window": (set(), {"window_id"}),
+    "switch_window": (set(), {"window_id", "index"}), "list_windows": (set(), set()),
+    "minimize_window": (set(), {"window_id"}), "maximize_window": (set(), {"window_id"}),
+    "right_click": ({"target"}, {"timeout_ms"}), "focus": ({"target"}, {"timeout_ms"}),
+    "blur": ({"target"}, {"timeout_ms"}), "submit": ({"target"}, {"timeout_ms"}),
+    "drag_and_drop": ({"target", "destination"}, {"timeout_ms"}),
+    "find_element": ({"target"}, {"timeout_ms"}), "is_checked": ({"target"}, {"timeout_ms"}),
+    "get_text": ({"target"}, {"timeout_ms"}), "get_element_rect": ({"target"}, {"timeout_ms"}),
+    "mouse_down": (set(), {"target", "x", "y", "button", "timeout_ms"}),
+    "mouse_up": (set(), {"target", "x", "y", "button", "timeout_ms"}),
+    "key_down": ({"key"}, {"target", "timeout_ms"}), "key_up": ({"key"}, {"target", "timeout_ms"}),
+    "keyboard_shortcut": ({"keys"}, {"target", "timeout_ms"}),
+    "get_element_html": ({"target"}, {"max_chars"}), "extract_links": (set(), {"limit"}),
+    "extract_images": (set(), {"limit"}), "extract_table": ({"target"}, {"limit"}),
+    "get_page_dimensions": (set(), set()), "get_scroll_position": (set(), set()),
+    "list_frames": (set(), set()), "switch_frame": (set(), {"frame_id", "target"}),
+    "switch_to_main_frame": (set(), set()),
+    "upload_file": ({"target", "media_url"}, {"filename"}),
+    "upload_media": ({"target", "media_url"}, {"filename"}),
+    "upload_multiple": ({"target", "media_urls"}, {"filenames"}),
+    "select_file": ({"target", "media_url"}, {"filename"}),
+    "wait_for_download": ({"download_id"}, {"timeout_ms"}),
+    "cookies_list": (set(), {"domain"}), "cookies_import": (set(), {"domain"}),
+    "cookies_export": (set(), {"domain"}),
+    "cookies_delete": ({"domain", "name", "confirmation_token"}, set()),
+    "cookies_clear": ({"domain", "confirmation_token"}, set()),
+    "storage_metadata": (set(), {"kind"}),
+    "storage_clear": ({"kind", "confirmation_token"}, set()),
+    "session_create": (set(), set()), "session_get": (set(), set()),
+    "session_select": ({"session_id"}, set()), "session_status": (set(), set()),
+    "session_close": (set(), set()),
+})
 
 
 @dataclass
@@ -289,6 +337,9 @@ class BrowserBridgeService:
         self._commands: dict[str, BrowserCommand] = {}
         self._command_queues: dict[str, deque[str]] = defaultdict(deque)
         self._capabilities: dict[str, dict[str, Any]] = {}
+        self._live_events: dict[str, deque] = defaultdict(lambda: deque(maxlen=100))
+        self._recordings: dict[str, dict[str, Any]] = {}
+        self._session_controls: dict[str, deque[dict[str, Any]]] = defaultdict(deque)
 
     @staticmethod
     def validate_command(command: str, parameters: dict[str, Any]) -> dict[str, Any]:
@@ -312,6 +363,31 @@ class BrowserBridgeService:
             not isinstance(target, (str, dict)) or len(_json(target, 4_000)) > 4_000
         ):
             raise ValueError("Invalid browser element target")
+        profile = parameters.get("profile")
+        if profile is not None:
+            if not isinstance(profile, dict) or len(_json(profile, 20_000)) > 20_000:
+                raise ValueError("Invalid browser account profile")
+
+            def validate_profile_value(value: Any) -> None:
+                if isinstance(value, str) and len(value) > 1000:
+                    raise ValueError("Browser account profile value is too long")
+                if isinstance(value, list):
+                    if len(value) > 100:
+                        raise ValueError("Browser account profile array is too large")
+                    for item in value:
+                        validate_profile_value(item)
+                elif isinstance(value, dict):
+                    if len(value) > 50:
+                        raise ValueError("Browser account profile object is too large")
+                    for field, nested in value.items():
+                        if (
+                            not isinstance(field, str) or not 1 <= len(field) <= 40
+                            or any(char not in "abcdefghijklmnopqrstuvwxyz_" for char in field)
+                        ):
+                            raise ValueError("Invalid browser account profile field")
+                        validate_profile_value(nested)
+
+            validate_profile_value(profile)
         for key in ("timeout_ms", "milliseconds"):
             value = parameters.get(key)
             if value is not None and (type(value) is not int or not 0 <= value <= 600_000):
@@ -320,11 +396,56 @@ class BrowserBridgeService:
             value = parameters.get(key)
             if value is not None and (not isinstance(value, str) or len(value) > 4096):
                 raise ValueError(f"Invalid {key}")
+        media_urls = parameters.get("media_urls")
+        if media_urls is not None and (
+            not isinstance(media_urls, list) or not 1 <= len(media_urls) <= 20
+            or any(not isinstance(value, str) or len(value) > 4096 for value in media_urls)
+        ):
+            raise ValueError("Invalid media_urls")
+        keys = parameters.get("keys")
+        if keys is not None and (
+            not isinstance(keys, list) or not 1 <= len(keys) <= 5
+            or any(not isinstance(value, str) or len(value) > 40 for value in keys)
+        ):
+            raise ValueError("Invalid keyboard shortcut")
+        for key in ("tab_id", "window_id", "frame_id", "download_id", "index", "limit"):
+            value = parameters.get(key)
+            if value is not None and (type(value) is not int or value < 0):
+                raise ValueError(f"Invalid {key}")
         for key in ("value",):
             value = parameters.get(key)
             if value is not None and (not isinstance(value, (str, int, float, bool)) or len(str(value)) > 20_000):
                 raise ValueError("Invalid browser command value")
         return json.loads(raw)
+
+    def _persist_command(self, connection_id: str, payload: dict[str, Any]) -> bool:
+        from app.core.Database import SessionLocal
+
+        ident = str(payload["command_id"])
+        with SessionLocal() as db:
+            connection = db.get(BrowserConnection, connection_id)
+            if connection is None:
+                return False
+            existing = db.get(BrowserJob, ident)
+            if existing is not None:
+                stored = _object(existing.parameters_json, {})
+                if existing.connection_id != connection_id or stored.get("type") != payload.get("type"):
+                    raise ValueError("Duplicate browser command_id has a different payload")
+                return True
+            row = BrowserJob(
+                id=ident, user_id=connection.user_id, connection_id=connection_id,
+                workflow_run_id=payload.get("workflow_run_id"),
+                node_id=str(payload.get("node_id") or "browser.extension")[:48],
+                provider=BROWSER_COMMAND_PROVIDER,
+                operation=str(payload.get("command") or "sequence")[:80],
+                parameters_json=_json(payload),
+                idempotency_key=ident[:96],
+                timeout_seconds=max(1, min(int(payload.get("timeout_ms") or 15000) // 1000 + 1, 7200)),
+                state="queued" if connection.status == "online" else "waiting_for_browser",
+            )
+            db.add(row)
+            db.commit()
+            return True
 
     def queue_command(
         self, *, connection_id: str, session_id: str, command: str,
@@ -334,8 +455,7 @@ class BrowserBridgeService:
         command_id: str | None = None,
     ) -> BrowserCommand:
         clean = self.validate_command(command, parameters)
-        if not isinstance(session_id, str) or not session_id or len(session_id) > 96:
-            raise ValueError("Invalid browser session_id")
+        self.validate_session_hosts(session_id, allowed_hosts)
         hosts = []
         for host in allowed_hosts:
             value = str(host).strip().casefold().rstrip(".")
@@ -345,7 +465,9 @@ class BrowserBridgeService:
         if not hosts:
             raise ValueError("At least one allowed browser host is required")
         ident = command_id or f"cmd_{uuid.uuid4().hex}"
-        if len(ident) > 96:
+        # BrowserJob.id is VARCHAR(36); keep command correlation IDs directly
+        # addressable across API/Celery/WebSocket processes.
+        if len(ident) > 36:
             raise ValueError("Invalid browser command_id")
         with self._command_lock:
             existing = self._commands.get(ident)
@@ -363,6 +485,7 @@ class BrowserBridgeService:
                 "timeout_ms": max(100, min(int(timeout_ms), 600_000)),
             }
             item = BrowserCommand(payload=payload, connection_id=connection_id)
+            self._persist_command(connection_id, payload)
             self._commands[ident] = item
             self._command_queues[connection_id].append(ident)
             return item
@@ -372,9 +495,11 @@ class BrowserBridgeService:
         commands: list[dict[str, Any]], allowed_hosts: list[str],
         workflow_run_id: int | None = None, node_id: str = "browser.extension",
         timeout_ms: int = 60_000, sequence_id: str | None = None,
+        tab_id: int | None = None,
     ) -> BrowserCommand:
         if not isinstance(commands, list) or not 1 <= len(commands) <= 100:
             raise ValueError("Browser command sequence requires 1 to 100 commands")
+        self.validate_session_hosts(session_id, allowed_hosts)
         sequence = []
         for index, row in enumerate(commands):
             if not isinstance(row, dict):
@@ -388,6 +513,8 @@ class BrowserBridgeService:
                 "timeout_ms": max(100, min(int(row.get("timeout_ms") or timeout_ms), 600_000)),
             })
         ident = sequence_id or f"seq_{uuid.uuid4().hex}"
+        if len(ident) > 36:
+            raise ValueError("Invalid sequence ID")
         with self._command_lock:
             existing = self._commands.get(ident)
             if existing:
@@ -396,17 +523,107 @@ class BrowserBridgeService:
                 "type": "browser_command_sequence", "protocol_version": PROTOCOL_VERSION,
                 "command_id": ident, "job_id": ident, "session_id": session_id,
                 "workflow_run_id": workflow_run_id, "node_id": str(node_id)[:96],
-                "commands": sequence, "allowed_hosts": list(allowed_hosts),
+                "commands": sequence, "allowed_hosts": list(allowed_hosts), "tab_id": tab_id,
                 "timeout_ms": max(100, min(int(timeout_ms), 600_000)),
             }
             item = BrowserCommand(payload=payload, connection_id=connection_id)
+            self._persist_command(connection_id, payload)
             self._commands[ident] = item
             self._command_queues[connection_id].append(ident)
             return item
 
+    @staticmethod
+    def validate_session_hosts(session_id: str, hosts: list[str]) -> None:
+        import re
+        if not re.fullmatch(r"[A-Za-z0-9._:-]{1,96}", session_id):
+            raise ValueError("Invalid session ID")
+        if not hosts or len(hosts) > 30 or any(not isinstance(h, str) or not re.fullmatch(r"[a-z0-9.-]{1,253}", h) for h in hosts):
+            raise ValueError("Invalid authorized hosts")
+
+    def apply_live_event(self, connection_id: str, payload: dict[str, Any]) -> None:
+        # Browser events store metadata only. A recording is accepted only after
+        # the local user presses Send and every command passes the native schema.
+        event = str(payload.get("event") or payload.get("type") or "")[:80]
+        row = {"event": event, "at": int(time.time() * 1000),
+               "session_id": str(payload.get("session_id") or "")[:96]}
+        if type(payload.get("tab_id")) is int:
+            row["tab_id"] = payload["tab_id"]
+        if payload.get("type") == "browser_recording":
+            commands = payload.get("commands")
+            if commands is not None:
+                if not isinstance(commands, list) or len(commands) > 200 or len(_json(commands)) > 96_000:
+                    raise ValueError("Invalid browser recording")
+                clean_commands = []
+                for item in commands:
+                    if not isinstance(item, dict):
+                        raise ValueError("Invalid recorded command")
+                    command = str(item.get("command") or "")
+                    clean_commands.append({"command": command, "parameters": self.validate_command(command, item.get("parameters") or {})})
+                self._recordings[connection_id] = {
+                    "session_id": row["session_id"], "commands": clean_commands,
+                    "command_count": len(clean_commands), "received_at": row["at"],
+                }
+                row["command_count"] = len(clean_commands)
+            else:
+                row["command_count"] = max(0, min(int(payload.get("command_count") or 0), 1000))
+        with self._command_lock:
+            self._live_events[connection_id].append(row)
+
+    def live_events(self, connection_id: str) -> list[dict]:
+        with self._command_lock:
+            return list(self._live_events[connection_id])
+
+    def latest_recording(self, connection_id: str) -> dict[str, Any] | None:
+        with self._command_lock:
+            recording = self._recordings.get(connection_id)
+            return json.loads(json.dumps(recording)) if recording else None
+
+    def queue_session_control(self, connection_id: str, session_id: str, action: str) -> None:
+        self.validate_session_hosts(session_id, ["localhost"])
+        if action not in {"pause", "resume"}:
+            raise ValueError("Invalid browser session control")
+        with self._command_lock:
+            queue = self._session_controls[connection_id]
+            if len(queue) >= 100:
+                raise ValueError("Browser session control queue is full")
+            queue.append({"type": f"{action}_browser_session", "session_id": session_id})
+
+    def session_control_messages(self, connection_id: str) -> list[dict[str, Any]]:
+        with self._command_lock:
+            queue = self._session_controls[connection_id]
+            values = list(queue)
+            queue.clear()
+            return values
+
     def pending_commands(self, connection_id: str) -> list[dict[str, Any]]:
+        from app.core.Database import SessionLocal
+
         now_mono = time.monotonic()
         payloads: list[dict[str, Any]] = []
+        persisted: set[str] = set()
+        with SessionLocal() as db:
+            rows = list(db.scalars(select(BrowserJob).where(
+                BrowserJob.connection_id == connection_id,
+                BrowserJob.provider == BROWSER_COMMAND_PROVIDER,
+                BrowserJob.state.in_(("queued", "waiting_for_browser")),
+            ).order_by(BrowserJob.created_at.asc()).limit(25)).all())
+            for row in rows:
+                payload = _object(row.parameters_json, {})
+                if not isinstance(payload, dict) or payload.get("command_id") != row.id:
+                    row.state = "failed"
+                    row.error = "Stored Browser Agent command is invalid"
+                    row.finished_at = now()
+                    continue
+                row.state = "running"
+                row.dispatched_at = now()
+                persisted.add(row.id)
+                payloads.append(payload)
+                local = self._commands.get(row.id)
+                if local:
+                    local.status = "sent"
+                    local.sent_at = now_mono
+            if rows:
+                db.commit()
         with self._command_lock:
             queue = self._command_queues[connection_id]
             for ident in list(queue):
@@ -417,7 +634,9 @@ class BrowserBridgeService:
                     except ValueError:
                         pass
                     continue
-                if item.status == "queued":
+                if item.status == "queued" and len(payloads) < 25:
+                    if ident in persisted:
+                        continue
                     item.status = "sent"
                     item.sent_at = now_mono
                     payloads.append(dict(item.payload))
@@ -425,6 +644,26 @@ class BrowserBridgeService:
 
     def connection_lost(self, connection_id: str) -> None:
         """Retry only read-only commands; ambiguous mutations require reconciliation."""
+        from app.core.Database import SessionLocal
+
+        with SessionLocal() as db:
+            rows = list(db.scalars(select(BrowserJob).where(
+                BrowserJob.connection_id == connection_id,
+                BrowserJob.provider == BROWSER_COMMAND_PROVIDER,
+                BrowserJob.state.in_(("running", "processing", "cancelling")),
+            )).all())
+            for row in rows:
+                payload = _object(row.parameters_json, {})
+                command = payload.get("command") if isinstance(payload, dict) else None
+                if payload.get("type") == "browser_command" and command in REPLAY_SAFE_COMMANDS:
+                    row.state = "queued"
+                    row.dispatched_at = None
+                else:
+                    row.state = "awaiting_user_action"
+                    row.error = "Connection was lost after dispatch; reconcile browser state before retrying this command"
+                    row.finished_at = now()
+            if rows:
+                db.commit()
         with self._command_lock:
             for ident in list(self._command_queues[connection_id]):
                 item = self._commands.get(ident)
@@ -442,15 +681,36 @@ class BrowserBridgeService:
                 item.completed.set()
 
     def cancel_command(self, command_id: str) -> bool:
+        from app.core.Database import SessionLocal
+
+        persisted = False
+        with SessionLocal() as db:
+            row = db.get(BrowserJob, command_id)
+            if row and row.provider == BROWSER_COMMAND_PROVIDER and row.state not in COMMAND_TERMINAL_STATES:
+                row.state = "cancelling"
+                db.commit()
+                persisted = True
         with self._command_lock:
             item = self._commands.get(command_id)
-            if item is None or item.completed.is_set():
-                return False
-            item.status = "cancelling"
-            return True
+            if item is not None and not item.completed.is_set():
+                item.status = "cancelling"
+                return True
+        return persisted
 
     def cancellation_messages(self, connection_id: str) -> list[dict[str, Any]]:
+        from app.core.Database import SessionLocal
+
         values: list[dict[str, Any]] = []
+        with SessionLocal() as db:
+            rows = list(db.scalars(select(BrowserJob).where(
+                BrowserJob.connection_id == connection_id,
+                BrowserJob.provider == BROWSER_COMMAND_PROVIDER,
+                BrowserJob.state == "cancelling",
+            )).all())
+            for row in rows:
+                payload = _object(row.parameters_json, {})
+                values.append({"type": "cancel_browser_command", "command_id": row.id,
+                               "session_id": str(payload.get("session_id") or "")})
         with self._command_lock:
             for ident in self._command_queues[connection_id]:
                 item = self._commands.get(ident)
@@ -472,12 +732,49 @@ class BrowserBridgeService:
                 "commands": [name for name in commands if name in COMMANDS],
                 "browser": str(payload.get("browser") or "")[:80],
                 "limitations": payload.get("limitations") if isinstance(payload.get("limitations"), dict) else {},
+                "command_schemas": payload.get("command_schemas") if isinstance(payload.get("command_schemas"), dict) else {},
+                "input_mode": str(payload.get("input_mode") or "")[:80],
+                "session_isolation": str(payload.get("session_isolation") or "")[:80],
             }
             return
         ident = str(payload.get("command_id") or "")
+        persisted = False
+        from app.core.Database import SessionLocal
+        with SessionLocal() as db:
+            row = db.get(BrowserJob, ident)
+            if row is not None and row.provider == BROWSER_COMMAND_PROVIDER and row.connection_id == connection_id:
+                persisted = True
+                if event in {"browser_command_ack", "browser_command_sequence_ack"}:
+                    if row.state not in COMMAND_TERMINAL_STATES:
+                        row.state = "processing"
+                        if row.started_at is None:
+                            row.started_at = now()
+                elif event in {"browser_command_progress", "browser_command_sequence_progress"}:
+                    row.progress = max(0, min(int(payload.get("progress") or 0), 99))
+                    if row.started_at is None:
+                        row.started_at = now()
+                elif event in {"browser_command_result", "browser_command_error", "browser_command_sequence_result"}:
+                    status = str(payload.get("status") or ("failed" if event.endswith("error") else "completed"))
+                    allowed = {"completed", "failed", "cancelled", "unsupported_operation", "awaiting_user_action"}
+                    if status not in allowed:
+                        raise ValueError("Invalid browser command result status")
+                    row.state = status
+                    row.progress = 100 if status == "completed" else row.progress
+                    row.result_json = _json(payload.get("result") if isinstance(payload.get("result"), dict) else {}, 7_000_000)
+                    error_value = payload.get("error")
+                    if isinstance(error_value, dict):
+                        row.error = str(error_value.get("message") or error_value.get("code") or "")[:4000] or None
+                    else:
+                        row.error = str(error_value or "")[:4000] or None
+                    row.finished_at = now()
+                else:
+                    raise ValueError("Unsupported browser command event")
+                db.commit()
         with self._command_lock:
             item = self._commands.get(ident)
             if item is None or item.connection_id != connection_id:
+                if persisted:
+                    return
                 raise ValueError("Unknown browser command")
             if event in {"browser_command_ack", "browser_command_sequence_ack"}:
                 if item.status not in {"completed", "failed", "cancelled"}:
@@ -504,11 +801,27 @@ class BrowserBridgeService:
 
     def wait_for_command(self, item: BrowserCommand, timeout_ms: int,
                          cancelled=None, progress=None) -> dict[str, Any]:
+        from app.core.Database import SessionLocal
+
         deadline = time.monotonic() + max(0.1, timeout_ms / 1000)
         seen = 0
+        last_db_progress = -1
         while time.monotonic() < deadline:
             if callable(cancelled) and cancelled():
                 self.cancel_command(item.payload["command_id"])
+            with SessionLocal() as db:
+                row = db.get(BrowserJob, item.payload["command_id"])
+                if row is not None and row.provider == BROWSER_COMMAND_PROVIDER:
+                    if row.progress != last_db_progress and callable(progress):
+                        last_db_progress = row.progress
+                        progress({"stage": "browser_extension", "progress": row.progress,
+                                  "message": f"Browser Agent: {row.state.replace('_', ' ')}"})
+                    if row.state == "completed":
+                        return _object(row.result_json, {})
+                    if row.state in {"failed", "cancelled", "unsupported_operation", "awaiting_user_action"}:
+                        error = RuntimeError(f"Browser Agent {row.state}: {row.error or row.state.replace('_', ' ')}")
+                        setattr(error, "code", row.state)
+                        raise error
             if callable(progress) and len(item.progress) > seen:
                 for update in item.progress[seen:]:
                     progress({"stage": "browser_extension", **update})
@@ -521,7 +834,7 @@ class BrowserBridgeService:
                 setattr(error, "code", item.status)
                 raise error
         self.cancel_command(item.payload["command_id"])
-        raise TimeoutError(f"Browser command {item.payload['command']} timed out")
+        raise TimeoutError(f"Browser command {item.payload.get('command', item.payload.get('type'))} timed out")
 
     def capabilities(self, connection_id: str) -> dict[str, Any]:
         return dict(self._capabilities.get(connection_id) or {
@@ -603,6 +916,9 @@ class BrowserBridgeService:
         row.browser_name = browser_name[:32]
         row.status = "offline"
         db.add(row)
+        # MySQL does not guarantee insert ordering between unrelated pending
+        # ORM rows. Materialize the connection before its audit FK row.
+        db.flush()
         _audit(db, user_id, event, connection_id=row.id,
                detail={"browser": row.browser_name, "version": row.extension_version})
         db.commit()
@@ -717,7 +1033,13 @@ class BrowserBridgeService:
     ) -> BrowserJob:
         if provider not in OPERATIONS or operation not in OPERATIONS[provider]:
             raise ValueError("Unsupported Browser Bridge operation")
-        self.owned_connection(db, user_id, connection_id)
+        connection = self.owned_connection(db, user_id, connection_id)
+        try:
+            universal = tuple(int(x) for x in str(connection.extension_version).split(".")[:2]) >= (2, 2)
+        except ValueError:
+            universal = False
+        if universal:
+            raise ValueError("Legacy platform job is incompatible with universal Browser Agent; use browser commands")
         existing = db.scalar(select(BrowserJob).where(
             BrowserJob.user_id == user_id, BrowserJob.idempotency_key == idempotency_key
         ))
@@ -754,6 +1076,7 @@ class BrowserBridgeService:
         )).all())
         rows = db.scalars(select(BrowserJob).where(
             BrowserJob.connection_id == connection.id,
+            BrowserJob.provider != BROWSER_COMMAND_PROVIDER,
             BrowserJob.state.in_(("queued", "waiting_for_browser", "cancelling")),
         ).order_by(BrowserJob.created_at.asc()).limit(20)).all()
         selected: list[BrowserJob] = []
@@ -824,6 +1147,26 @@ class BrowserBridgeService:
         value = f"{job.id}:{job.user_id}:{expires}"
         sig = hmac.new(settings().secret_key.encode(), value.encode(), hashlib.sha256).hexdigest()
         return f"{expires}.{sig}"
+
+    def command_media_token(self, media_id: int, user_id: int, ttl: int = 900) -> str:
+        expires = int(time.time()) + max(60, min(int(ttl), 3600))
+        value = f"command-media:{media_id}:{user_id}:{expires}"
+        sig = hmac.new(settings().secret_key.encode(), value.encode(), hashlib.sha256).hexdigest()
+        return f"{user_id}.{expires}.{sig}"
+
+    def validate_command_media_token(self, media_id: int, token: str) -> int:
+        try:
+            user_raw, expires_raw, supplied = token.split(".", 2)
+            user_id, expires = int(user_raw), int(expires_raw)
+        except (ValueError, AttributeError) as exc:
+            raise HTTPException(401, "Invalid command media token") from exc
+        if expires < int(time.time()) or expires > int(time.time()) + 3605:
+            raise HTTPException(401, "Command media token expired")
+        value = f"command-media:{media_id}:{user_id}:{expires}"
+        expected = hmac.new(settings().secret_key.encode(), value.encode(), hashlib.sha256).hexdigest()
+        if not hmac.compare_digest(expected, supplied):
+            raise HTTPException(401, "Invalid command media token")
+        return user_id
 
     def validate_media_token(self, job: BrowserJob, token: str) -> None:
         try:
