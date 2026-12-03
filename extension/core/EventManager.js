@@ -13,4 +13,3 @@ export class EventManager {
     try { await chrome.runtime.sendMessage({ type: 'bridge_event', event: entry }) } catch (_) {}
   }
 }
-

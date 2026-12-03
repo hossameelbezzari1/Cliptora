@@ -1,3 +1,4 @@
+let macroDirty = false, macroId = null
 const $ = id => document.getElementById(id)
 const send = message => chrome.runtime.sendMessage(message)
 let lastState = null
@@ -36,7 +37,7 @@ async function refresh() {
   const logs = Array.isArray(state.recentLogs) ? state.recentLogs.slice(-80).reverse() : []
   $('logs').className = `logs ${logs.length ? '' : 'empty'}`; $('logs').innerHTML = logs.length ? logs.map(item => `<div><time>${escapeHtml(new Date(item.at).toLocaleTimeString())}</time><span>${escapeHtml(item.type.replaceAll('_', ' '))}</span></div>`).join('') : 'No activity yet.'
   const recorder = (await send({ type: 'recorder_status' }))?.recording || { status: 'stopped', commands: [] }
-  $('recorderStatus').textContent = `${recorder.status || 'stopped'} · ${(recorder.commands || []).length} command(s)`; $('recordingJson').value = JSON.stringify(recorder.commands || [], null, 2)
+  $('recorderStatus').textContent = `${recorder.status || 'stopped'} · ${(recorder.commands || []).length} command(s)`; if (!macroDirty && !macroId && document.activeElement !== $('recordingJson')) { const macro = await send({type:'macro_recording'}); if(macro?.ok) $('recordingJson').value = macro.source }
 }
 
 document.querySelectorAll('[data-tab]').forEach(button => button.addEventListener('click', () => {
@@ -50,8 +51,8 @@ $('openCliptora').addEventListener('click', () => action({ type: 'open_cliptora'
 $('theme').addEventListener('change', event => { document.documentElement.dataset.theme = event.target.value; chrome.storage.local.set({ popupTheme: event.target.value }) })
 
 $('recordStart').addEventListener('click', () => action({ type: 'recorder_start', session_id: $('recorderSession').value }).catch(showError)); $('recordPause').addEventListener('click', () => action({ type: 'recorder_pause' }).catch(showError)); $('recordResume').addEventListener('click', () => action({ type: 'recorder_resume' }).catch(showError)); $('recordStop').addEventListener('click', () => action({ type: 'recorder_stop' }).catch(showError))
-$('recordReplay').addEventListener('click', () => action({ type: 'recorder_replay', session_id: $('recorderSession').value }).catch(showError)); $('recordSend').addEventListener('click', () => action({ type: 'recorder_send' }, false).catch(showError)); $('recordExport').addEventListener('click', () => { try { downloadJson('cliptora-recording.json', JSON.parse($('recordingJson').value)) } catch (error) { showError(error) } })
-$('recordImport').addEventListener('change', async event => { try { const file = event.target.files?.[0]; if (!file) return; await action({ type: 'recorder_import', commands: JSON.parse(await file.text()) }) } catch (error) { showError(error) } finally { event.target.value = '' } })
+ $('recordSend').addEventListener('click', () => action({ type: 'recorder_send' }, false).catch(showError)); $('recordExport').addEventListener('click', () => { const url=URL.createObjectURL(new Blob([$('recordingJson').value],{type:'text/plain'})); const a=document.createElement('a');a.href=url;a.download='cliptora-macro.cml';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000) })
+$('recordImport').addEventListener('change', async event => { try { const file = event.target.files?.[0]; if (!file) return; $('recordingJson').value = await file.text(); macroDirty=true; await renderMacroInputs() } catch (error) { showError(error) } finally { event.target.value = '' } })
 
 $('cookieInspect').addEventListener('click', async () => { try { await ensureCookiePermission(); const result = await action({ type: 'cookie_metadata', domain: $('cookieDomain').value.trim() }, false); $('cookieOutput').textContent = JSON.stringify(result.cookies, null, 2) } catch (error) { showError(error) } })
 $('cookieExport').addEventListener('click', async () => { try { if (!confirm('Export non-sensitive, non-HttpOnly cookies to a local JSON file?')) return; await ensureCookiePermission(); const domain = $('cookieDomain').value.trim(); const result = await action({ type: 'cookie_export_local', domain }, false); downloadJson(`cliptora-cookies-${domain}.json`, result.cookies) } catch (error) { showError(error) } })
@@ -60,3 +61,17 @@ $('cookieClear').addEventListener('click', async () => { try { const domain = $(
 
 chrome.runtime.onMessage.addListener(message => { if (message?.type === 'bridge_event') refresh().catch(() => {}) })
 refresh().catch(showError)
+
+$('recordingJson').addEventListener('input',()=>{macroDirty=true})
+async function renderMacroInputs() {
+  const data=await action({type:'macro_validate',source:$('recordingJson').value},false)
+  const root=$('macroInputs'), old=Object.fromEntries([...root.querySelectorAll('input')].map(el=>[el.dataset.name,el.value])); root.replaceChildren()
+  for(const name of data.inputs) {const label=document.createElement('label');label.textContent=name;const input=document.createElement('input');input.dataset.name=name;input.value=old[name]||'';input.placeholder='Text or JSON value';label.append(input);root.append(label)}
+  return data.inputs
+}
+$('macroValidate').addEventListener('click',async()=>{try {await renderMacroInputs();$('macroResult').textContent='Syntax valid. Command parameters are validated at execution.'}catch(e){showError(e)}})
+$('macroLoad').addEventListener('click',async()=>{try {if(macroDirty&&!confirm('Replace edited script with the recording?'))return;const r=await action({type:'macro_recording'},false);$('recordingJson').value=r.source;macroDirty=false;await renderMacroInputs()}catch(e){showError(e)}})
+$('macroCancel').addEventListener('click',()=>{if(macroId)action({type:'macro_cancel',command_id:macroId},false).catch(showError)})
+$('recordReplay').addEventListener('click',async()=>{if(macroId)return;try {const prior=[...$('macroInputs').querySelectorAll('input')].map(e=>e.dataset.name);const names=await renderMacroInputs();if(names.some(n=>!prior.includes(n))){$('macroResult').textContent='Fill in the inputs, then click Run CML again.';return}const inputs=Object.fromEntries([...$('macroInputs').querySelectorAll('input')].map(e=>{let v=e.value;try{v=JSON.parse(v)}catch{}return[e.dataset.name,v]}));const session=$('recorderSession').value;if(!session)throw new Error('Select a session');macroId=crypto.randomUUID();$('macroResult').textContent='Running...';$('recordReplay').disabled=true;const r=await action({type:'macro_run',command_id:macroId,session_id:session,source:$('recordingJson').value,inputs},false);$('macroResult').textContent=JSON.stringify(r.result,null,2)}catch(e){showError(e);$('macroResult').textContent=String(e.message||e)}finally{macroId=null;$('recordReplay').disabled=false}})
+send({type:'macro_catalog'}).then(r=>{if(r?.ok)$('macroCatalog').textContent=r.commands.map(c=>`${c.keyword} ${c.required.map(k=>k.toUpperCase()+'=...').join(' ')} ${c.optional.map(k=>'['+k.toUpperCase()+'=...]').join(' ')}`).join('\n')}).catch(showError)
+chrome.runtime.onMessage.addListener(m=>{if(macroId&&m?.event?.type==='macro_progress'&&m.event.detail.command_id===macroId)$('macroResult').textContent=`Running line ${m.event.detail.line} · step ${m.event.detail.step}${m.event.detail.message ? " — "+m.event.detail.message : ""}`})

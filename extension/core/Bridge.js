@@ -1,3 +1,4 @@
+import { parse, catalog, serialize } from '../macro/CML.js'
 import { CommandExecutor } from './CommandExecutor.js'
 import { capabilities } from './CommandRegistry.js'
 import { RecorderManager } from './RecorderManager.js'
@@ -299,6 +300,20 @@ export class Bridge {
     if (message.type === 'pause') { await this.queue.pause(); return { ok: true } }
     if (message.type === 'resume') { await this.queue.resume(); return { ok: true } }
     if (message.type === 'cancel') { await this.queue.cancelCurrent(); return { ok: true } }
+    if (message.type === 'macro_catalog') return {ok:true,commands:catalog()}
+    if (message.type === 'macro_recording') return {ok:true,source:serialize((await this.recorder.status()).commands)}
+    if (message.type === 'macro_validate') return {ok:true,inputs:parse(message.source).inputs}
+    if (message.type === 'macro_cancel') { this.commands.cancel(String(message.command_id || '')); return {ok:true} }
+    if (message.type === 'macro_run') {
+      await this.commands.sessions.load()
+      const session = this.commands.sessions.sessions.get(String(message.session_id || ''))
+      const config = await this.config()
+      if (!session || !config.connectionId || session.connectionId !== config.connectionId || session.state === 'closed') throw new Error('Select an authorized active session')
+      if ((await this.recorder.status()).status !== 'stopped') throw new Error('Stop recording before running a macro')
+      const result = await this.commands.handle({type:'browser_command',protocol_version:'2.0',command_id:String(message.command_id || crypto.randomUUID()),session_id:session.sessionId,allowed_hosts:[...session.authorizedHosts],command:'macro_run',parameters:{source:message.source,inputs:message.inputs || {}},timeout_ms:600000})
+      if(result?.status !== 'completed') throw new Error(result?.error?.message || 'Macro did not complete')
+      return {ok:true,result:result.result}
+    }
     if (message.type === 'recorder_status') return { ok: true, recording: await this.recorder.status() }
     if (message.type === 'recorder_start') return { ok: true, recording: await this.recorder.start(String(message.session_id || '')) }
     if (message.type === 'recorder_pause') return { ok: true, recording: await this.recorder.pause() }
@@ -330,4 +345,3 @@ export class Bridge {
     throw new Error('Unsupported popup action')
   }
 }
-

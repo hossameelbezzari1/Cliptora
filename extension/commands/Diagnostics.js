@@ -45,7 +45,7 @@ export async function executeDiagnostics(
 
         case 'get_execution_status':
             return {
-                session_id: context.session.id,
+                session_id: context.session.sessionId,
                 state: context.session.state,
                 active_tab_id: context.session.activeTabId,
                 running: executor.running.size,
