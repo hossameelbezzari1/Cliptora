@@ -14314,3 +14314,329 @@ sqlalchemy.exc.IntegrityError: (pymysql.err.IntegrityError) (1452, 'Cannot add o
 [2026-12-02 23:59:02] INFO     cliptora.http: [request:f91a20123ecd] GET /browser-bridge/connections/{connection_id}/live -> 200 (93.67 ms)
 [2026-12-03 00:00:02] INFO     cliptora.http: [request:0b581e8c0919] GET /browser-bridge/connections/{connection_id}/live -> 200 (138.70 ms)
 [2026-12-03 00:00:02] INFO     cliptora: Centralized logging enabled: C:\xampp\htdocs\CLIPTORA\storage\logs\cliptora.log
+[2026-12-03 00:01:02] INFO     cliptora.http: [request:d07c750d6ef2] GET /browser-bridge/connections/{connection_id}/live -> 200 (50.25 ms)
+[2026-12-03 00:01:09] ERROR    cliptora.workflows.engine: Node failed: node=ai_narration_groups type=ai.gemini attempt=1
+Traceback (most recent call last):
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\Engine.py", line 666, in run_graph
+    candidate = node_executor(node_type)(
+                ^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\Node.py", line 410, in execute
+    return cls().execute(
+           ^^^^^^^^^^^^^^
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\Node.py", line 74, in execute
+    return self._execute_once(
+           ^^^^^^^^^^^^^^^^^^^
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\Node.py", line 162, in _execute_once
+    result = self.execute_operation(
+             ^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\nodes\Gemini.py", line 156, in execute_operation
+    return self.message_model(node, outputs, workdir)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\nodes\Gemini.py", line 1696, in message_model
+    response = GeminiNode._request(model, request_cfg, request_prompt, system)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\nodes\Gemini.py", line 1066, in _request
+    raise GeminiNode._sanitize_api_error(exc.code, exc.read(4096), api_key) from None
+RuntimeError: Gemini API rate limit or free quota exceeded (429). You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. 
+* Quota exceeded for metric: generativelanguage.googleapis.com/generate_content_free_tier_requests, limit: 15, model: gemini-3.5-flash-lite, description: Generate content requests per minute limit exceeded on Free 
+[2026-12-03 00:02:02] INFO     cliptora.http: [request:bdb1ad190c5e] GET /browser-bridge/connections/{connection_id}/live -> 200 (36.01 ms)
+[2026-12-03 00:03:02] INFO     cliptora.http: [request:e804cd9c2bb7] GET /browser-bridge/connections/{connection_id}/live -> 200 (29.70 ms)
+[2026-12-03 00:04:02] INFO     cliptora.http: [request:b9da52b4bc1f] GET /browser-bridge/connections/{connection_id}/live -> 200 (32.19 ms)
+[2026-12-03 00:05:02] INFO     cliptora.http: [request:244a079cf719] GET /browser-bridge/connections/{connection_id}/live -> 200 (24.96 ms)
+[2026-12-03 00:06:02] INFO     cliptora.http: [request:76cbe0c5e991] GET /browser-bridge/connections/{connection_id}/live -> 200 (65.84 ms)
+[2026-12-03 00:07:02] INFO     cliptora.http: [request:3abe1d89922a] GET /browser-bridge/connections/{connection_id}/live -> 200 (38.57 ms)
+[2026-12-03 00:08:02] INFO     cliptora.http: [request:f58a0773c62b] GET /browser-bridge/connections/{connection_id}/live -> 200 (38.39 ms)
+[2026-12-03 00:09:02] INFO     cliptora.http: [request:7ffeae28a259] GET /browser-bridge/connections/{connection_id}/live -> 200 (71.86 ms)
+[2026-12-03 00:10:02] INFO     cliptora.http: [request:4c209b1a7ef9] GET /browser-bridge/connections/{connection_id}/live -> 200 (55.53 ms)
+[2026-12-03 00:11:02] INFO     cliptora.http: [request:9e580d91a6fb] GET /browser-bridge/connections/{connection_id}/live -> 200 (94.62 ms)
+[2026-12-03 00:12:02] INFO     cliptora.http: [request:facbebb0d3a0] GET /browser-bridge/connections/{connection_id}/live -> 200 (31.46 ms)
+[2026-12-03 00:12:24] ERROR    cliptora.workflows.engine: Node failed: node=video_remix_preview type=video.remix_preview attempt=1
+Traceback (most recent call last):
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\Engine.py", line 666, in run_graph
+    candidate = node_executor(node_type)(
+                ^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\Node.py", line 410, in execute
+    return cls().execute(
+           ^^^^^^^^^^^^^^
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\Node.py", line 74, in execute
+    return self._execute_once(
+           ^^^^^^^^^^^^^^^^^^^
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\Node.py", line 162, in _execute_once
+    result = self.execute_operation(
+             ^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\nodes\VideoRemix.py", line 1446, in execute_operation
+    raise ValueError(
+ValueError: Audio-first Preview requires one Edge-TTS MP3 per group
+[2026-12-03 00:12:24] ERROR    cliptora.workflows.engine: Node failed: node=video_remix_preview type=video.remix_preview attempt=2
+Traceback (most recent call last):
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\Engine.py", line 666, in run_graph
+    candidate = node_executor(node_type)(
+                ^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\Node.py", line 410, in execute
+    return cls().execute(
+           ^^^^^^^^^^^^^^
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\Node.py", line 74, in execute
+    return self._execute_once(
+           ^^^^^^^^^^^^^^^^^^^
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\Node.py", line 162, in _execute_once
+    result = self.execute_operation(
+             ^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\xampp\htdocs\CLIPTORA\backend\app\workflows\nodes\VideoRemix.py", line 1446, in execute_operation
+    raise ValueError(
+ValueError: Audio-first Preview requires one Edge-TTS MP3 per group
+[2026-12-03 00:13:02] INFO     cliptora.http: [request:e250cb6277a4] GET /browser-bridge/connections/{connection_id}/live -> 200 (175.33 ms)
+[2026-12-03 00:14:02] INFO     cliptora.http: [request:8ab3111f6bb6] GET /browser-bridge/connections/{connection_id}/live -> 200 (53.43 ms)
+[2026-12-03 00:15:02] INFO     cliptora.http: [request:fc29e81a53ce] GET /browser-bridge/connections/{connection_id}/live -> 200 (33.87 ms)
+[2026-12-03 00:16:02] INFO     cliptora.http: [request:850ce81a5d3c] GET /browser-bridge/connections/{connection_id}/live -> 200 (41.01 ms)
+[2026-12-03 00:17:02] INFO     cliptora.http: [request:93ddac6af017] GET /browser-bridge/connections/{connection_id}/live -> 200 (25.78 ms)
+[2026-12-03 00:18:02] INFO     cliptora.http: [request:c5a6a18bb5f9] GET /browser-bridge/connections/{connection_id}/live -> 200 (35.73 ms)
+[2026-12-03 00:19:02] INFO     cliptora.http: [request:764ced777c21] GET /browser-bridge/connections/{connection_id}/live -> 200 (36.51 ms)
+[2026-12-03 00:20:02] INFO     cliptora.http: [request:33ed4497be92] GET /browser-bridge/connections/{connection_id}/live -> 200 (123.62 ms)
+[2026-12-03 00:21:02] INFO     cliptora.http: [request:89bf0c40dabf] GET /browser-bridge/connections/{connection_id}/live -> 200 (28.61 ms)
+[2026-12-03 00:22:02] INFO     cliptora.http: [request:69acf9f3cc22] GET /browser-bridge/connections/{connection_id}/live -> 200 (24.37 ms)
+[2026-12-03 00:23:02] INFO     cliptora.http: [request:44fb27413473] GET /browser-bridge/connections/{connection_id}/live -> 200 (31.71 ms)
+[2026-12-03 00:24:02] INFO     cliptora.http: [request:4616de917dd1] GET /browser-bridge/connections/{connection_id}/live -> 200 (44.60 ms)
+[2026-12-03 00:25:02] INFO     cliptora.http: [request:744a89e4fd84] GET /browser-bridge/connections/{connection_id}/live -> 200 (34.64 ms)
+[2026-12-03 00:26:02] INFO     cliptora.http: [request:1b6464608ff1] GET /browser-bridge/connections/{connection_id}/live -> 200 (47.78 ms)
+[2026-12-03 00:27:40] INFO     cliptora.http: [request:5769dcceeaa8] GET /browser-bridge/connections/{connection_id}/live -> 200 (50.60 ms)
+[2026-12-03 00:27:50] INFO     cliptora.http: [request:03ac8a4e6ac0] GET /auth/me -> 200 (170.32 ms)
+[2026-12-03 00:27:50] INFO     cliptora.http: [request:2d3717aa5a1e] GET /auth/me -> 200 (50.86 ms)
+[2026-12-03 00:27:52] INFO     cliptora.http: [request:9c8905bcd77e] GET /browser-bridge/connections/{connection_id}/live -> 200 (55.26 ms)
+[2026-12-03 00:27:52] INFO     cliptora.http: [request:dc6bf7064050] GET /auth/csrf -> 200 (17.76 ms)
+[2026-12-03 00:27:52] INFO     cliptora.http: [request:6b5b79b65915] POST /browser-bridge/authorize -> 201 (57.19 ms)
+[2026-12-03 00:27:53] INFO     uvicorn.error: 127.0.0.1:50468 - "WebSocket /api/v1/browser-bridge/ws?connection_id=5fd26fbf-5c8d-4a75-beb9-3ba195f11917&timestamp=1796257672&nonce=5ebab801154e7cfb8b67eda7c74f5206429c&signature=1996082774e519ff04bf7e1ed16e37443f34b5b2b0ff460779656944a2b55b45" [accepted]
+[2026-12-03 00:27:53] INFO     uvicorn.error: connection open
+[2026-12-03 00:27:53] INFO     uvicorn.error: 127.0.0.1:54681 - "WebSocket /api/v1/browser-bridge/ws?connection_id=5fd26fbf-5c8d-4a75-beb9-3ba195f11917&timestamp=1796257672&nonce=074000c8329402fa058a2e514c7704834c5b&signature=defc2648d9dda2542c48565b7d44fd5140cf44e447fc5adf2f56ba4430aecefe" [accepted]
+[2026-12-03 00:27:53] INFO     uvicorn.error: connection open
+[2026-12-03 00:27:53] INFO     uvicorn.error: 127.0.0.1:55106 - "WebSocket /api/v1/browser-bridge/ws?connection_id=5fd26fbf-5c8d-4a75-beb9-3ba195f11917&timestamp=1796257673&nonce=7f6a1c1e89a1183d18be6f84c9a60b7d8094&signature=2cdd615ae4c31e0dba60023dbff3601335a926c651cfdede50697bda81f48306" [accepted]
+[2026-12-03 00:27:53] INFO     uvicorn.error: connection open
+[2026-12-03 00:27:53] INFO     cliptora.http: [request:b7d20769aba0] GET /workflows/definitions/{definition_id} -> 200 (1299.84 ms)
+[2026-12-03 00:27:53] INFO     cliptora.http: [request:855415f9d952] GET /workflows/definitions/{definition_id} -> 200 (48.86 ms)
+[2026-12-03 00:27:54] INFO     cliptora.http: [request:3e6bee0c5ab3] GET /api/v1/health -> 200 (75.79 ms)
+[2026-12-03 00:27:54] INFO     cliptora.http: [request:b66ec4afada4] GET /projects/{project_id} -> 200 (560.57 ms)
+[2026-12-03 00:27:54] INFO     cliptora.http: [request:093f46873b51] GET /projects/{project_id}/timeline -> 200 (662.39 ms)
+[2026-12-03 00:27:54] INFO     cliptora.http: [request:29a42239ea9c] GET /projects/{project_id} -> 200 (102.15 ms)
+[2026-12-03 00:27:54] INFO     cliptora.http: [request:f6b8f38bb85b] POST /browser-bridge/auto-pair -> 201 (139.91 ms)
+[2026-12-03 00:27:54] INFO     cliptora.http: [request:eaf00193b7c2] GET /projects/{project_id}/timeline -> 200 (76.52 ms)
+[2026-12-03 00:27:54] INFO     uvicorn.error: 127.0.0.1:63070 - "WebSocket /api/v1/browser-bridge/ws?connection_id=5fd26fbf-5c8d-4a75-beb9-3ba195f11917&timestamp=1796257674&nonce=7fccca0fa09d543963c07800bc2d7925d52b&signature=8f269a8807c3dd8b4e6ca6b2023aeaf52d38b01c2f6d5bd43a1c58d01e881a0d" [accepted]
+[2026-12-03 00:27:54] INFO     uvicorn.error: connection open
+[2026-12-03 00:27:55] INFO     cliptora.http: [request:90999b800cdf] GET /api/v1/workflow-type-catalog -> 200 (288.55 ms)
+[2026-12-03 00:27:56] INFO     cliptora.http: [request:c32d5403e7d3] GET /workflows/templates -> 200 (1491.46 ms)
+[2026-12-03 00:27:56] INFO     cliptora.http: [request:998f3752c045] GET /workflows/catalog -> 200 (1504.59 ms)
+[2026-12-03 00:27:56] INFO     cliptora.http: [request:97317f6b9773] GET /api/v1/workflow-type-catalog -> 200 (1089.49 ms)
+[2026-12-03 00:27:56] INFO     cliptora.http: [request:48c31458c990] GET /workflows/{project_id}/sources -> 200 (1550.04 ms)
+[2026-12-03 00:27:57] INFO     cliptora.http: [request:7a349f297023] GET /workflows/{project_id}/definitions -> 200 (1727.01 ms)
+[2026-12-03 00:27:58] INFO     cliptora.http: [request:ec4882aa101d] GET /workflows/{project_id}/runs -> 200 (2749.01 ms)
+[2026-12-03 00:27:58] INFO     cliptora.http: [request:548aeaf5308f] GET /workflows/catalog -> 200 (1324.66 ms)
+[2026-12-03 00:27:58] INFO     cliptora.http: [request:c33cf2334f14] GET /workflows/templates -> 200 (1338.07 ms)
+[2026-12-03 00:27:58] INFO     cliptora.http: [request:91b0db4e1f07] GET /workflows/{project_id}/sources -> 200 (1340.93 ms)
+[2026-12-03 00:27:58] INFO     cliptora.http: [request:a2d40992505a] GET /workflows/{project_id}/definitions -> 200 (1223.14 ms)
+[2026-12-03 00:27:58] INFO     cliptora.http: [request:69e9d20dce0b] GET /workflows/{project_id}/definitions/{definition_id}/versions -> 200 (104.16 ms)
+[2026-12-03 00:27:58] INFO     cliptora.http: [request:9649236166f4] GET /workflows/{project_id}/runs -> 200 (744.92 ms)
+[2026-12-03 00:27:58] INFO     cliptora.http: [request:61f7e240dfdc] GET /workflows/{project_id}/runs/{run_id}/artifacts/{node_id} -> 200 (670.55 ms)
+[2026-12-03 00:27:58] INFO     cliptora.http: [request:9cb7d5dab79c] GET /workflows/{project_id}/runs/{run_id}/artifacts/{node_id} -> 200 (691.95 ms)
+[2026-12-03 00:27:58] INFO     cliptora.http: [request:925136eda0cc] GET /workflows/{project_id}/definitions/{definition_id}/versions -> 200 (47.61 ms)
+[2026-12-03 00:28:52] INFO     cliptora.http: [request:80a92677d2b5] GET /browser-bridge/connections/{connection_id}/live -> 200 (28.21 ms)
+[2026-12-03 00:29:25] INFO     uvicorn.error: 127.0.0.1:60155 - "WebSocket /api/v1/browser-bridge/ws?connection_id=5fd26fbf-5c8d-4a75-beb9-3ba195f11917&timestamp=1796257765&nonce=6f6dc566c080475769b401beda98bc4d30d0&signature=ee647a3ed01584501dc8c1a782217cfc003c9f31354c5152f1f0fbb0fb12e3f0" [accepted]
+[2026-12-03 00:29:25] INFO     uvicorn.error: connection open
+[2026-12-03 00:29:25] INFO     uvicorn.error: 127.0.0.1:63175 - "WebSocket /api/v1/browser-bridge/ws?connection_id=5fd26fbf-5c8d-4a75-beb9-3ba195f11917&timestamp=1796257765&nonce=ac5cc3ff32647f87b3ef52a1e359e59168c0&signature=39b101e7c3f3eb91f4026503ba61b9b2239dc626639bbccf40156d9f8d6b61dd" [accepted]
+[2026-12-03 00:29:25] INFO     uvicorn.error: connection open
+[2026-12-03 00:29:52] INFO     cliptora.http: [request:e5df1369b2e5] GET /browser-bridge/connections/{connection_id}/live -> 200 (46.89 ms)
+[2026-12-03 00:30:52] INFO     cliptora.http: [request:74962ceeb663] GET /browser-bridge/connections/{connection_id}/live -> 200 (20.12 ms)
+[2026-12-03 00:31:52] INFO     cliptora.http: [request:716ae1c3a1f2] GET /browser-bridge/connections/{connection_id}/live -> 200 (17.70 ms)
+[2026-12-03 00:32:52] INFO     cliptora.http: [request:2cc778599c7c] GET /browser-bridge/connections/{connection_id}/live -> 200 (22.40 ms)
+[2026-12-03 00:33:52] INFO     cliptora.http: [request:ed3ffba73419] GET /browser-bridge/connections/{connection_id}/live -> 200 (21.25 ms)
+[2026-12-03 00:34:52] INFO     cliptora.http: [request:6bf989f3cce3] GET /browser-bridge/connections/{connection_id}/live -> 200 (27.85 ms)
+[2026-12-03 00:35:52] INFO     cliptora.http: [request:42824d28c03a] GET /browser-bridge/connections/{connection_id}/live -> 200 (28.88 ms)
+[2026-12-03 00:36:52] INFO     cliptora.http: [request:671df971c04f] GET /browser-bridge/connections/{connection_id}/live -> 200 (20.00 ms)
+[2026-12-03 00:37:52] INFO     cliptora.http: [request:252840fc5d3a] GET /browser-bridge/connections/{connection_id}/live -> 200 (61.58 ms)
+[2026-12-03 00:38:52] INFO     cliptora.http: [request:8d89046feaa3] GET /browser-bridge/connections/{connection_id}/live -> 200 (24.03 ms)
+[2026-12-03 00:39:52] INFO     cliptora.http: [request:04f10778be4e] GET /browser-bridge/connections/{connection_id}/live -> 200 (24.56 ms)
+[2026-12-03 00:40:52] INFO     cliptora.http: [request:873fe9878ebf] GET /browser-bridge/connections/{connection_id}/live -> 200 (19.46 ms)
+[2026-12-03 00:41:52] INFO     cliptora.http: [request:59782d35f9d6] GET /browser-bridge/connections/{connection_id}/live -> 200 (26.16 ms)
+[2026-12-03 00:42:52] INFO     cliptora.http: [request:699a3d1457ed] GET /browser-bridge/connections/{connection_id}/live -> 200 (20.25 ms)
+[2026-12-03 00:43:52] INFO     cliptora.http: [request:b9e5cc04032d] GET /browser-bridge/connections/{connection_id}/live -> 200 (21.60 ms)
+[2026-12-03 00:44:52] INFO     cliptora.http: [request:c030c2a3cdb2] GET /browser-bridge/connections/{connection_id}/live -> 200 (20.62 ms)
+[2026-12-03 00:45:52] INFO     cliptora.http: [request:10ad493ae854] GET /browser-bridge/connections/{connection_id}/live -> 200 (23.97 ms)
+[2026-12-03 00:46:52] INFO     cliptora.http: [request:2e0fde9f508b] GET /browser-bridge/connections/{connection_id}/live -> 200 (29.29 ms)
+[2026-12-03 00:47:52] INFO     cliptora.http: [request:39cd0cab1bc4] GET /browser-bridge/connections/{connection_id}/live -> 200 (22.82 ms)
+[2026-12-03 00:48:52] INFO     cliptora.http: [request:553a0773621d] GET /browser-bridge/connections/{connection_id}/live -> 200 (29.88 ms)
+[2026-12-03 00:49:52] INFO     cliptora.http: [request:33b08fd26c9a] GET /browser-bridge/connections/{connection_id}/live -> 200 (66.08 ms)
+[2026-12-03 00:50:52] INFO     cliptora.http: [request:3c1636696714] GET /browser-bridge/connections/{connection_id}/live -> 200 (17.91 ms)
+[2026-12-03 00:51:52] INFO     cliptora.http: [request:8e5afb7cc2a7] GET /browser-bridge/connections/{connection_id}/live -> 200 (22.49 ms)
+[2026-12-03 00:52:52] INFO     cliptora.http: [request:d229e58a096e] GET /browser-bridge/connections/{connection_id}/live -> 200 (17.34 ms)
+[2026-12-03 00:53:52] INFO     cliptora.http: [request:d3a8eec24fce] GET /browser-bridge/connections/{connection_id}/live -> 200 (24.98 ms)
+[2026-12-03 00:54:52] INFO     cliptora.http: [request:d62ec23b1ace] GET /browser-bridge/connections/{connection_id}/live -> 200 (20.93 ms)
+[2026-12-03 00:55:52] INFO     cliptora.http: [request:0a057030056a] GET /browser-bridge/connections/{connection_id}/live -> 200 (24.98 ms)
+[2026-12-03 00:56:52] INFO     cliptora.http: [request:6b269ca13d57] GET /browser-bridge/connections/{connection_id}/live -> 200 (19.18 ms)
+[2026-12-03 00:57:52] INFO     cliptora.http: [request:82ae2f5e7b54] GET /browser-bridge/connections/{connection_id}/live -> 200 (61.88 ms)
+[2026-12-03 00:58:52] INFO     cliptora.http: [request:7d66f71ded72] GET /browser-bridge/connections/{connection_id}/live -> 200 (24.99 ms)
+[2026-12-03 00:59:52] INFO     cliptora.http: [request:c91dc2e7b3b7] GET /browser-bridge/connections/{connection_id}/live -> 200 (23.41 ms)
+[2026-12-03 01:00:52] INFO     cliptora.http: [request:90e08de6abb0] GET /browser-bridge/connections/{connection_id}/live -> 200 (35.50 ms)
+[2026-12-03 01:01:52] INFO     cliptora.http: [request:5827c9456b34] GET /browser-bridge/connections/{connection_id}/live -> 200 (29.50 ms)
+[2026-12-03 01:02:52] INFO     cliptora.http: [request:1eaff7dd4bf8] GET /browser-bridge/connections/{connection_id}/live -> 200 (23.62 ms)
+[2026-12-03 01:03:52] INFO     cliptora.http: [request:1f2b9fdb3ed5] GET /browser-bridge/connections/{connection_id}/live -> 200 (35.51 ms)
+[2026-12-03 01:04:52] INFO     cliptora.http: [request:e0546babb744] GET /browser-bridge/connections/{connection_id}/live -> 200 (21.39 ms)
+[2026-12-03 01:05:39] INFO     cliptora.http: [request:0c0df8d68450] GET /browser-bridge/connections/{connection_id}/live -> 200 (103.68 ms)
+[2026-12-03 01:05:39] INFO     cliptora.http: [request:b0d72abc3161] GET /browser-bridge/connections/{connection_id}/live -> 200 (54.75 ms)
+[2026-12-03 01:05:41] INFO     cliptora.http: [request:0743aa3cf2c1] GET /browser-bridge/connections/{connection_id}/live -> 200 (15.36 ms)
+[2026-12-03 01:05:42] INFO     cliptora.http: [request:99fccb48dcbb] GET /browser-bridge/connections/{connection_id}/live -> 200 (24.00 ms)
+[2026-12-03 01:05:44] INFO     cliptora.http: [request:553886cbeb97] GET /browser-bridge/connections/{connection_id}/live -> 200 (25.19 ms)
+[2026-12-03 01:05:45] INFO     cliptora.http: [request:f9eb7f0fb476] GET /browser-bridge/connections/{connection_id}/live -> 200 (46.30 ms)
+[2026-12-03 01:05:47] INFO     cliptora.http: [request:58f47d97877e] GET /browser-bridge/connections/{connection_id}/live -> 200 (136.17 ms)
+[2026-12-03 01:05:48] INFO     cliptora.http: [request:ee3657b677c7] GET /browser-bridge/connections/{connection_id}/live -> 200 (19.75 ms)
+[2026-12-03 01:05:50] INFO     cliptora.http: [request:94a52de57b68] GET /browser-bridge/connections/{connection_id}/live -> 200 (17.82 ms)
+[2026-12-03 01:05:51] INFO     cliptora.http: [request:1ce93a1b5d65] GET /browser-bridge/connections/{connection_id}/live -> 200 (20.43 ms)
+[2026-12-03 01:05:53] INFO     cliptora.http: [request:842ef26f66dc] GET /browser-bridge/connections/{connection_id}/live -> 200 (22.30 ms)
+[2026-12-03 01:05:54] INFO     cliptora.http: [request:2872b9f375a9] GET /browser-bridge/connections/{connection_id}/live -> 200 (29.36 ms)
+[2026-12-03 01:05:56] INFO     cliptora.http: [request:a6ec44ea2b12] GET /browser-bridge/connections/{connection_id}/live -> 200 (22.49 ms)
+[2026-12-03 01:05:57] INFO     cliptora.http: [request:1e3879ef6996] GET /browser-bridge/connections/{connection_id}/live -> 200 (21.61 ms)
+[2026-12-03 01:05:59] INFO     cliptora.http: [request:6a3abc2e9018] GET /auth/me -> 200 (26.46 ms)
+[2026-12-03 01:05:59] INFO     cliptora.http: [request:3cb17c8a4577] GET /auth/me -> 200 (24.37 ms)
+[2026-12-03 01:05:59] INFO     cliptora.http: [request:058d4d3bc26e] GET /api/v1/health -> 200 (2.25 ms)
+[2026-12-03 01:05:59] INFO     cliptora.http: [request:ff99ecee6ca4] GET /api/v1/health -> 200 (13.19 ms)
+[2026-12-03 01:05:59] INFO     cliptora.http: [request:fc75e7eb75f5] GET /auth/csrf -> 200 (25.50 ms)
+[2026-12-03 01:05:59] INFO     cliptora.http: [request:7b5806430a1c] GET /browser-bridge/connections -> 200 (148.51 ms)
+[2026-12-03 01:05:59] INFO     cliptora.http: [request:ad8109dadc69] GET /browser-bridge/accounts -> 200 (157.66 ms)
+[2026-12-03 01:05:59] INFO     cliptora.http: [request:021cf73e9704] GET /credentials -> 200 (174.73 ms)
+[2026-12-03 01:05:59] INFO     cliptora.http: [request:718afd871d12] GET /browser-bridge/jobs -> 200 (159.90 ms)
+[2026-12-03 01:05:59] INFO     cliptora.http: [request:7dab9a2323b5] POST /browser-bridge/authorize -> 201 (85.67 ms)
+[2026-12-03 01:05:59] INFO     cliptora.http: [request:249db2e6b83b] GET /browser-bridge/accounts -> 200 (50.01 ms)
+[2026-12-03 01:05:59] INFO     cliptora.http: [request:4fe930808ed5] GET /browser-bridge/connections -> 200 (56.54 ms)
+[2026-12-03 01:05:59] INFO     cliptora.http: [request:b57294ad0a6d] GET /credentials -> 200 (52.54 ms)
+[2026-12-03 01:05:59] INFO     cliptora.http: [request:7c888c1e051a] GET /browser-bridge/jobs -> 200 (58.02 ms)
+[2026-12-03 01:06:00] INFO     cliptora.http: [request:d678c12a6c7b] GET /api/v1/health -> 200 (1.31 ms)
+[2026-12-03 01:06:00] INFO     cliptora.http: [request:e14032ce73df] GET /browser-bridge/connections/{connection_id}/live -> 200 (51.21 ms)
+[2026-12-03 01:06:00] INFO     cliptora.http: [request:90b9027a173e] POST /browser-bridge/auto-pair -> 201 (66.10 ms)
+[2026-12-03 01:06:00] INFO     uvicorn.error: 127.0.0.1:51920 - "WebSocket /api/v1/browser-bridge/ws?connection_id=5fd26fbf-5c8d-4a75-beb9-3ba195f11917&timestamp=1796259960&nonce=df095bbeeab25d6ff780e0cc1d386321ec9e&signature=7b8da8f12af321d0f9826fcf799e46e8f73d8b37c21ef9c1c44b9b256c33daec" [accepted]
+[2026-12-03 01:06:00] INFO     uvicorn.error: connection open
+[2026-12-03 01:06:00] INFO     cliptora.http: [request:1e9c66559e4a] GET /credentials -> 200 (51.95 ms)
+[2026-12-03 01:06:00] INFO     cliptora.http: [request:9e0509ec2f49] GET /browser-bridge/accounts -> 200 (84.74 ms)
+[2026-12-03 01:06:00] INFO     cliptora.http: [request:2ae53e5f9480] GET /browser-bridge/connections -> 200 (88.91 ms)
+[2026-12-03 01:06:00] INFO     cliptora.http: [request:4167c1d2a5c2] GET /browser-bridge/jobs -> 200 (81.73 ms)
+[2026-12-03 01:06:01] INFO     cliptora.http: [request:961a09416816] GET /browser-bridge/connections/{connection_id}/live -> 200 (31.61 ms)
+[2026-12-03 01:06:03] INFO     cliptora.http: [request:c9f60a95161a] GET /browser-bridge/connections/{connection_id}/live -> 200 (27.75 ms)
+[2026-12-03 01:06:04] INFO     cliptora.http: [request:4d0ed93a2582] GET /browser-bridge/connections/{connection_id}/live -> 200 (31.16 ms)
+[2026-12-03 01:06:08] INFO     cliptora.http: [request:4bf6e5a1c80c] GET /browser-bridge/connections/{connection_id}/live -> 200 (19.62 ms)
+[2026-12-03 01:06:08] INFO     cliptora.http: [request:0f45b729c5ef] GET /browser-bridge/connections/{connection_id}/live -> 200 (20.85 ms)
+[2026-12-03 01:06:09] INFO     cliptora.http: [request:4011d6099ba4] GET /browser-bridge/connections/{connection_id}/live -> 200 (22.11 ms)
+[2026-12-03 01:06:10] INFO     cliptora.http: [request:66a5b5f0c90c] GET /browser-bridge/connections/{connection_id}/live -> 200 (20.38 ms)
+[2026-12-03 01:06:12] INFO     cliptora.http: [request:1fdb4e4bfd9d] GET /browser-bridge/connections/{connection_id}/live -> 200 (21.51 ms)
+[2026-12-03 01:06:13] INFO     cliptora.http: [request:5817ba9aae33] GET /browser-bridge/connections/{connection_id}/live -> 200 (19.18 ms)
+[2026-12-03 01:06:15] INFO     cliptora.http: [request:7565df26c34f] GET /browser-bridge/connections/{connection_id}/live -> 200 (18.39 ms)
+[2026-12-03 01:06:16] INFO     cliptora.http: [request:e947af069dd4] GET /browser-bridge/connections/{connection_id}/live -> 200 (22.32 ms)
+[2026-12-03 01:06:18] INFO     cliptora.http: [request:5c4539ff3a3f] GET /browser-bridge/connections/{connection_id}/live -> 200 (30.07 ms)
+[2026-12-03 01:06:19] INFO     cliptora.http: [request:26d0484d7014] GET /browser-bridge/connections/{connection_id}/live -> 200 (20.29 ms)
+[2026-12-03 01:06:21] INFO     cliptora.http: [request:e2c6025c8123] GET /browser-bridge/connections/{connection_id}/live -> 200 (29.39 ms)
+[2026-12-03 01:06:22] INFO     cliptora.http: [request:dcd2619da702] GET /browser-bridge/connections/{connection_id}/live -> 200 (30.80 ms)
+[2026-12-03 01:06:24] INFO     cliptora.http: [request:31c4b83b8272] GET /browser-bridge/connections/{connection_id}/live -> 200 (18.88 ms)
+[2026-12-03 01:06:25] INFO     cliptora.http: [request:d6d50131263b] GET /browser-bridge/connections/{connection_id}/live -> 200 (16.72 ms)
+[2026-12-03 01:06:27] INFO     cliptora.http: [request:385aa4a69732] GET /browser-bridge/connections/{connection_id}/live -> 200 (24.12 ms)
+[2026-12-03 01:06:28] INFO     cliptora.http: [request:6853b0de8e91] GET /browser-bridge/connections/{connection_id}/live -> 200 (18.94 ms)
+[2026-12-03 01:06:30] INFO     cliptora.http: [request:1d85529e45f9] GET /browser-bridge/connections/{connection_id}/live -> 200 (18.48 ms)
+[2026-12-03 01:06:31] INFO     cliptora.http: [request:76f532a134ae] GET /browser-bridge/connections/{connection_id}/live -> 200 (20.16 ms)
+[2026-12-03 01:06:33] INFO     cliptora.http: [request:3a2e2bdf0007] GET /browser-bridge/connections/{connection_id}/live -> 200 (168.86 ms)
+[2026-12-03 01:06:34] INFO     cliptora.http: [request:e3bbe36d8de1] GET /browser-bridge/connections/{connection_id}/live -> 200 (70.80 ms)
+[2026-12-03 01:06:36] INFO     cliptora.http: [request:cd9e510895b8] GET /browser-bridge/connections/{connection_id}/live -> 200 (19.86 ms)
+[2026-12-03 01:06:37] INFO     cliptora.http: [request:a807e83e6842] GET /browser-bridge/connections/{connection_id}/live -> 200 (25.40 ms)
+[2026-12-03 01:06:39] INFO     cliptora.http: [request:87c9f42611f2] GET /browser-bridge/connections/{connection_id}/live -> 200 (68.70 ms)
+[2026-12-03 01:06:40] INFO     cliptora.http: [request:4f23e6d2ffa3] GET /browser-bridge/connections/{connection_id}/live -> 200 (30.55 ms)
+[2026-12-03 01:06:42] INFO     cliptora.http: [request:1b96a32238e5] GET /browser-bridge/connections/{connection_id}/live -> 200 (54.94 ms)
+[2026-12-03 01:06:43] INFO     cliptora.http: [request:854c555dcb1d] GET /browser-bridge/connections/{connection_id}/live -> 200 (71.26 ms)
+[2026-12-03 01:06:45] INFO     cliptora.http: [request:541c7901c6c5] GET /browser-bridge/connections/{connection_id}/live -> 200 (22.01 ms)
+[2026-12-03 01:06:46] INFO     cliptora.http: [request:8646bc2254f0] GET /browser-bridge/connections/{connection_id}/live -> 200 (32.90 ms)
+[2026-12-03 01:06:48] INFO     cliptora.http: [request:3e199ed66942] GET /browser-bridge/connections/{connection_id}/live -> 200 (24.81 ms)
+[2026-12-03 01:06:49] INFO     cliptora.http: [request:6ab16aa7880f] GET /browser-bridge/connections/{connection_id}/live -> 200 (65.27 ms)
+[2026-12-03 01:06:51] INFO     cliptora.http: [request:395dc6bd5b32] GET /browser-bridge/connections/{connection_id}/live -> 200 (22.14 ms)
+[2026-12-03 01:06:52] INFO     cliptora.http: [request:4cabd381d37e] GET /browser-bridge/connections/{connection_id}/live -> 200 (17.86 ms)
+[2026-12-03 01:06:54] INFO     cliptora.http: [request:fc6331d0ec71] GET /browser-bridge/connections/{connection_id}/live -> 200 (22.32 ms)
+[2026-12-03 01:06:55] INFO     cliptora.http: [request:34ddc9e6acca] GET /browser-bridge/connections/{connection_id}/live -> 200 (21.19 ms)
+[2026-12-03 01:06:57] INFO     cliptora.http: [request:23c46089507e] GET /browser-bridge/connections/{connection_id}/live -> 200 (22.13 ms)
+[2026-12-03 01:06:58] INFO     cliptora.http: [request:9af3819a8668] GET /browser-bridge/connections/{connection_id}/live -> 200 (37.85 ms)
+[2026-12-03 01:07:00] INFO     cliptora.http: [request:2a97ad98c646] GET /browser-bridge/connections/{connection_id}/live -> 200 (19.40 ms)
+[2026-12-03 01:07:01] INFO     cliptora.http: [request:e85f7b25b10a] GET /browser-bridge/connections/{connection_id}/live -> 200 (20.13 ms)
+[2026-12-03 01:07:03] INFO     cliptora.http: [request:7a3840f43602] GET /browser-bridge/connections/{connection_id}/live -> 200 (54.38 ms)
+[2026-12-03 01:07:04] INFO     cliptora.http: [request:cfa6b3b7b97b] GET /browser-bridge/connections/{connection_id}/live -> 200 (56.56 ms)
+[2026-12-03 01:07:06] INFO     cliptora.http: [request:2e7a17e3287b] GET /browser-bridge/connections/{connection_id}/live -> 200 (32.52 ms)
+[2026-12-03 01:07:07] INFO     cliptora.http: [request:89213463a889] GET /browser-bridge/connections/{connection_id}/live -> 200 (37.35 ms)
+[2026-12-03 01:07:09] INFO     cliptora.http: [request:236095444872] GET /browser-bridge/connections/{connection_id}/live -> 200 (24.94 ms)
+[2026-12-03 01:07:10] INFO     cliptora.http: [request:ce21419b3dca] GET /browser-bridge/connections/{connection_id}/live -> 200 (25.20 ms)
+[2026-12-03 01:07:12] INFO     cliptora.http: [request:dad52edb3348] GET /browser-bridge/connections/{connection_id}/live -> 200 (18.68 ms)
+[2026-12-03 01:07:13] INFO     cliptora.http: [request:7b39311027ad] GET /browser-bridge/connections/{connection_id}/live -> 200 (18.19 ms)
+[2026-12-03 01:07:15] INFO     cliptora.http: [request:6c374a7e6173] GET /browser-bridge/connections/{connection_id}/live -> 200 (27.35 ms)
+[2026-12-03 01:07:16] INFO     cliptora.http: [request:a2a1e02eb46c] GET /browser-bridge/connections/{connection_id}/live -> 200 (20.56 ms)
+[2026-12-03 01:07:18] INFO     cliptora.http: [request:723a41c1978a] GET /browser-bridge/connections/{connection_id}/live -> 200 (19.96 ms)
+[2026-12-03 01:07:19] INFO     cliptora.http: [request:a1f31e7ed405] GET /browser-bridge/connections/{connection_id}/live -> 200 (20.47 ms)
+[2026-12-03 01:07:21] INFO     cliptora.http: [request:d49463c371f9] GET /browser-bridge/connections/{connection_id}/live -> 200 (24.17 ms)
+[2026-12-03 01:07:22] INFO     cliptora.http: [request:863bb39735f1] GET /browser-bridge/connections/{connection_id}/live -> 200 (20.86 ms)
+[2026-12-03 01:07:24] INFO     cliptora.http: [request:1eb7b12f5e5b] GET /browser-bridge/connections/{connection_id}/live -> 200 (22.50 ms)
+[2026-12-03 01:07:25] INFO     cliptora.http: [request:c03e68dce190] GET /browser-bridge/connections/{connection_id}/live -> 200 (41.89 ms)
+[2026-12-03 01:07:27] INFO     cliptora.http: [request:6508c3282661] GET /browser-bridge/connections/{connection_id}/live -> 200 (16.85 ms)
+[2026-12-03 01:07:28] INFO     cliptora.http: [request:11021e94f3c7] GET /browser-bridge/connections/{connection_id}/live -> 200 (54.96 ms)
+[2026-12-03 01:07:30] INFO     cliptora.http: [request:d0c637403326] GET /browser-bridge/connections/{connection_id}/live -> 200 (17.94 ms)
+[2026-12-03 01:07:31] INFO     cliptora.http: [request:861b5288acfd] GET /browser-bridge/connections/{connection_id}/live -> 200 (25.33 ms)
+[2026-12-03 01:07:33] INFO     cliptora.http: [request:2d2e0d0db56b] GET /browser-bridge/connections/{connection_id}/live -> 200 (21.72 ms)
+[2026-12-03 01:07:34] INFO     cliptora.http: [request:083cfadffb78] GET /browser-bridge/connections/{connection_id}/live -> 200 (32.10 ms)
+[2026-12-03 01:07:36] INFO     cliptora.http: [request:fde15a658e0f] GET /browser-bridge/connections/{connection_id}/live -> 200 (48.62 ms)
+[2026-12-03 01:07:37] INFO     cliptora.http: [request:5fd1550841e8] GET /browser-bridge/connections/{connection_id}/live -> 200 (22.15 ms)
+[2026-12-03 01:07:39] INFO     cliptora.http: [request:71e3a4c6629f] GET /browser-bridge/connections/{connection_id}/live -> 200 (32.25 ms)
+[2026-12-03 01:07:40] INFO     cliptora.http: [request:9fc1c6add997] GET /browser-bridge/connections/{connection_id}/live -> 200 (25.08 ms)
+[2026-12-03 01:07:42] INFO     cliptora.http: [request:4981b45a7307] GET /browser-bridge/connections/{connection_id}/live -> 200 (25.95 ms)
+[2026-12-03 01:07:43] INFO     cliptora.http: [request:f447b46b4dad] GET /browser-bridge/connections/{connection_id}/live -> 200 (27.40 ms)
+[2026-12-03 01:07:45] INFO     cliptora.http: [request:df70fdf59e14] GET /browser-bridge/connections/{connection_id}/live -> 200 (34.05 ms)
+[2026-12-03 01:07:46] INFO     cliptora.http: [request:92370e450e99] GET /browser-bridge/connections/{connection_id}/live -> 200 (22.14 ms)
+[2026-12-03 01:07:48] INFO     cliptora.http: [request:95452c8d503f] GET /browser-bridge/connections/{connection_id}/live -> 200 (50.74 ms)
+[2026-12-03 01:07:49] INFO     cliptora.http: [request:29b08e00babf] GET /browser-bridge/connections/{connection_id}/live -> 200 (28.59 ms)
+[2026-12-03 01:07:51] INFO     cliptora.http: [request:540d5313f19a] GET /browser-bridge/connections/{connection_id}/live -> 200 (38.08 ms)
+[2026-12-03 01:07:52] INFO     cliptora.http: [request:aad6a0332dca] GET /browser-bridge/connections/{connection_id}/live -> 200 (22.12 ms)
+[2026-12-03 01:07:54] INFO     cliptora.http: [request:a002a2eba2ff] GET /browser-bridge/connections/{connection_id}/live -> 200 (17.93 ms)
+[2026-12-03 01:07:55] INFO     cliptora.http: [request:6ad251c635aa] GET /browser-bridge/connections/{connection_id}/live -> 200 (29.69 ms)
+[2026-12-03 01:07:57] INFO     cliptora.http: [request:4d7c4b5d9d60] GET /browser-bridge/connections/{connection_id}/live -> 200 (26.59 ms)
+[2026-12-03 01:07:58] INFO     cliptora.http: [request:9ae8dfc3736d] GET /browser-bridge/connections/{connection_id}/live -> 200 (19.17 ms)
+[2026-12-03 01:08:00] INFO     cliptora.http: [request:2d022b96f7e5] GET /browser-bridge/connections/{connection_id}/live -> 200 (18.88 ms)
+[2026-12-03 01:08:01] INFO     cliptora.http: [request:3ddb0130f274] GET /browser-bridge/connections/{connection_id}/live -> 200 (20.81 ms)
+[2026-12-03 01:08:03] INFO     cliptora.http: [request:8e0564f12ec4] GET /browser-bridge/connections/{connection_id}/live -> 200 (18.09 ms)
+[2026-12-03 01:08:04] INFO     cliptora.http: [request:290b3c3aa3d6] GET /browser-bridge/connections/{connection_id}/live -> 200 (25.82 ms)
+[2026-12-03 01:08:06] INFO     cliptora.http: [request:438849db2642] GET /browser-bridge/connections/{connection_id}/live -> 200 (30.46 ms)
+[2026-12-03 01:08:07] INFO     cliptora.http: [request:9807ea568e0e] GET /browser-bridge/connections/{connection_id}/live -> 200 (62.35 ms)
+[2026-12-03 01:08:09] INFO     cliptora.http: [request:70b6de6c0c67] GET /browser-bridge/connections/{connection_id}/live -> 200 (24.11 ms)
+[2026-12-03 01:08:10] INFO     cliptora.http: [request:22e26ffba6ef] GET /browser-bridge/connections/{connection_id}/live -> 200 (18.70 ms)
+[2026-12-03 01:08:12] INFO     cliptora.http: [request:d7963551ef84] GET /browser-bridge/connections/{connection_id}/live -> 200 (21.02 ms)
+[2026-12-03 01:08:13] INFO     cliptora.http: [request:d78ffa65dc99] GET /browser-bridge/connections/{connection_id}/live -> 200 (26.35 ms)
+[2026-12-03 01:08:15] INFO     cliptora.http: [request:4840987b9eeb] GET /browser-bridge/connections/{connection_id}/live -> 200 (17.10 ms)
+[2026-12-03 01:08:16] INFO     cliptora.http: [request:10172904b3f9] GET /browser-bridge/connections/{connection_id}/live -> 200 (17.03 ms)
+[2026-12-03 01:08:18] INFO     cliptora.http: [request:62fa97c7c4b3] GET /browser-bridge/connections/{connection_id}/live -> 200 (22.47 ms)
+[2026-12-03 01:08:19] INFO     cliptora.http: [request:1cff3c0f950b] GET /browser-bridge/connections/{connection_id}/live -> 200 (55.94 ms)
+[2026-12-03 01:08:21] INFO     cliptora.http: [request:cf544430881e] GET /browser-bridge/connections/{connection_id}/live -> 200 (36.37 ms)
+[2026-12-03 01:08:22] INFO     cliptora.http: [request:8712b0736eb3] GET /browser-bridge/connections/{connection_id}/live -> 200 (18.08 ms)
+[2026-12-03 01:08:24] INFO     cliptora.http: [request:4cd9e3535e42] GET /browser-bridge/connections/{connection_id}/live -> 200 (23.81 ms)
+[2026-12-03 01:08:25] INFO     cliptora.http: [request:bd281a4cdb73] GET /browser-bridge/connections/{connection_id}/live -> 200 (22.16 ms)
+[2026-12-03 01:08:27] INFO     cliptora.http: [request:2e1a44139ada] GET /browser-bridge/connections/{connection_id}/live -> 200 (24.04 ms)
+[2026-12-03 01:08:28] INFO     cliptora.http: [request:13c5e1d8aea4] GET /browser-bridge/connections/{connection_id}/live -> 200 (19.59 ms)
+[2026-12-03 01:08:30] INFO     cliptora.http: [request:15b5cff6612e] GET /browser-bridge/connections/{connection_id}/live -> 200 (19.36 ms)
+[2026-12-03 01:08:31] INFO     cliptora.http: [request:bcbc38da8560] GET /browser-bridge/connections/{connection_id}/live -> 200 (18.34 ms)
+[2026-12-03 01:08:33] INFO     cliptora.http: [request:c9dd59764bd5] GET /browser-bridge/connections/{connection_id}/live -> 200 (21.26 ms)
+[2026-12-03 01:08:34] INFO     cliptora.http: [request:be16363ac018] GET /browser-bridge/connections/{connection_id}/live -> 200 (20.59 ms)
+[2026-12-03 01:08:36] INFO     cliptora.http: [request:e7fcb711330f] GET /browser-bridge/connections/{connection_id}/live -> 200 (38.56 ms)
+[2026-12-03 01:08:37] INFO     cliptora.http: [request:382ba2586fe1] GET /browser-bridge/connections/{connection_id}/live -> 200 (28.34 ms)
+[2026-12-03 01:08:39] INFO     cliptora.http: [request:d848a9faa727] GET /browser-bridge/connections/{connection_id}/live -> 200 (53.97 ms)
+[2026-12-03 01:08:40] INFO     cliptora.http: [request:48105a183c39] GET /browser-bridge/connections/{connection_id}/live -> 200 (20.70 ms)
+[2026-12-03 01:08:42] INFO     cliptora.http: [request:b4d78c88a11b] GET /browser-bridge/connections/{connection_id}/live -> 200 (16.26 ms)
+[2026-12-03 01:08:43] INFO     cliptora.http: [request:219f9c3a6e77] GET /browser-bridge/connections/{connection_id}/live -> 200 (18.00 ms)
+[2026-12-03 01:08:45] INFO     cliptora.http: [request:71201b03b5f7] GET /browser-bridge/connections/{connection_id}/live -> 200 (19.28 ms)
+[2026-12-03 01:08:46] INFO     cliptora.http: [request:04d08030ba2b] GET /browser-bridge/connections/{connection_id}/live -> 200 (101.33 ms)
+[2026-12-03 01:08:48] INFO     cliptora.http: [request:0e9df0fd9574] GET /browser-bridge/connections/{connection_id}/live -> 200 (35.87 ms)
+[2026-12-03 01:08:49] INFO     cliptora.http: [request:25de2c0b1131] GET /browser-bridge/connections/{connection_id}/live -> 200 (16.91 ms)
+[2026-12-03 01:08:51] INFO     cliptora.http: [request:542964279dd8] GET /browser-bridge/connections/{connection_id}/live -> 200 (19.06 ms)
+[2026-12-03 01:08:52] INFO     cliptora.http: [request:68e1613e36aa] GET /browser-bridge/connections/{connection_id}/live -> 200 (17.65 ms)
+[2026-12-03 01:08:54] INFO     cliptora.http: [request:7e95b9cd3b37] GET /browser-bridge/connections/{connection_id}/live -> 200 (34.88 ms)
+[2026-12-03 01:08:55] INFO     cliptora.http: [request:ef5c5a68de76] GET /browser-bridge/connections/{connection_id}/live -> 200 (18.48 ms)
+[2026-12-03 01:08:57] INFO     cliptora.http: [request:4c23eab1b03e] GET /browser-bridge/connections/{connection_id}/live -> 200 (56.18 ms)
+[2026-12-03 01:08:58] INFO     cliptora.http: [request:7d18a11247e4] GET /browser-bridge/connections/{connection_id}/live -> 200 (16.30 ms)
+[2026-12-03 01:09:00] INFO     cliptora.http: [request:00fd3fec10f0] GET /browser-bridge/connections/{connection_id}/live -> 200 (17.51 ms)
+[2026-12-03 01:09:01] INFO     cliptora.http: [request:a525a4fc13d1] GET /browser-bridge/connections/{connection_id}/live -> 200 (121.22 ms)
+[2026-12-03 01:09:03] INFO     cliptora.http: [request:7806d8606c96] GET /browser-bridge/connections/{connection_id}/live -> 200 (18.25 ms)
+[2026-12-03 01:09:04] INFO     cliptora.http: [request:349c1b2b875d] GET /browser-bridge/connections/{connection_id}/live -> 200 (21.80 ms)
+[2026-12-03 01:09:06] INFO     cliptora.http: [request:95a40df071a3] GET /browser-bridge/connections/{connection_id}/live -> 200 (14.59 ms)
+[2026-12-03 01:09:07] INFO     cliptora.http: [request:b3dcd9ba4871] GET /browser-bridge/connections/{connection_id}/live -> 200 (21.44 ms)
+[2026-12-03 01:09:09] INFO     cliptora.http: [request:cc858ded24ae] GET /browser-bridge/connections/{connection_id}/live -> 200 (20.61 ms)
