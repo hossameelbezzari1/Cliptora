@@ -196,6 +196,29 @@ const NODE_FALLBACK_HEIGHT = 196
 const connectionKey = '__cliptora_ui_source_handles'
 const typedConnectionKey = '__cliptora_ui_target_handles'
 const agentPortTypes = new Set(['chat_model', 'memory', 'tool'])
+const browserProviderTypes = new Set(['browser.playwright', 'browser.extension'])
+const browserPortTypes = new Set([
+  'browser-session',
+  'browser-tabs',
+  'browser-commands',
+  'browser-recovery',
+])
+
+function inferredBrowserPort(type: string): string {
+  if (type.startsWith('pickle.') || /session|cookie/i.test(type)) return 'browser-session'
+  if (/inspector|live_preview|tab/i.test(type)) return 'browser-tabs'
+  if (/error_handler|verification|recovery/i.test(type)) return 'browser-recovery'
+  return 'browser-commands'
+}
+
+function browserPortAccepts(type: string, port: string): boolean {
+  if (port === 'browser-session') return type.startsWith('pickle.') || /session|cookie/i.test(type)
+  if (port === 'browser-tabs') return type === 'browser.live_preview' || type === 'browser.inspector' || /tab/i.test(type)
+  if (port === 'browser-recovery') return type === 'browser.error_handler' || type === 'browser.verification'
+  return port === 'browser-commands' && type.startsWith('browser.') &&
+    !browserProviderTypes.has(type) &&
+    !['browser.live_preview', 'browser.inspector', 'browser.error_handler', 'browser.verification'].includes(type)
+}
 
 const pinKey = '__cliptora_ui_pinned'
 const labelKey = '__cliptora_ui_label'
@@ -708,16 +731,28 @@ const WorkflowNodeToolbarContext =
 const WorkflowStackContext =
   createContext<Record<string, WorkflowStackInfo>>({})
 
-const actionButton =
-  'nodrag nopan nowheel grid size-8 place-items-center rounded-md text-[#191919] dark:text-[#f3f4f6] transition-colors duration-150 hover:bg-white dark:hover:bg-cl-dark-panel/90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-violet-500 disabled:cursor-not-allowed disabled:opacity-30'
-
 function StudioNodeWithToolbar(props: NodeProps<StudioFlowNode>) {
   const actions = useContext(WorkflowNodeToolbarContext)
   const inactive = actions?.isDeactivated(props.id) ?? false
   const disabled = actions?.working ?? false
   const StudioCard = flowNodeTypes.studio
+
   const stackLookup = useContext(WorkflowStackContext)
   const stackInfo = stackLookup[props.id]
+
+  const iconButton = `
+    grid size-9 shrink-0 place-items-center
+    rounded-xl
+    text-[#373737] dark:text-[#f3f4f6]
+    transition-colors
+    hover:bg-[#f2f2f2]
+    dark:hover:bg-[#1f2937]
+    focus-visible:outline
+    focus-visible:outline-2
+    focus-visible:outline-violet-400
+    disabled:pointer-events-none
+    disabled:opacity-35
+  `
 
   return (
     <>
@@ -725,18 +760,32 @@ function StudioNodeWithToolbar(props: NodeProps<StudioFlowNode>) {
         isVisible={Boolean(props.selected) && Boolean(actions)}
         position={ToolbarPosition.Top}
         align="center"
-        offset={18}
+        offset={12}
       >
         <div
-          className="nodrag nopan nowheel flex items-center gap-1 rounded-lg bg-transparent"
+          className="
+            nodrag nopan nowheel pointer-events-auto
+            flex items-center gap-1 rounded-2xl
+            border border-[#e6e6e6]
+            dark:border-[#374151]
+            bg-white dark:bg-cl-dark-panel
+            p-1.5
+            shadow-[0_7px_25px_rgba(0,0,0,0.10)]
+          "
+          role="toolbar"
+          aria-label="Selected node actions"
           onPointerDown={event => event.stopPropagation()}
           onDoubleClick={event => event.stopPropagation()}
-          aria-label="Selected node actions"
         >
+          {/* Execute step */}
           <button
             type="button"
-            className={actionButton}
-            title={inactive ? 'Reactivate node before executing' : 'Execute step'}
+            className={iconButton}
+            title={
+              inactive
+                ? 'Reactivate node before executing'
+                : 'Execute step'
+            }
             aria-label="Execute step"
             disabled={disabled || inactive}
             onClick={event => {
@@ -744,56 +793,67 @@ function StudioNodeWithToolbar(props: NodeProps<StudioFlowNode>) {
               actions?.onExecute(props.id)
             }}
           >
-            <Play size={10} fill="currentColor" strokeWidth={2.1} />
+            <Play size={18} strokeWidth={1.8} />
           </button>
 
+          {/* Activate / Deactivate */}
           <button
             type="button"
-            className={`${actionButton} ${inactive ? 'text-amber-600 dark:text-amber-300' : ''}`}
-            title={inactive ? 'Reactivate node (visual flag)' : 'Deactivate node (visual flag only)'}
-            aria-label={inactive ? 'Reactivate node' : 'Deactivate node'}
+            className={`${iconButton} ${
+              inactive
+                ? 'text-amber-600 dark:text-amber-400'
+                : ''
+            }`}
+            title={
+              inactive
+                ? 'Reactivate node (visual flag)'
+                : 'Deactivate node (visual flag only)'
+            }
+            aria-label={
+              inactive ? 'Reactivate node' : 'Deactivate node'
+            }
+            aria-pressed={inactive}
             disabled={disabled}
             onClick={event => {
               event.stopPropagation()
               actions?.onToggleDeactivate(props.id)
             }}
           >
-            {inactive
-              ? <PowerOff size={10} strokeWidth={2.6} />
-              : <Power size={10} strokeWidth={2.6} />}
+            {inactive ? (
+              <PowerOff size={18} strokeWidth={1.8} />
+            ) : (
+              <Power size={18} strokeWidth={1.8} />
+            )}
           </button>
 
-          <button
-            type="button"
-            className={`${actionButton} hover:text-rose-600 dark:hover:text-rose-300`}
-            title="Delete node"
-            aria-label="Delete node"
-            disabled={disabled}
-            onClick={event => {
-              event.stopPropagation()
-              actions?.onDelete(props.id)
-            }}
-          >
-            <Trash2 size={10} strokeWidth={2.5} />
-          </button>
+          {/* Separator */}
+          <div
+            aria-hidden="true"
+            className="h-7 w-px bg-[#ececec] dark:bg-[#1f2937]"
+          />
 
+          {/* Duplicate */}
           <button
             type="button"
-            className={actionButton}
+            className={iconButton}
             title="Duplicate node"
             aria-label="Duplicate node"
-            disabled={disabled || props.data.nodeType === 'core.video_source'}
+            disabled={
+              disabled ||
+              props.data.nodeType === 'core.video_source'
+            }
             onClick={event => {
               event.stopPropagation()
               actions?.onDuplicate(props.id)
             }}
           >
-            <Copy size={10} strokeWidth={2.4} />
+            <Copy size={18} strokeWidth={1.8} />
           </button>
 
+          {/* Open editor */}
           <button
             type="button"
-            className={actionButton}
+            className={iconButton}
             title="Open node editor"
             aria-label="Open node editor"
             disabled={!actions?.canInspect}
@@ -802,12 +862,32 @@ function StudioNodeWithToolbar(props: NodeProps<StudioFlowNode>) {
               actions?.onInspect(props.id)
             }}
           >
-            <Sparkles size={10} strokeWidth={2.5} />
+            <Sparkles size={18} strokeWidth={1.8} />
           </button>
 
+          {/* Delete */}
           <button
             type="button"
-            className={actionButton}
+            className={`${iconButton}
+              hover:bg-red-50 hover:text-red-600
+              dark:hover:bg-red-950/40
+              dark:hover:text-red-300
+            `}
+            title="Delete node"
+            aria-label="Delete node"
+            disabled={disabled}
+            onClick={event => {
+              event.stopPropagation()
+              actions?.onDelete(props.id)
+            }}
+          >
+            <Trash2 size={18} strokeWidth={1.8} />
+          </button>
+
+          {/* More actions */}
+          <button
+            type="button"
+            className={iconButton}
             title="More node actions"
             aria-label="More node actions"
             onClick={event => {
@@ -815,26 +895,24 @@ function StudioNodeWithToolbar(props: NodeProps<StudioFlowNode>) {
               actions?.onMore(props.id, event)
             }}
           >
-            <MoreHorizontal size={10} strokeWidth={2.6} />
+            <MoreHorizontal size={18} />
           </button>
         </div>
       </NodeToolbar>
-      <div
-        className={`transition-opacity duration-150 ${inactive ? 'opacity-45 grayscale-[.65]' : ''
+
+      <WorkflowNodeStack info={stackInfo}>
+        <div
+          className={`transition-opacity duration-150 ${
+            inactive ? 'opacity-45 grayscale-[.65]' : ''
           }`}
-      >
-        <WorkflowNodeStack info={stackInfo}>
-          <div
-            className={`transition-opacity duration-150 ${inactive ? 'opacity-45 grayscale-[.65]' : ''
-              }`}
-          >
-            <StudioCard {...props} />
-          </div>
-        </WorkflowNodeStack>
-      </div>
+        >
+          <StudioCard {...props} />
+        </div>
+      </WorkflowNodeStack>
     </>
   )
 }
+
 
 const workflowNodeTypes = {
   studio: StudioNodeWithToolbar,
@@ -1809,15 +1887,28 @@ export function WorkflowCanvas({
         routeLabel ||
         (state === 'done' ? count : '')
 
-      const typedEdge = target?.type === 'ai.agent' && agentPortTypes.has(String((target.settings[typedConnectionKey] as Record<string, unknown> | undefined)?.[edge.source] ?? ''))
+      const configuredTargetHandle = String(
+        (target?.settings[typedConnectionKey] as Record<string, unknown> | undefined)?.[edge.source] ?? '',
+      )
+      const browserTargetHandle = target && browserProviderTypes.has(target.type)
+        ? browserPortTypes.has(configuredTargetHandle)
+          ? configuredTargetHandle
+          : source
+            ? inferredBrowserPort(source.type)
+            : 'browser-commands'
+        : null
+      const typedEdge = (
+        target?.type === 'ai.agent' && agentPortTypes.has(configuredTargetHandle)
+      ) || Boolean(browserTargetHandle)
       return {
         ...edge,
         type: 'cliptora-action',
         sourceHandle,
-        targetHandle: target?.type === 'ai.agent' &&
-          typeof (target.settings[typedConnectionKey] as Record<string, unknown> | undefined)?.[edge.source] === 'string'
-          ? String((target.settings[typedConnectionKey] as Record<string, unknown>)[edge.source])
-          : 'input',
+        targetHandle: browserTargetHandle ?? (
+          target?.type === 'ai.agent' && agentPortTypes.has(configuredTargetHandle)
+            ? configuredTargetHandle
+            : 'input'
+        ),
         selected,
         animated: false,
         style: {
@@ -1866,6 +1957,11 @@ export function WorkflowCanvas({
     if (!sourceNode || !targetNode) return
 
     const isAgentPort = targetNode.type === 'ai.agent' && agentPortTypes.has(targetHandle ?? '')
+    const isBrowserPort = browserProviderTypes.has(targetNode.type) && browserPortTypes.has(targetHandle ?? '')
+    if (isBrowserPort && targetHandle && !browserPortAccepts(sourceNode.type, targetHandle)) {
+      setMessage(`${targetHandle.replace('browser-', '').replace(/^./, value => value.toUpperCase())} port does not accept ${sourceNode.type}.`)
+      return
+    }
     if (isAgentPort) {
       if (targetHandle === 'chat_model' && sourceNode.type !== 'ai.chat_model') {
         setMessage('Chat Model port only accepts a Chat Model node.')
@@ -1883,7 +1979,7 @@ export function WorkflowCanvas({
         setMessage('Tool port requires an executable Tool node.')
         return
       }
-    } else if (targetHandle && targetHandle !== 'input') {
+    } else if (!isBrowserPort && targetHandle && targetHandle !== 'input') {
       return
     }
 
@@ -1911,7 +2007,7 @@ export function WorkflowCanvas({
         const previousTyped = node.settings[typedConnectionKey]
         const typed = previousTyped && typeof previousTyped === 'object' && !Array.isArray(previousTyped)
           ? { ...previousTyped as Record<string, string> } : {}
-        if (isAgentPort && targetHandle) typed[source] = targetHandle
+        if ((isAgentPort || isBrowserPort) && targetHandle) typed[source] = targetHandle
         else delete typed[source]
         // Chat Model is a single provider, not an arbitrary list of models.
         const existingModels = isAgentPort && targetHandle === 'chat_model'
@@ -3068,6 +3164,11 @@ export function WorkflowCanvas({
                         const targetNode = nodes.find(item => item.id === connection.target)
                         if (!sourceNode || !targetNode) return false
                         if (targetNode.type === 'ai.agent' && agentPortTypes.has(connection.targetHandle ?? '')) return true
+                        if (browserProviderTypes.has(targetNode.type) && browserPortTypes.has(connection.targetHandle ?? '')) {
+                          return browserPortAccepts(sourceNode.type, connection.targetHandle ?? '') && studio.localTypeDecision(
+                            sourceNode.type, targetNode.type, targetNode.settings, sourceNode.settings,
+                          ).allowed
+                        }
                         return studio.localTypeDecision(
                           sourceNode.type, targetNode.type, targetNode.settings, sourceNode.settings,
                         ).allowed

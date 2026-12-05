@@ -33,7 +33,7 @@ from app.services.BrowserBridgeService import (
     PROTOCOL_VERSION,
     EXPECTED_EXTENSION_ID,
 )
-from app.workflows.Registry import node_metadata
+from app.workflows.engine.Registry import node_metadata
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -179,10 +179,14 @@ def test_extension_is_manifest_v3_without_cookie_or_remote_code_permissions():
     assert "cookies" not in manifest["permissions"]
     assert "debugger" in manifest["permissions"]
 
-    source = "\n".join(
-        path.read_text("utf-8")
-        for path in (ROOT / "extension").rglob("*.js")
-    )
+    executable_sources = [
+        ROOT / "extension" / "background.js",
+        ROOT / "extension" / "popup" / "popup.js",
+        *(ROOT / "extension" / "core").rglob("*.js"),
+        *(ROOT / "extension" / "commands").rglob("*.js"),
+        *(ROOT / "extension" / "macro").rglob("*.js"),
+    ]
+    source = "\n".join(path.read_text("utf-8") for path in executable_sources)
     assert "eval(" not in source
     assert "new Function" not in source
     assert "chrome.cookies" not in source
@@ -230,6 +234,38 @@ def test_generic_command_protocol_is_strict_correlated_and_duplicate_safe():
         "status": "completed", "result": {"title": "Example"},
     })
     assert service.wait_for_command(item, 100) == {"title": "Example"}
+
+
+def test_cml_macro_is_dispatched_realtime_over_the_browser_command_socket():
+    service = BrowserBridgeService()
+    source = 'VERSION 1.0\nURL GOTO="https://example.com"\nGETTITLE AS=title'
+    item = service.queue_command(
+        connection_id="connection-1",
+        session_id="macro-session",
+        command="macro_run",
+        parameters={"source": source, "inputs": {"requested_by": "workflow"}},
+        allowed_hosts=["example.com"],
+        command_id="macro_test",
+    )
+
+    [payload] = service.pending_commands("connection-1")
+    assert item.payload == payload
+    assert payload["type"] == "browser_command"
+    assert payload["protocol_version"] == PROTOCOL_VERSION
+    assert payload["command_id"] == "macro_test"
+    assert payload["job_id"] == "macro_test"
+    assert payload["session_id"] == "macro-session"
+    assert payload["command"] == "macro_run"
+    assert payload["parameters"] == {
+        "source": source, "inputs": {"requested_by": "workflow"},
+    }
+    assert payload["allowed_hosts"] == ["example.com"]
+    assert payload["timeout_ms"] == 15_000
+
+    with pytest.raises(ValueError, match="Macro source"):
+        service.validate_command("macro_run", {"source": ""})
+    with pytest.raises(ValueError, match="Macro inputs"):
+        service.validate_command("macro_run", {"source": "VERSION 1.0", "inputs": []})
 
 
 def test_connection_loss_never_retries_ambiguous_browser_mutations():

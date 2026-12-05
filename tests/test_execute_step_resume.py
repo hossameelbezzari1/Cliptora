@@ -11,11 +11,13 @@ from types import SimpleNamespace
 
 BACKEND = Path(__file__).resolve().parents[1] / 'backend'
 sys.path.insert(0, str(BACKEND))
-# Reuse only needs the run media location; avoids FastAPI/SQLAlchemy dependencies.
-media = types.ModuleType('app.workflows.MediaStorage')
+# Reuse only needs the run media location. Patch the real storage module during
+# import so the test does not leave a partial fake module in sys.modules.
+media = importlib.import_module('app.workflows.storage.MediaStorage')
+original_run_media_dir = media.run_media_dir
 media.run_media_dir = lambda folder: Path(folder) / 'media'
-sys.modules['app.workflows.MediaStorage'] = media
-reuse = importlib.import_module('app.workflows.Reuse')
+reuse = importlib.import_module('app.workflows.storage.Reuse')
+media.run_media_dir = original_run_media_dir
 
 def node(ident, deps=(), *, cache=True, kind='test.node', settings=None):
     return {'id': ident, 'type': kind, 'depends_on': list(deps),
@@ -65,6 +67,28 @@ class ExecuteStepTests(unittest.TestCase):
         result = reuse.collect_reusable_outputs(nodes, [self.prev], self.new, None)
         self.assertEqual(set(result), {'video', 'merge'})
         self.assertEqual(result['merge']['result']['groups'], [1, 2])
+
+    def test_recovery_removes_historical_execute_step_marker(self):
+        nodes = [
+            node('source'),
+            node(
+                'target',
+                ['source'],
+                settings={
+                    reuse.STEP_TARGET_KEY: True,
+                    'title': 'kept',
+                },
+            ),
+        ]
+
+        cleaned = reuse.without_step_markers(nodes)
+
+        self.assertNotIn(
+            reuse.STEP_TARGET_KEY,
+            cleaned[1]['settings'],
+        )
+        self.assertEqual(cleaned[1]['settings']['title'], 'kept')
+        self.assertIn(reuse.STEP_TARGET_KEY, nodes[1]['settings'])
 
     def test_full_run_reuses_schedule_trigger_chain(self):
         nodes = [
@@ -330,36 +354,41 @@ class EngineStrictTests(unittest.TestCase):
         import contextlib
         app_log = types.ModuleType('app.core.AppLogging')
         app_log.configure_logging = lambda: None
-        val = types.ModuleType('app.workflows.Validation')
+        val = types.ModuleType('app.workflows.engine.Validation')
         val.validate_workflow = lambda ns: ns
         transcript = types.ModuleType('app.helpers.Transcript')
         transcript.get_input = lambda ds, field: None
-        registry = types.ModuleType('app.workflows.Registry')
+        registry = types.ModuleType('app.workflows.engine.Registry')
         def executor(kind):
             def call(item, deps, src, ws):
                 self.calls.append(item['id'])
                 return {'executed': item['id']}
             return call
         registry.executor = executor
-        cred = types.ModuleType('app.workflows.Credentials')
+        cred = types.ModuleType('app.workflows.utils.Credentials')
         @contextlib.contextmanager
         def bound(n):
             yield
         cred.bind_for_node = bound
         self.previous = {}
         for name, mod in {
-            'app.core.AppLogging':app_log, 'app.workflows.Validation':val,
-            'app.helpers.Transcript':transcript, 'app.workflows.Registry':registry,
-            'app.workflows.Credentials':cred,
+            'app.core.AppLogging':app_log, 'app.workflows.engine.Validation':val,
+            'app.helpers.Transcript':transcript, 'app.workflows.engine.Registry':registry,
+            'app.workflows.utils.Credentials':cred,
         }.items():
             self.previous[name] = sys.modules.get(name)
             sys.modules[name] = mod
         self.addCleanup(self.cleanup_modules)
-        sys.modules.pop('app.workflows.Engine', None)
-        self.engine = importlib.import_module('app.workflows.Engine')
+        sys.modules.pop('app.workflows.engine.Engine', None)
+        self.engine = importlib.import_module('app.workflows.engine.Engine')
+        # Engine behavior is under test here, not the MySQL artifact store.
+        # Keep every case hermetic so persisted artifacts from another run or
+        # previous test process cannot change which executors are called.
+        self.engine.load_record = lambda **kwargs: None
+        self.engine.save_artifact = lambda **kwargs: None
 
     def cleanup_modules(self):
-        sys.modules.pop('app.workflows.Engine', None)
+        sys.modules.pop('app.workflows.engine.Engine', None)
         for name, mod in self.previous.items():
             if mod is None: sys.modules.pop(name, None)
             else: sys.modules[name] = mod

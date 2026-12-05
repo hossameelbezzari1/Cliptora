@@ -2,10 +2,10 @@
 from pathlib import Path
 import pytest
 
-from app.workflows.nodes.Gemini import GeminiNode
-from app.workflows.nodes.OpenAI import OpenAINode
-from app.workflows.nodes.Ollama import OllamaNode
-from app.workflows.nodes.Timeline import TimelineNode
+from app.workflows.nodes.ai.Gemini import GeminiNode
+from app.workflows.nodes.ai.OpenAI import OpenAINode
+from app.workflows.nodes.ai.Ollama import OllamaNode
+from app.workflows.nodes.timeline.Timeline import TimelineNode
 
 
 def _execute(kind, cls, settings, outputs=None):

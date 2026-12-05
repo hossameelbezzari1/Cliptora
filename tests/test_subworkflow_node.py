@@ -1,8 +1,8 @@
 from pathlib import Path
 from types import SimpleNamespace
 
-from app.workflows.Registry import discovered
-from app.workflows.nodes import Workflow as workflow_node
+from app.workflows.engine.Registry import discovered
+from app.workflows.nodes.core import Workflow as workflow_node
 
 
 def test_workflow_node_is_discovered():
@@ -24,7 +24,7 @@ def test_workflow_node_executes_owned_saved_workflow(monkeypatch):
 
     monkeypatch.setattr(workflow_node, "SessionLocal", FakeSession)
 
-    from app.workflows import Engine
+    from app.workflows.engine import Engine
     monkeypatch.setattr(Engine, "run_graph", lambda *args, **kwargs: {
         "status": "completed",
         "nodes": {"manual": {"state": "completed"}},

@@ -3,7 +3,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
-from app.workflows.AgentBrowserRuntime import _decision, _goto_with_retry, run_browser_agent
+from app.workflows.runtime.browser.BrowserRuntime import _decision, _goto_with_retry, run_browser_agent
 
 
 class TestAgentBrowser(unittest.TestCase):
@@ -24,7 +24,7 @@ class TestAgentBrowser(unittest.TestCase):
         ctx = MagicMock()
         ctx.__enter__.return_value = fake_pw
         with patch('playwright.sync_api.sync_playwright', return_value=ctx), \
-             patch('app.workflows.AgentBrowserRuntime._public_url', side_effect=lambda x, h: x):
+             patch('app.workflows.runtime.browser.BrowserRuntime._public_url', side_effect=lambda x, h: x):
             result = run_browser_agent(
                 cfg={'max_iterations': 3},
                 request_cfg={'prompt': 'visit the page', 'system_prompt': 'follow the task'},
@@ -57,9 +57,9 @@ class TestAgentBrowser(unittest.TestCase):
         ctx = MagicMock()
         ctx.__enter__.return_value = fake_pw
         with patch('playwright.sync_api.sync_playwright', return_value=ctx), \
-             patch('app.workflows.AgentBrowserRuntime._public_url', side_effect=lambda x, h: x), \
-             patch('app.workflows.AgentBrowserRuntime._snapshot', return_value={'elements': []}), \
-             patch('app.workflows.AgentBrowserRuntime._captcha_element', return_value=None):
+             patch('app.workflows.runtime.browser.BrowserRuntime._public_url', side_effect=lambda x, h: x), \
+             patch('app.workflows.runtime.browser.BrowserRuntime._snapshot', return_value={'elements': []}), \
+             patch('app.workflows.runtime.browser.BrowserRuntime._captcha_element', return_value=None):
             result = run_browser_agent(
                 cfg={'max_iterations': 3},
                 request_cfg={'prompt': 'scroll then finish', 'system_prompt': 'follow the task'},

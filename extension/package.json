@@ -1,0 +1,19 @@
+{
+  "name": "extension",
+  "version": "1.0.0",
+  "description": "The Browser Agent is a Manifest V3 execution endpoint for CLIPTORA's backend workflow engine. It accepts only the versioned, allowlisted browser-command protocol, executes commands in the user's existing Chrome/Edge profile, and returns correlated structured results. Business decisions, selectors, loops, conditions, account choices, and AI planning belong in the Python backend.",
+  "main": "background.js",
+  "scripts": {
+    "build:css": "tailwindcss -i ./popup/app.css -o ./popup/tailwind.css --minify",
+    "watch:css": "tailwindcss -i ./popup/app.css -o ./popup/tailwind.css --watch",
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "devDependencies": {
+    "@tailwindcss/cli": "^4.3.5",
+    "tailwindcss": "^4.3.5"
+  }
+}

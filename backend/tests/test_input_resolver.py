@@ -1,6 +1,6 @@
 import pytest
 
-from app.workflows.InputResolver import resolve_input_path
+from app.workflows.engine.InputResolver import resolve_input_path
 
 
 def test_resolve_input_path_maps_array_wildcard_values():

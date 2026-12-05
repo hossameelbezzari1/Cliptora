@@ -23,7 +23,7 @@ from app.models import (
     WorkflowSource,
 )
 from app.repositories.MediaRepository import MediaRepository
-from app.workflows.MediaStorage import project_media_dir
+from app.workflows.storage.MediaStorage import project_media_dir
 
 
 ALLOWED = {

@@ -7,8 +7,8 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "backend"))
 
-from app.workflows.nodes.Audio import AudioNode
-from app.workflows.nodes.VideoRemix import _include_original_audio
+from app.workflows.nodes.audio.Audio import AudioNode
+from app.workflows.nodes.video.VideoRemix import _include_original_audio
 
 
 def _manifest(*, voiceover: bool = True) -> dict:

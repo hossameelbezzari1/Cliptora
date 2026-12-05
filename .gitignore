@@ -75,3 +75,6 @@ backend/.venv/
 __pycache__/
 *.py[cod]
 .pytest_cache/
+/storage/pickle/
+
+/storage/browser-profiles/

@@ -6,11 +6,11 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "backend"))
 
-from app.workflows.nodes.Qwen import (
+from app.workflows.nodes.ai.Qwen import (
     _duration_aware_arabic_settings,
     _validate_result,
 )
-from app.workflows.nodes.VideoRemix import (
+from app.workflows.nodes.video.VideoRemix import (
     _clip_seconds,
     _match_montage_to_audio,
 )

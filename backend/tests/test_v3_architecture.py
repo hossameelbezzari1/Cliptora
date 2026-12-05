@@ -2,12 +2,12 @@
 import json
 from pathlib import Path
 import pytest
-from app.workflows.Node import Node
-from app.workflows.Registry import discovered, node_metadata, executor
-from app.workflows.Catalog import preset_templates
-from app.workflows.Validation import validate_workflow
-from app.workflows.Engine import run_graph
-from app.workflows.Credentials import execution_owner, credential_field
+from app.workflows.engine.Node import Node
+from app.workflows.engine.Registry import discovered, node_metadata, executor
+from app.workflows.engine.Catalog import preset_templates
+from app.workflows.engine.Validation import validate_workflow
+from app.workflows.engine.Engine import run_graph
+from app.workflows.utils.Credentials import execution_owner, credential_field
 from app.core.Encryption import encrypt, decrypt
 from app.services.CredentialService import CredentialService
 
@@ -17,7 +17,7 @@ def execute(kind,settings=None,outputs=None,source=None,workdir=None):
 
 
 def test_registry_is_abstract_class_based_and_legacy_ids_work():
-    from app.workflows.nodes.Gemini import GeminiNode
+    from app.workflows.nodes.ai.Gemini import GeminiNode
     assert issubclass(GeminiNode, Node)
     assert len(discovered())>=20
     for kind,meta in node_metadata().items():

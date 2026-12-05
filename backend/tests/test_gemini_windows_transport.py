@@ -3,15 +3,15 @@ from __future__ import annotations
 import subprocess
 import urllib.error
 
-from app.workflows.nodes.Gemini import GeminiNode
+from app.workflows.nodes.ai.Gemini import GeminiNode
 
 
 def test_curl_fallback_keeps_api_key_out_of_process_arguments(monkeypatch):
     captured: dict[str, object] = {}
 
-    monkeypatch.setattr("app.workflows.nodes.Gemini.os.name", "nt")
+    monkeypatch.setattr("app.workflows.nodes.ai.Gemini.os.name", "nt")
     monkeypatch.setattr(
-        "app.workflows.nodes.Gemini.shutil.which",
+        "app.workflows.nodes.ai.Gemini.shutil.which",
         lambda name: r"C:\Windows\System32\curl.exe",
     )
 
@@ -20,7 +20,7 @@ def test_curl_fallback_keeps_api_key_out_of_process_arguments(monkeypatch):
         captured["input"] = kwargs["input"]
         return subprocess.CompletedProcess(args, 0, b'{"ok":true}\n200', b"")
 
-    monkeypatch.setattr("app.workflows.nodes.Gemini.subprocess.run", fake_run)
+    monkeypatch.setattr("app.workflows.nodes.ai.Gemini.subprocess.run", fake_run)
 
     status, payload = GeminiNode._curl_json_request(
         "https://generativelanguage.googleapis.com/v1beta/models/test:generateContent",
@@ -37,11 +37,11 @@ def test_curl_fallback_keeps_api_key_out_of_process_arguments(monkeypatch):
 
 def test_request_uses_curl_after_urllib_network_failure(monkeypatch):
     monkeypatch.setattr(
-        "app.workflows.nodes.Gemini.resolve_api_key",
+        "app.workflows.nodes.ai.Gemini.resolve_api_key",
         lambda provider: "secret",
     )
     monkeypatch.setattr(
-        "app.workflows.nodes.Gemini.urllib.request.urlopen",
+        "app.workflows.nodes.ai.Gemini.urllib.request.urlopen",
         lambda *args, **kwargs: (_ for _ in ()).throw(
             urllib.error.URLError("unreachable")
         ),

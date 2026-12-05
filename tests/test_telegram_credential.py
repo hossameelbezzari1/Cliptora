@@ -2,8 +2,8 @@ import pytest
 
 from app.services.CredentialService import CredentialService
 from app.services.WorkflowService import referenced_project_ids
-from app.workflows.Registry import node_metadata
-from app.workflows.Credentials import provider_for_node
+from app.workflows.engine.Registry import node_metadata
+from app.workflows.utils.Credentials import provider_for_node
 
 
 def test_telegram_bot_token_is_sanitized_for_encrypted_storage():

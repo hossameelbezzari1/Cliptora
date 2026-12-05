@@ -7,7 +7,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'backend'))
 
-from app.workflows.nodes.VideoRemix import _render_chunk, _render_chunk_key
+from app.workflows.nodes.video.VideoRemix import _render_chunk, _render_chunk_key
 
 
 def _clip(index: int) -> dict:
@@ -39,7 +39,7 @@ def test_render_chunk_uses_direct_seek_inputs_and_bounded_graph(tmp_path: Path):
         Path(args[-1]).write_bytes(b'mp4')
 
     with patch(
-        'app.workflows.nodes.VideoRemix.media.tool_progress',
+        'app.workflows.nodes.video.VideoRemix.media.tool_progress',
         side_effect=fake_progress,
     ):
         _render_chunk(

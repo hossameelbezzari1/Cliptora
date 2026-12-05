@@ -10,7 +10,7 @@ sys.path.insert(
     str(Path(__file__).resolve().parents[1] / "backend"),
 )
 
-from app.workflows.nodes import EdgeTTS
+from app.workflows.nodes.audio import EdgeTTS
 
 
 def test_connection_failure_waits_until_generation_recovers(monkeypatch):

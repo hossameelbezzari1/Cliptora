@@ -1,14 +1,143 @@
 import { ListChecks } from 'lucide-react'
-import type { WorkflowNodeParametersProps, WorkflowNodeUI } from '../nodeTypes'
-import { WorkflowSchemaParameters } from '../editor/WorkflowSchemaParameters'
-import { BrowserCommandsDevPanel } from '../editor/BrowserDevControls'
+
+import type {
+  WorkflowNodeParametersProps,
+  WorkflowNodeUI,
+} from '../nodeTypes'
+
+import {
+  useBrowserDev,
+} from '../editor/BrowserDevControls'
+
+import {
+  BrowserCommandsEditor,
+} from '../editor/browser-commands/BrowserCommandsEditor'
+
+import type {
+  BrowserAction,
+} from '../editor/browser-commands/BrowserCommandsEditor'
 
 function Parameters(props: WorkflowNodeParametersProps) {
-  return <div>
-    <BrowserCommandsDevPanel node={props.node} studio={props.studio}/>
-    <WorkflowSchemaParameters {...props}/>
-  </div>
+
+  const { node, studio } = props
+
+  const dev = useBrowserDev(studio)
+
+  const actions = Array.isArray(node.settings.actions)
+    ? node.settings.actions as BrowserAction[]
+    : []
+
+  const providers = studio?.nodes.filter(item =>
+    [
+      'browser.playwright',
+      'browser.selenium',
+      'browser.extension',
+      'browser.bot',
+    ].includes(item.type) &&
+    item.depends_on.includes(node.id)
+  ) ?? []
+
+  const browserNode = providers.length === 1
+    ? providers[0]
+    : null
+
+  const providerNames: Record<string, string> = {
+    'browser.playwright': 'Playwright Browser',
+    'browser.selenium': 'Selenium Browser',
+    'browser.extension': 'CLIPTORA Browser Agent',
+    'browser.bot': 'Browser Bot',
+  }
+
+  const canExecute =
+    browserNode?.type === 'browser.playwright'
+
+  const connected = canExecute && (
+    dev.session.status === 'ready' ||
+    dev.session.status === 'running'
+  )
+
+  function invoke(name: string, ...args: unknown[]) {
+
+    const source =
+      props as unknown as Record<string, unknown>
+
+    const callback = source[name]
+
+    if (typeof callback !== 'function') {
+      throw new Error(
+        `Workflow settings callback is unavailable: ${name}`
+      )
+    }
+
+    callback(...args)
+  }
+
+  function updateActions(next: BrowserAction[]) {
+
+    invoke('onChange', 'actions', next)
+  }
+
+  return (
+    <BrowserCommandsEditor
+
+      key={node.id}
+
+      actions={actions}
+
+      onChange={updateActions}
+
+      browserName={
+        providers.length > 1
+          ? 'Multiple browser providers'
+          : browserNode
+            ? providerNames[browserNode.type]
+            : 'No browser connected'
+      }
+
+      browserUrl={dev.session.url}
+
+      connected={connected}
+
+      canExecute={canExecute}
+
+      onStart={async () => {
+
+        if (!browserNode || !canExecute) {
+          throw new Error('No supported browser provider')
+        }
+
+        await dev.start(browserNode.id)
+      }}
+
+      onClose={() => dev.close()}
+
+      onExecute={async index => {
+
+        if (!browserNode || !canExecute) {
+          throw new Error('No supported browser provider')
+        }
+
+        const result = await dev.execute(
+          browserNode.id,
+          node.id,
+          index,
+        )
+
+        if (!result) {
+          throw new Error('Browser returned no execution result')
+        }
+
+        return result
+      }}
+
+    />
+  )
 }
 
-const node: WorkflowNodeUI = { type: 'browser.commands', Icon: ListChecks, Parameters }
+const node: WorkflowNodeUI = {
+  type: 'browser.commands',
+  Icon: ListChecks,
+  Parameters,
+}
+
 export default node

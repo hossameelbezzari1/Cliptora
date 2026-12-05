@@ -3,7 +3,7 @@ from __future__ import annotations
 import copy
 import json
 
-from app.workflows.Engine import (
+from app.workflows.engine.Engine import (
     is_transient_service_error,
     retry_backoff_seconds,
     run_graph,
@@ -53,8 +53,8 @@ def test_retry_backoff_is_exponential_and_bounded():
 
 
 def test_engine_waits_between_transient_attempts(monkeypatch, tmp_path):
-    import app.workflows.Engine as engine
-    import app.workflows.Registry as registry
+    import app.workflows.engine.Engine as engine
+    import app.workflows.engine.Registry as registry
 
     attempts: list[int] = []
     waits: list[float] = []

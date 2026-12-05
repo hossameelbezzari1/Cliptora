@@ -10,8 +10,8 @@ For deployment, review database/migrations.
 
 from __future__ import annotations
 
-from app.workflows.SourceSelection import select_workflow_source_id
-from app.workflows.MediaStorage import project_media_dir, run_media_dir
+from app.workflows.utils.SourceSelection import select_workflow_source_id
+from app.workflows.storage.MediaStorage import project_media_dir, run_media_dir
 
 import json
 
@@ -49,13 +49,13 @@ from app.core.Security import current_user
 
 from app.models import MediaAsset, Project, User
 
-from app.workflows.Validation import execution_nodes, validate_workflow
-from app.workflows.Catalog import preset_templates, tool_catalog
+from app.workflows.engine.Validation import execution_nodes, validate_workflow
+from app.workflows.engine.Catalog import preset_templates, tool_catalog
 from app.helpers.Media import probe
-from app.workflows.Engine import run_graph
-from app.workflows.Reuse import STEP_TARGET_KEY, collect_reusable_outputs
-from app.workflows.Credentials import execution_owner
-from app.workflows.BrowserDevSession import browser_dev_sessions
+from app.workflows.engine.Engine import run_graph
+from app.workflows.storage.Reuse import STEP_TARGET_KEY, collect_reusable_outputs
+from app.workflows.utils.Credentials import execution_owner
+from app.workflows.runtime.browser.BrowserDevSession import browser_dev_sessions
 
 _schema_lock = Lock()
 
@@ -633,9 +633,9 @@ class WorkflowService:
                           db: Session = Depends(wf_db), user: User = Depends(current_user)):
         authorize(db, project_id, user.id)
         row = owned_definition(db, definition_id, user.id, project_id)
-        _, browser_node = self._browser_dev_nodes(row, body.browser_node_id)
+        by_id, browser_node = self._browser_dev_nodes(row, body.browser_node_id)
         cfg = browser_node.get("settings") or {}
-        from app.workflows.nodes.Browser import _positive, _public_url
+        from app.workflows.nodes.browser.Browser import _positive, _public_url
         hosts = cfg.get("allowed_hosts")
         if not isinstance(hosts, list) or not hosts or any(not isinstance(item, str) for item in hosts):
             raise HTTPException(422, "Configure allowed HTTPS hosts first")
@@ -648,6 +648,18 @@ class WorkflowService:
         browser_name = str(cfg.get("browser", "chromium"))
         if browser_name not in {"chromium", "firefox", "webkit"}:
             raise HTTPException(422, "Unsupported Playwright browser engine")
+        storage_state_path = None
+        for dependency_id in browser_node.get("depends_on", []):
+            dependency = by_id.get(dependency_id)
+            if dependency is None or dependency.get("type") != "pickle.load":
+                continue
+            pickle_settings = dependency.get("settings") or {}
+            from app.workflows.nodes.browser.Pickle import account_path
+            storage_state_path = account_path(
+                str(pickle_settings.get("platform") or ""),
+                str(pickle_settings.get("account_name") or ""),
+            )
+            break
         session = browser_dev_sessions.start(
             (user.id, project_id, definition_id),
             session_id=uuid.uuid4().hex,
@@ -656,6 +668,8 @@ class WorkflowService:
             timeout_ms=timeout_ms,
             allowed_hosts=normalized_hosts,
             download_dir=project_dir(user.id, project_id) / "browser-dev" / str(definition_id),
+            upload_root=project_media_dir(user.id, project_id),
+            storage_state_path=storage_state_path,
         )
         try:
             return session.wait_ready(timeout_ms / 1000 + 15)
@@ -669,6 +683,397 @@ class WorkflowService:
         owned_definition(db, definition_id, user.id, project_id)
         session = browser_dev_sessions.get((user.id, project_id, definition_id))
         return session.state() if session is not None else {"status": "inactive", "history": []}
+
+    @staticmethod
+    def _resolve_browser_dev_action(
+        db: Session,
+        user_id: int,
+        project_id: int,
+        definition_id: int,
+        action: dict[str, Any],
+    ) -> dict[str, Any]:
+        """Resolve browser expressions from database-backed node artifacts."""
+
+        from app.workflows.nodes.browser.Browser import (
+            EXPRESSION,
+        )
+
+        from app.workflows.engine.InputResolver import (
+            resolve_input_path,
+        )
+
+        from app.workflows.storage.WorkflowArtifactStore import (
+            load_record,
+        )
+
+        from app.workflows.storage.Reuse import signature
+
+        # -------------------------------------------------
+        # Collect expression paths
+        # -------------------------------------------------
+
+        expression_paths: set[str] = set()
+
+        def collect_expressions(value: Any) -> None:
+
+            if isinstance(value, dict):
+                for item in value.values():
+                    collect_expressions(item)
+                return
+
+            if isinstance(value, list):
+                for item in value:
+                    collect_expressions(item)
+                return
+
+            if not isinstance(value, str):
+                return
+
+            for match in EXPRESSION.finditer(value):
+                expression_paths.add(
+                    match.group(1).strip()
+                )
+
+        collect_expressions(action)
+
+        outputs: dict[str, Any] = {}
+
+        # -------------------------------------------------
+        # Load current workflow definition
+        # -------------------------------------------------
+
+        if expression_paths:
+
+            definition = owned_definition(
+                db,
+                definition_id,
+                user_id,
+                project_id,
+            )
+
+            current_nodes = validate_workflow(
+                json.loads(definition.nodes_json)
+            )
+
+            current_by_id = {
+                node["id"]: node
+                for node in current_nodes
+            }
+
+            required_nodes: set[str] = set()
+
+            for expression_path in expression_paths:
+
+                node_id = (
+                    expression_path
+                    .split(".", 1)[0]
+                    .split("[", 1)[0]
+                )
+
+                if node_id not in current_by_id:
+                    raise ValueError(
+                        f"Expression source node not found: {node_id}. "
+                        "Use the actual workflow node ID."
+                    )
+
+                required_nodes.add(node_id)
+
+            # ---------------------------------------------
+            # Find one compatible historical run
+            # ---------------------------------------------
+
+            runs = db.scalars(
+                select(WorkflowRun)
+                .where(
+                    WorkflowRun.user_id == user_id,
+                    WorkflowRun.project_id == project_id,
+                    WorkflowRun.workflow_id == definition_id,
+                    WorkflowRun.state.in_((
+                        "completed",
+                        "failed",
+                        "cancelled",
+                    )),
+                )
+                .order_by(WorkflowRun.id.desc())
+                .limit(50)
+            ).all()
+
+            selected_run = None
+
+            for run in runs:
+
+                try:
+                    snapshot = json.loads(
+                        run.workflow_json or "[]"
+                    )
+
+                    summary = json.loads(
+                        run.results_json or "{}"
+                    )
+
+                except (TypeError, ValueError):
+                    continue
+
+                if not isinstance(snapshot, list):
+                    continue
+
+                if not isinstance(summary, dict):
+                    continue
+
+                old_by_id = {
+                    node["id"]: node
+                    for node in snapshot
+                    if isinstance(node, dict)
+                    and isinstance(node.get("id"), str)
+                }
+
+                # Execute Step may contain only a subset
+                # of the workflow's nodes.
+
+                if not required_nodes.issubset(
+                    old_by_id.keys()
+                ):
+                    continue
+
+                # Do not use a result from an older node
+                # configuration.
+
+                incompatible = any(
+                    signature(current_by_id[node_id])
+                    != signature(old_by_id[node_id])
+                    for node_id in required_nodes
+                )
+
+                if incompatible:
+                    raise ValueError(
+                        "Expression source settings have changed. "
+                        "Execute the source node again."
+                    )
+
+                incomplete = [
+                    node_id
+                    for node_id in required_nodes
+                    if not isinstance(
+                        summary.get(node_id), dict
+                    )
+                    or summary[node_id].get("state")
+                    != "completed"
+                ]
+
+                if incomplete:
+                    continue
+
+                selected_run = run
+                break
+
+            if selected_run is None:
+                raise ValueError(
+                    "No matching workflow execution found for: "
+                    + ", ".join(sorted(required_nodes))
+                    + ". Execute the required source nodes first."
+                )
+
+            # ---------------------------------------------
+            # Load actual results from MySQL
+            # ---------------------------------------------
+
+            for node_id in sorted(required_nodes):
+
+                saved = load_record(
+                    run_id=int(selected_run.id),
+                    node_id=node_id,
+                )
+
+                if saved is None:
+                    raise ValueError(
+                        f"No database artifact for node {node_id}. "
+                        "Execute the node again."
+                    )
+
+                result, fingerprint = saved
+
+                if not isinstance(result, dict):
+                    raise ValueError(
+                        f"Invalid database output for node {node_id}"
+                    )
+
+                outputs[node_id] = result
+
+        # -------------------------------------------------
+        # Resolve individual expression paths
+        # -------------------------------------------------
+
+        def read_expression(path: str) -> Any:
+
+            path = path.strip()
+
+            try:
+                value = resolve_input_path(
+                    outputs,
+                    path,
+                )
+
+            except ValueError as exc:
+
+                node_id = (
+                    path
+                    .split(".", 1)[0]
+                    .split("[", 1)[0]
+                )
+
+                node_output = outputs.get(node_id)
+
+                if isinstance(node_output, dict):
+
+                    from app.workflows.engine.InputResolver import (
+                        SECRET_FIELDS,
+                    )
+
+                    fields = ", ".join(
+                        sorted(
+                            key
+                            for key in node_output.keys()
+                            if isinstance(key, str)
+                            and key.lower() not in SECRET_FIELDS
+                        )[:30]
+                    )
+
+                    raise ValueError(
+                        f"Expression field unavailable: {path}. "
+                        f"Available fields: {fields or 'none'}"
+                    ) from exc
+
+                raise ValueError(
+                    f"Expression source unavailable: {path}"
+                ) from exc
+
+            if value is None:
+                raise ValueError(
+                    f"Expression returned null: {path}"
+                )
+
+            return value
+
+        # -------------------------------------------------
+        # Recursive interpolation
+        # -------------------------------------------------
+
+        def resolve_value(value: Any) -> Any:
+
+            if isinstance(value, dict):
+                return {
+                    key: resolve_value(item)
+                    for key, item in value.items()
+                }
+
+            if isinstance(value, list):
+                return [
+                    resolve_value(item)
+                    for item in value
+                ]
+
+            if not isinstance(value, str):
+                return value
+
+            if "{{" not in value and "}}" not in value:
+                return value
+
+            exact = EXPRESSION.fullmatch(
+                value.strip()
+            )
+
+            if exact:
+
+                resolved = read_expression(
+                    exact.group(1)
+                )
+
+                if isinstance(resolved, (dict, list)):
+                    raise ValueError(
+                        "Browser expression must reference "
+                        "a scalar field"
+                    )
+
+                return resolved
+
+            def substitute(match):
+
+                resolved = read_expression(
+                    match.group(1)
+                )
+
+                if isinstance(resolved, (dict, list)):
+                    raise ValueError(
+                        "Browser text expressions require "
+                        "a scalar field"
+                    )
+
+                return str(resolved)
+
+            resolved = EXPRESSION.sub(
+                substitute,
+                value,
+            )
+
+            if "{{" in resolved or "}}" in resolved:
+                raise ValueError(
+                    "Invalid or unresolved browser expression"
+                )
+
+            return resolved
+
+        resolved_action = resolve_value(action)
+
+        # -------------------------------------------------
+        # Validate upload files
+        # -------------------------------------------------
+
+        if resolved_action.get("command") in {
+            "select_file",
+            "upload_media",
+        }:
+
+            value = resolved_action.get("value")
+
+            if not isinstance(value, str) or not value.strip():
+                raise ValueError(
+                    "Upload requires a valid file path"
+                )
+
+            path = Path(value).expanduser()
+
+            if not path.is_absolute():
+                raise ValueError(
+                    "Upload requires an absolute project media path"
+                )
+
+            path = path.resolve()
+
+            allowed_root = project_media_dir(
+                user_id,
+                project_id,
+            ).resolve()
+
+            if not path.is_relative_to(allowed_root):
+                raise ValueError(
+                    "Upload file is outside this project's "
+                    "media folder"
+                )
+
+            if not path.is_file():
+                raise ValueError(
+                    f"Upload file no longer exists: {path.name}"
+                )
+
+            if path.stat().st_size < 1:
+                raise ValueError(
+                    f"Upload file is empty: {path.name}"
+                )
+
+            resolved_action["value"] = str(path)
+
+        return resolved_action
+
 
     def execute_browser_dev_command(self, project_id: int, definition_id: int, body: BrowserDevCommand,
                                     db: Session = Depends(wf_db), user: User = Depends(current_user)):
@@ -692,7 +1097,58 @@ class WorkflowService:
         if session is None:
             raise HTTPException(409, "Start Developer Browser from the Playwright node first")
         try:
-            result = session.execute(action, f"{body.commands_node_id}:{body.command_index}")
+            resolved_action = self._resolve_browser_dev_action(
+                db=db,
+                user_id=user.id,
+                project_id=project_id,
+                definition_id=definition_id,
+                action=action,
+            )
+
+            # Internal metadata is supplied by the trusted
+            # workflow service, not by the browser page.
+
+            recovery_settings = (
+                (commands_node.get("settings") or {})
+                .get("smart_recovery")
+            )
+
+            if not isinstance(recovery_settings, dict):
+                recovery_settings = {}
+
+            if recovery_settings.get("enabled", True):
+
+                recovery_actions = [
+                    dict(item) if isinstance(item, dict)
+                    else {}
+                    for item in actions
+                ]
+
+                recovery_actions[body.command_index] = (
+                    dict(resolved_action)
+                )
+
+                resolved_action["__recovery_context"] = {
+
+                    "node_id": body.commands_node_id,
+
+                    "failed_index": body.command_index,
+
+                    "actions": recovery_actions,
+
+                }
+
+            else:
+
+                resolved_action.pop(
+                    "__recovery_context",
+                    None,
+                )
+
+            result = session.execute(
+                resolved_action,
+                f"{body.commands_node_id}:{body.command_index}",
+            )
         except (RuntimeError, TimeoutError, ValueError) as exc:
             raise HTTPException(422, str(exc)) from exc
         return {"session": session.state(), "result": result}
@@ -935,7 +1391,7 @@ class WorkflowService:
             row_cred = db.scalar(select(Credential).where(Credential.id == credential_id, Credential.user_id == user.id))
             if row_cred is None:
                 raise HTTPException(422, f'Credential for node {workflow_node["id"]} is missing or inaccessible')
-            from app.workflows.Credentials import provider_for_node
+            from app.workflows.utils.Credentials import provider_for_node
             expected = provider_for_node(workflow_node)
             if expected != row_cred.provider:
                 raise HTTPException(422, f'Credential provider does not match node {workflow_node["id"]}')

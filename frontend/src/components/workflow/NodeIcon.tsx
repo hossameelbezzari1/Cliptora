@@ -147,6 +147,7 @@ const brandFiles: Record<string, string> = {
   tiktok: '/icons/nodes/tiktok.png',
   instagram: '/icons/nodes/instagram.png',
   facebook: '/icons/nodes/facebook.png',
+   pickle: '/icons/nodes/pickle.png',
 }
 
 /**

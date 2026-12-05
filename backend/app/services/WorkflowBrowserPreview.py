@@ -13,7 +13,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from app.workflows.MediaStorage import run_media_dir
+from app.workflows.storage.MediaStorage import run_media_dir
 
 FRAME_TYPES = {'.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp'}
 MAX_FRAMES = 120

@@ -7,7 +7,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'backend'))
 
 from app.workers.TelegramWorkflowRunner import _menu
-from app.workflows.nodes.ExternalTriggers import TelegramTriggerNode
+from app.workflows.nodes.core.ExternalTriggers import TelegramTriggerNode
 
 
 def _node(**settings):

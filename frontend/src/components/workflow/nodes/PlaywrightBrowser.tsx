@@ -2,6 +2,7 @@ import { Globe2 } from 'lucide-react'
 import type { WorkflowNodeParametersProps, WorkflowNodeUI } from '../nodeTypes'
 import { WorkflowSchemaParameters } from '../editor/WorkflowSchemaParameters'
 import { PlaywrightDevPanel } from '../editor/BrowserDevControls'
+import { BrowserProviderCard } from '../BrowserProviderCard'
 
 function Parameters(props: WorkflowNodeParametersProps) {
   return <div>
@@ -10,5 +11,5 @@ function Parameters(props: WorkflowNodeParametersProps) {
   </div>
 }
 
-const node: WorkflowNodeUI = { type: 'browser.playwright', Icon: Globe2, Parameters }
+const node: WorkflowNodeUI = { type: 'browser.playwright', Icon: Globe2, Card: BrowserProviderCard, Parameters }
 export default node

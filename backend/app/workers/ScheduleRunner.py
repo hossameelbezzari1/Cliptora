@@ -30,7 +30,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 from app.core.Database import Base, SessionLocal, engine
 from app.models import WorkflowDefinition, WorkflowRun
 from app.services.WorkflowService import ensure_schema, process_run
-from app.workflows.SourceSelection import select_workflow_source_id
+from app.workflows.utils.SourceSelection import select_workflow_source_id
 from app.workers.ScheduleRules import matches_rule
 
 logging.basicConfig(

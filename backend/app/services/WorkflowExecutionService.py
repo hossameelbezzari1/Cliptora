@@ -25,9 +25,9 @@ from app.services.WorkflowService import (
     view_run,
     wf_db,
 )
-from app.workflows.Reuse import STEP_TARGET_KEY
-from app.workflows.SourceSelection import select_workflow_source_id
-from app.workflows.Validation import execution_nodes, validate_workflow
+from app.workflows.storage.Reuse import STEP_TARGET_KEY, without_step_markers
+from app.workflows.utils.SourceSelection import select_workflow_source_id
+from app.workflows.engine.Validation import execution_nodes, validate_workflow
 
 
 _ACTIVE = ("queued", "running", "cancelling")
@@ -119,7 +119,9 @@ class WorkflowExecutionService(WorkflowService):
                     }
 
         else:
-            nodes = validate_workflow(nodes)
+            nodes = without_step_markers(
+                validate_workflow(nodes)
+            )
 
             if target_id and target_id not in {
                 node["id"] for node in nodes
@@ -168,7 +170,7 @@ class WorkflowExecutionService(WorkflowService):
                     "is missing or inaccessible",
                 )
 
-            from app.workflows.Credentials import provider_for_node
+            from app.workflows.utils.Credentials import provider_for_node
             expected = provider_for_node(node)
 
             if expected != credential.provider:

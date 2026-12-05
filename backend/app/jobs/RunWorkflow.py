@@ -18,9 +18,9 @@ from sqlalchemy import select
 
 from app.core.Database import SessionLocal
 from app.models import WorkflowRun, WorkflowSource
-from app.workflows.Credentials import execution_owner
-from app.workflows.ExecutionRunner import execute_workflow
-from app.workflows.Reuse import STEP_TARGET_KEY
+from app.workflows.utils.Credentials import execution_owner
+from app.workflows.engine.ExecutionRunner import execute_workflow
+from app.workflows.storage.Reuse import STEP_TARGET_KEY
 
 from app.services.WorkflowService import (
     now,

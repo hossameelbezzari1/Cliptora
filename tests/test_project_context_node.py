@@ -2,10 +2,10 @@ from datetime import datetime
 from pathlib import Path
 from types import SimpleNamespace
 
-from app.workflows.nodes import Project as project_context
-from app.workflows.Registry import discovered
-from app.workflows.TypeRegistry import node_type_catalog
-from app.workflows.Validation import validate_workflow
+from app.workflows.nodes.core import Project as project_context
+from app.workflows.engine.Registry import discovered
+from app.workflows.types.TypeRegistry import node_type_catalog
+from app.workflows.engine.Validation import validate_workflow
 
 
 def test_workspace_identity_reads_owner_and_project_from_run_workspace():

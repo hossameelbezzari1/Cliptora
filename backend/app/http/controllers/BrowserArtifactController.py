@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 from app.core.Database import get_db
 from app.core.Security import current_user
 from app.models import WorkflowRun, User
-from app.workflows.MediaStorage import project_media_dir
+from app.workflows.storage.MediaStorage import project_media_dir
 
 router = APIRouter(prefix="/workflows", tags=["Browser Artifacts"])
 

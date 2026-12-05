@@ -2,7 +2,7 @@ from pathlib import Path
 
 from app.http.Routes import router
 from app.services import GeneralAIModels
-from app.workflows.Registry import node_metadata
+from app.workflows.engine.Registry import node_metadata
 
 
 LOCAL_AI_NODES = {

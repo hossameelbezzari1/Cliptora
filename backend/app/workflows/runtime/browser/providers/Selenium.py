@@ -1,0 +1,13 @@
+"""Selenium provider adapter."""
+from __future__ import annotations
+
+from pathlib import Path
+
+
+class SeleniumProvider:
+    name = "selenium"
+
+    @staticmethod
+    def execute(node: dict, outputs: dict, workdir: str | Path) -> dict:
+        from app.workflows.nodes.browser.BrowserProviders import BrowserProvidersNode
+        return BrowserProvidersNode._selenium(node, outputs, Path(workdir))

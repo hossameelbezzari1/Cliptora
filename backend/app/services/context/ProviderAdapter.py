@@ -17,8 +17,8 @@ from pathlib import Path
 from typing import Any, Callable
 
 from app.services.context.TokenEstimator import TokenEstimator
-from app.workflows.Credentials import bind_for_node
-from app.workflows.Registry import executor
+from app.workflows.utils.Credentials import bind_for_node
+from app.workflows.engine.Registry import executor
 
 
 @dataclass(frozen=True, slots=True)

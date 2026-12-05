@@ -19,7 +19,7 @@ from app.services.WorkflowService import (
     wf_db,
 )
 from app.services.WorkflowAudioPreview import refresh_audio_urls
-from app.workflows.WorkflowArtifactStore import (
+from app.workflows.storage.WorkflowArtifactStore import (
     load_artifact,
     node_records,
 )

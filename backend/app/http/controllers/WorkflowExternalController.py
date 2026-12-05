@@ -18,7 +18,7 @@ from app.services.WorkflowService import (
     project_dir,
     wf_db,
 )
-from app.workflows.WorkflowArtifactStore import (
+from app.workflows.storage.WorkflowArtifactStore import (
     load_artifact,
     node_records,
 )

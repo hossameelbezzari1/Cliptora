@@ -29,7 +29,7 @@ from app.http.controllers.BrowserBridgeController import (
 )
 
 from app.core.Security import current_user
-from app.workflows.ListNodes import get_nodes, get_families
+from app.workflows.engine.ListNodes import get_nodes, get_families
 from app.services.GeneralAIModels import discover_models
 
 
@@ -72,8 +72,8 @@ class WorkflowTypeCompatibilityRequest(BaseModel):
 
 @router.get("/workflow-type-catalog", tags=["Workflows"])
 def workflow_type_catalog():
-    from app.workflows.Registry import node_metadata
-    from app.workflows.TypeRegistry import node_type_catalog
+    from app.workflows.engine.Registry import node_metadata
+    from app.workflows.types.TypeRegistry import node_type_catalog
 
     entries = node_type_catalog(
         node_metadata(),
@@ -95,8 +95,8 @@ def workflow_type_catalog():
 def workflow_type_compatibility(
     body: WorkflowTypeCompatibilityRequest,
 ):
-    from app.workflows.TypeEngine import TypeContractError
-    from app.workflows.TypeRegistry import (
+    from app.workflows.types.TypeEngine import TypeContractError
+    from app.workflows.types.TypeRegistry import (
         registered_connection_report,
     )
 

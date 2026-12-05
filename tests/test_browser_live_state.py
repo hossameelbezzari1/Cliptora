@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from app.workflows.BrowserLiveState import BrowserLiveState
+from app.workflows.runtime.browser.BrowserLiveState import BrowserLiveState
 from app.services.WorkflowBrowserPreview import read_browser_live_status
 
 
@@ -15,7 +15,7 @@ class BrowserLiveStateTests(unittest.TestCase):
             workdir = root / '1' / '2' / 'runs' / '3'
             workdir.mkdir(parents=True)
             media_dir = root / 'media'
-            with patch('app.workflows.BrowserLiveState.run_media_dir', return_value=media_dir), \
+            with patch('app.workflows.runtime.browser.BrowserLiveState.run_media_dir', return_value=media_dir), \
                  patch('app.services.WorkflowBrowserPreview.run_media_dir', return_value=media_dir):
                 live = BrowserLiveState(workdir, 'browser', 'playwright', 2)
                 live.command_started(1, 'fill', '#studio-script')
@@ -44,7 +44,7 @@ class BrowserLiveStateTests(unittest.TestCase):
             workdir = root / '1' / '2' / 'runs' / '3'
             workdir.mkdir(parents=True)
             media_dir = root / 'media'
-            with patch('app.workflows.BrowserLiveState.run_media_dir', return_value=media_dir):
+            with patch('app.workflows.runtime.browser.BrowserLiveState.run_media_dir', return_value=media_dir):
                 live = BrowserLiveState(workdir, 'browser', 'selenium', 1)
                 live.command_started(1, 'click', 'x' * 1000)
             state_path = next(media_dir.rglob('*.json'))
@@ -57,7 +57,7 @@ class BrowserLiveStateTests(unittest.TestCase):
             workdir = root / '1' / '2' / 'runs' / '3'
             workdir.mkdir(parents=True)
             media_dir = root / 'media'
-            from app.workflows import BrowserLiveState as live_module
+            from app.workflows.runtime.browser import BrowserLiveState as live_module
             real_replace = live_module.os.replace
             calls = 0
 
@@ -68,9 +68,9 @@ class BrowserLiveStateTests(unittest.TestCase):
                     raise PermissionError('temporarily locked')
                 return real_replace(source, destination)
 
-            with patch('app.workflows.BrowserLiveState.run_media_dir', return_value=media_dir), \
-                 patch('app.workflows.BrowserLiveState.os.replace', side_effect=flaky_replace), \
-                 patch('app.workflows.BrowserLiveState.time.sleep') as sleep:
+            with patch('app.workflows.runtime.browser.BrowserLiveState.run_media_dir', return_value=media_dir), \
+                 patch('app.workflows.runtime.browser.BrowserLiveState.os.replace', side_effect=flaky_replace), \
+                 patch('app.workflows.runtime.browser.BrowserLiveState.time.sleep') as sleep:
                 BrowserLiveState(workdir, 'browser', 'playwright', 1)
 
             self.assertEqual(calls, 2)

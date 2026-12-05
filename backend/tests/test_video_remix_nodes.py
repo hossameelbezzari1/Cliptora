@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from app.workflows.nodes.VideoRemix import VideoRemixNode
+from app.workflows.nodes.video.VideoRemix import VideoRemixNode
 
 
 def run(action: str, deps: dict, **settings):

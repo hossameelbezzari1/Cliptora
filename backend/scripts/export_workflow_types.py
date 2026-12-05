@@ -12,7 +12,7 @@ BACKEND = Path(__file__).resolve().parents[1]
 PROJECT = BACKEND.parent
 sys.path.insert(0, str(BACKEND))
 
-from app.workflows.TypeRegistry import typescript_catalog  # noqa: E402
+from app.workflows.types.TypeRegistry import typescript_catalog  # noqa: E402
 
 
 def main() -> None:

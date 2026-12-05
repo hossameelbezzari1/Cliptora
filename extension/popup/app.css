@@ -1,0 +1,61 @@
+@import "tailwindcss" source(none);
+@source "./index.html";
+@source "./popup.js";
+@source "./Pickle.js";
+@custom-variant dark (&:where([data-theme=dark], [data-theme=dark] *));
+
+@layer base {
+  :root { color-scheme: light; --bg:#f7f7fb; --panel:#fff; --line:#e7e4ee; --text:#15131b; --muted:#77727f; --violet:#7c3aed; --soft:#f3effc; }
+  :root[data-theme=dark] { color-scheme:dark; --bg:#111018; --panel:#1c1a24; --line:#383442; --text:#f7f5fb; --muted:#aaa4b4; --violet:#b69aff; --soft:#2a2436; }
+  @media (prefers-color-scheme:dark) { :root[data-theme=system] { color-scheme:dark; --bg:#111018; --panel:#1c1a24; --line:#383442; --text:#f7f5fb; --muted:#aaa4b4; --violet:#b69aff; --soft:#2a2436; } }
+  html { @apply overflow-x-hidden bg-[var(--bg)]; }
+  body { @apply m-0 w-[460px] min-w-[460px] max-h-[580px] overflow-x-hidden overflow-y-auto bg-[var(--bg)] text-[13px] text-[var(--text)]; }
+  :root[data-display="tab"] body { @apply min-h-screen w-full min-w-0 max-h-none; }
+  * { scrollbar-width:thin; scrollbar-color:color-mix(in srgb,var(--violet) 45%,transparent) transparent; }
+  h2 { @apply mb-2.5 text-sm font-bold; }
+  label { @apply my-2 grid gap-1 text-[11px] font-semibold text-[var(--muted)]; }
+  input,select { @apply h-9 min-w-0 rounded-lg border border-[var(--line)] bg-[var(--panel)] px-2.5 text-[var(--text)] outline-none focus:border-violet-500; }
+  button { @apply min-h-9 cursor-pointer rounded-lg px-3 font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-40; }
+  button:focus-visible,summary:focus-visible { @apply outline-2 outline-offset-2 outline-violet-500; }
+  summary { @apply cursor-pointer py-1.5 font-bold; }
+}
+@layer components {
+  .shell { @apply mx-auto w-full min-w-0 max-w-[760px] px-3.5 pb-3; }
+  .app-header { @apply -mx-3.5 mb-3 flex min-w-0 items-center gap-3 rounded-b-2xl bg-gradient-to-br from-[#21163e] via-[#352359] to-[#21163e] px-4 py-3.5 text-white shadow-sm; }
+  .app-brand { @apply flex min-w-0 flex-1 items-center gap-2.5; }
+  .app-logo { @apply size-10 shrink-0 rounded-xl bg-white/10 object-contain p-1; }
+  .app-title { @apply truncate text-xl font-extrabold tracking-wide; }
+  .app-subtitle { @apply flex min-w-0 items-center gap-2 text-[11px] text-violet-200; }
+  .app-subtitle span { @apply truncate; }
+  .header-actions { @apply flex shrink-0 items-center gap-1.5; }
+  .header-action { @apply grid size-9 min-h-0 place-items-center rounded-lg border border-white/10 bg-white/10 p-0 text-white hover:bg-white/20; }
+  .tabs { @apply mb-3 flex overflow-x-auto border-b border-[var(--line)]; }
+  .tabs button { @apply flex-1 shrink-0 whitespace-nowrap rounded-none border-b-3 border-transparent px-3 py-2.5 text-xs text-[var(--muted)]; }
+  .tabs button.active { @apply border-[var(--violet)] text-[var(--violet)]; }
+  .primary { @apply bg-gradient-to-r from-violet-600 to-purple-500 text-white hover:brightness-110; }
+  .secondary,.file-button { @apply rounded-lg border border-[var(--line)] bg-[var(--soft)] text-[var(--violet)] hover:brightness-95; }
+  .ghost { @apply border border-[var(--line)] text-[var(--muted)]; }
+  .danger { @apply border border-red-500/30 bg-red-500/10 text-red-600; }
+  .file-button { @apply m-0 inline-flex min-h-9 cursor-pointer items-center px-3; }
+  .file-button input { @apply hidden; }
+  .status-dot,.rec-dot { @apply size-3 shrink-0 rounded-full bg-zinc-400; box-shadow:0 0 0 5px #a1a1aa22; }
+  .status-dot.online { @apply bg-emerald-500; box-shadow:0 0 0 5px #10b98122; }
+  .status-card.connected { background:color-mix(in srgb,#16a34a 9%,var(--panel)); border-color:color-mix(in srgb,#16a34a 30%,var(--line)); }
+  .rec-dot { @apply m-2 size-4; }
+  .rec-dot[data-status=recording] { @apply bg-red-600; box-shadow:0 0 0 7px #dc262622; }
+  .rec-dot[data-status=paused] { @apply bg-amber-500; box-shadow:0 0 0 7px #d9770622; }
+  .list,.logs { @apply grid gap-2; }
+  .empty { @apply py-4 text-center text-xs text-[var(--muted)]; }
+  .session { @apply flex items-center justify-between gap-2 border-b border-[var(--line)] py-2; }
+  .session div { @apply grid min-w-0; }
+  .session strong,.session small { @apply truncate; }
+  .session small { @apply text-[var(--muted)]; }
+  .session .badge { @apply max-w-[45%] truncate rounded-full bg-[var(--soft)] px-2 py-1 text-[10px] text-[var(--violet)]; }
+  .logs div { @apply flex gap-2 text-xs; }
+  .logs time { @apply text-[var(--muted)] tabular-nums; }
+  .record-row { @apply grid grid-cols-[30px_30px_minmax(0,1fr)_auto] items-center gap-2 border-b border-[var(--line)] py-2 last:border-0; }
+  .record-number,.record-symbol { @apply grid h-7 place-items-center rounded-md bg-[var(--soft)] text-[var(--violet)]; }
+  .record-row strong { @apply truncate; }
+  .record-row time { @apply text-[11px] text-[var(--muted)] tabular-nums; }
+  .error { @apply sticky bottom-1.5 rounded-lg border border-red-200 bg-red-50 p-2.5 text-red-800; }
+}

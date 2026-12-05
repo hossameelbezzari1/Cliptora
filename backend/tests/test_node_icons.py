@@ -1,6 +1,6 @@
 """Catalog's icon source is the Node class, not a parallel frontend catalog."""
-from app.workflows.Catalog import tool_catalog
-from app.workflows.Registry import node_metadata
+from app.workflows.engine.Catalog import tool_catalog
+from app.workflows.engine.Registry import node_metadata
 
 
 def test_every_node_has_icon_metadata():

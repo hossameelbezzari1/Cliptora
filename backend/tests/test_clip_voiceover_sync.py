@@ -5,10 +5,10 @@ from unittest.mock import ANY, patch
 
 import pytest
 
-import app.workflows.AudioTiming as timing
-import app.workflows.nodes.ClipInstances as clips
-from app.workflows.Credentials import bind_for_node, execution_owner
-from app.workflows.nodes.ClipInstances import ClipInstancesNode
+import app.workflows.utils.AudioTiming as timing
+import app.workflows.nodes.video.ClipInstances as clips
+from app.workflows.utils.Credentials import bind_for_node, execution_owner
+from app.workflows.nodes.video.ClipInstances import ClipInstancesNode
 
 
 def manifest():
@@ -131,7 +131,7 @@ def test_per_clip_voiceover_node_binds_as_gemini():
         "type": "video.clip_voiceover_sync",
         "settings": {"credential_id": 7},
     }
-    with patch("app.workflows.Credentials.CredentialService.resolve",
+    with patch("app.workflows.utils.Credentials.CredentialService.resolve",
                return_value={"api_key": "test"}) as resolve:
         with execution_owner(1):
             with bind_for_node(credential_node):

@@ -1261,6 +1261,14 @@ export function useWorkflowStudio({
             ? sources.find(
                 item => item.id === node.settings.source_id,
               )?.filename ?? 'Select a video'
+            : node.type === 'pickle.load' && typeof node.settings.platform === 'string' && node.settings.platform.trim()
+              ? node.settings.platform.trim()
+            : node.type === 'browser.commands' && Array.isArray(node.settings.actions)
+              ? `${node.settings.actions.length} action${node.settings.actions.length === 1 ? '' : 's'}`
+            : node.type === 'browser.live_preview'
+              ? 'Managed pages'
+            : node.type === 'browser.error_handler'
+              ? `${Number(node.settings.retries ?? 0)} retr${Number(node.settings.retries ?? 0) === 1 ? 'y' : 'ies'}`
             : node.depends_on.length
               ? `${node.depends_on.length} connected input${
                   node.depends_on.length === 1 ? '' : 's'
@@ -1275,6 +1283,65 @@ export function useWorkflowStudio({
             : node.when === 'always'
               ? 'Ready'
               : `If ${node.when}`
+
+        const browserProvider = (
+          node.type === 'browser.playwright' ||
+          node.type === 'browser.extension'
+        ) ? (() => {
+          const connected = node.depends_on
+            .map(id => nodes.find(item => item.id === id))
+            .filter((item): item is WorkflowNode => Boolean(item))
+          const connectedActions = connected.flatMap(item =>
+            item.type === 'browser.commands' && Array.isArray(item.settings.actions)
+              ? item.settings.actions as Array<Record<string, unknown>>
+              : [],
+          )
+          const ownActions = Array.isArray(node.settings.actions)
+            ? node.settings.actions as Array<Record<string, unknown>>
+            : []
+          const actions = [...ownActions, ...connectedActions]
+          const openedTabs = actions.filter(action => action.command === 'new_tab').length
+          const selectedTabs = actions.reduce((maximum, action) => {
+            const tab = typeof action.tab === 'number' ? action.tab : Number(action.tab)
+            return Number.isFinite(tab) ? Math.max(maximum, tab + 1) : maximum
+          }, 1)
+          const resultTabs = Number(result?.tab_count ?? result?.tabs_count)
+          const tabCount = Number.isFinite(resultTabs) && resultTabs > 0
+            ? resultTabs
+            : Math.max(1 + openedTabs, selectedTabs)
+          const sessionNode = connected.find(item => item.type === 'pickle.load')
+          const sessionPlatform = typeof sessionNode?.settings.platform === 'string'
+            ? sessionNode.settings.platform.trim()
+            : ''
+          const recoveryNode = connected.find(item => item.type === 'browser.error_handler')
+          const retries = typeof recoveryNode?.settings.retries === 'number'
+            ? recoveryNode.settings.retries
+            : Number(recoveryNode?.settings.retries ?? 0)
+          const browser = typeof node.settings.browser_channel === 'string' && node.settings.browser_channel
+            ? node.settings.browser_channel
+            : typeof node.settings.browser === 'string'
+              ? node.settings.browser
+              : 'Chrome'
+          const providerLabel = node.type === 'browser.extension'
+            ? 'Browser Agent · Chrome / Edge'
+            : `Playwright · ${browser === 'chromium' ? 'Chromium' : browser}`
+          const stateLabel = status === 'failed'
+            ? 'Needs attention'
+            : status === 'running'
+              ? `Running · ${tabCount} tab${tabCount === 1 ? '' : 's'}`
+              : `Ready · ${tabCount} tab${tabCount === 1 ? '' : 's'}`
+
+          return {
+            providerLabel,
+            session: sessionNode ? sessionPlatform || 'Pickle loaded' : 'Fresh session',
+            tabs: `${tabCount} page${tabCount === 1 ? '' : 's'}`,
+            commands: `${actions.length} action${actions.length === 1 ? '' : 's'}`,
+            recovery: recoveryNode
+              ? retries > 0 ? `${retries} retr${retries === 1 ? 'y' : 'ies'}` : 'Enabled'
+              : 'Dynamic',
+            status: stateLabel,
+          }
+        })() : undefined
 
         return {
           id: node.id,
@@ -1303,6 +1370,7 @@ export function useWorkflowStudio({
                 : undefined,
             status,
             run,
+            browserProvider,
           },
           selected: selectedId === node.id,
         }

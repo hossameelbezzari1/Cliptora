@@ -26,7 +26,7 @@ type DevSession = {
 
 const inactive: DevSession = { status: 'inactive', history: [] }
 
-function useBrowserDev(studio: WorkflowStudioState | undefined) {
+export function useBrowserDev(studio: WorkflowStudioState | undefined) {
   const [session, setSession] = useState<DevSession>(inactive)
   const [busy, setBusy] = useState<string | null>(null)
   const [error, setError] = useState('')
@@ -90,11 +90,18 @@ function useBrowserDev(studio: WorkflowStudioState | undefined) {
           command_index: commandIndex,
         }) },
       ))
-      if (response) setSession(response.session)
+      if (!response) {
+        throw new Error('Unable to save workflow definition')
+      }
+
+      setSession(response.session)
+
+      return response.result
     } catch (exc) {
       const message = exc instanceof Error ? exc.message : 'Browser command failed'
       setError(message)
       await refresh()
+      throw exc
     } finally {
       setBusy(null)
     }

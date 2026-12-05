@@ -13,7 +13,7 @@ from typing import Any, Iterable
 from app.core.Database import SessionLocal
 from app.models import BrowserConnection
 from app.services.BrowserBridgeService import BrowserBridgeService, browser_bridge
-from app.workflows.nodes.Browser import _public_url
+from app.workflows.nodes.browser.Browser import _public_url
 
 
 class BrowserBridgeDriver:

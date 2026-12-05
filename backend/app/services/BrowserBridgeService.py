@@ -80,6 +80,7 @@ PROTOCOL_VERSION = "2.0"
 EXPECTED_EXTENSION_ID = "ldimecocncnabobmngnkmmbihmiffkcd"
 BROWSER_COMMAND_PROVIDER = "browser_agent"
 COMMANDS = frozenset({
+    "macro_run",
     "navigate", "reload", "back", "forward", "get_url", "get_title",
     "new_tab", "switch_tab", "close_tab", "list_tabs", "activate_tab",
     "click", "double_click", "fill", "type", "clear", "select", "check",
@@ -109,6 +110,7 @@ REPLAY_SAFE_COMMANDS = frozenset({
 })
 
 _PARAMETERS: dict[str, tuple[set[str], set[str]]] = {
+    "macro_run": ({"source"}, {"inputs"}),
     "navigate": ({"url"}, {"timeout_ms"}),
     "reload": (set(), {"timeout_ms"}), "back": (set(), {"timeout_ms"}),
     "forward": (set(), {"timeout_ms"}), "get_url": (set(), set()),
@@ -355,6 +357,13 @@ class BrowserBridgeService:
             raise ValueError(f"Missing browser command parameters: {', '.join(sorted(missing))}")
         if extra:
             raise ValueError(f"Unsupported browser command parameters: {', '.join(sorted(extra))}")
+        if command == "macro_run":
+            source = parameters.get("source")
+            inputs = parameters.get("inputs")
+            if not isinstance(source, str) or not source.strip() or len(source) > 64_000:
+                raise ValueError("Macro source must be a non-empty CML script up to 64000 characters")
+            if inputs is not None and not isinstance(inputs, dict):
+                raise ValueError("Macro inputs must be an object")
         raw = _json(parameters, 64_000)
         if len(raw) > 64_000:
             raise ValueError("Browser command parameters are too large")
@@ -1064,6 +1073,10 @@ class BrowserBridgeService:
             state="queued" if connection.status == "online" else "waiting_for_browser",
         )
         db.add(row)
+        # Persist the parent job before inserting its audit record. The
+        # models intentionally do not define an ORM relationship, so
+        # SQLAlchemy cannot infer this foreign-key flush order on MySQL.
+        db.flush()
         _audit(db, user_id, "job.queued", connection_id=connection_id, job_id=row.id,
                detail={"provider": provider, "operation": operation, "account_id": account_id})
         db.commit()

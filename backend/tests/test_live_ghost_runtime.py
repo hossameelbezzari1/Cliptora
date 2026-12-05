@@ -11,8 +11,8 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from app.workflows.ItemExecution import LiveItemTracker, run_item_execution, live_snapshot_from_result
-from app.workflows.LoopSubgraph import run_loop_controller
+from app.workflows.engine.ItemExecution import LiveItemTracker, run_item_execution, live_snapshot_from_result
+from app.workflows.engine.LoopSubgraph import run_loop_controller
 
 
 class LiveGhostRuntimeTests(unittest.TestCase):
@@ -91,8 +91,8 @@ class LiveGhostRuntimeTests(unittest.TestCase):
                       'settings': {'body_node_ids': ['step'], 'input_path': 'input.items', 'max_iterations': 10}}
         body = {'id': 'step', 'type': 'ai.gemini', 'depends_on': ['loop'], 'cache': False, 'settings': {}}
         with tempfile.TemporaryDirectory() as folder:
-            with patch('app.workflows.Registry.executor', return_value=lambda node, deps, source, workdir: {'done': True}), \
-                 patch('app.workflows.Credentials.bind_for_node', return_value=contextlib.nullcontext()):
+            with patch('app.workflows.engine.Registry.executor', return_value=lambda node, deps, source, workdir: {'done': True}), \
+                 patch('app.workflows.utils.Credentials.bind_for_node', return_value=contextlib.nullcontext()):
                 result, _ = run_loop_controller(controller, [controller, body],
                     {'input': {'items': [{'id': 'a'}, {'id': 'b'}]}}, None,
                     Path(folder), lambda: False, seen.append)

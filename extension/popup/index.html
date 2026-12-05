@@ -1,16 +1,923 @@
-<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>CLIPTORA Browser Agent</title><link rel="stylesheet" href="popup.css"></head>
-<body><main class="shell">
-  <header class="header"><img src="../icons/logo48.png" alt="CLIPTORA" class="logo"><div><strong>CLIPTORA</strong><span>Universal Browser Agent</span></div><i id="statusDot" class="status-dot"></i></header>
-  <section class="status-card"><div><span class="eyebrow">Connection</span><strong id="statusText">Loading…</strong></div><span id="pairingBadge" class="badge">Not paired</span></section>
-  <nav class="tabs" aria-label="Agent sections"><button data-tab="overview" class="active">Overview</button><button data-tab="sessions">Sessions</button><button data-tab="commands">Commands</button><button data-tab="recorder">Recorder</button><button data-tab="cookies">Cookies</button><button data-tab="activity">Activity</button><button data-tab="settings">Settings</button></nav>
+<!DOCTYPE html>
+<html data-theme="system" lang="en">
 
-  <section data-panel="overview" class="panel tab-panel"><h2>Agent status</h2><div class="metric-grid"><div><span>Protocol</span><strong id="protocol">2.0</strong></div><div><span>Version</span><strong id="version">—</strong></div><div><span>Sessions</span><strong id="sessionCount">0</strong></div><div><span>Running</span><strong id="runningCount">0</strong></div><div><span>Pending</span><strong id="pendingCount">0</strong></div><div><span>Heartbeat</span><strong id="heartbeat">—</strong></div></div><p class="hint">Sessions are logical groups of managed tabs. They share the current Chrome profile and cookie store.</p></section>
-  <section data-panel="sessions" class="panel tab-panel hidden"><div class="row between"><h2>Managed sessions</h2><button id="refreshSessions" class="ghost">Refresh</button></div><div id="sessions" class="list empty">No active sessions.</div></section>
-  <section data-panel="commands" class="panel tab-panel hidden"><h2>Command execution</h2><div id="runningCommands" class="list empty">No command is running.</div><div class="actions"><button id="pauseQueue" class="secondary">Pause</button><button id="resumeQueue" class="secondary">Resume</button><button id="cancelJob" class="danger">Cancel current</button></div></section>
-  <section data-panel="recorder" class="panel tab-panel hidden"><h2>CML Macro Studio</h2><label>Session<select id="recorderSession"></select></label><div class="actions"><button id="recordStart" class="primary compact">Record</button><button id="recordPause" class="secondary">Pause</button><button id="recordResume" class="secondary">Resume</button><button id="recordStop" class="danger">Stop</button></div><p id="recorderStatus" class="hint">Stopped</p><textarea id="recordingJson" rows="8" aria-label="CML script" spellcheck="false"></textarea><div class="actions"><button id="recordReplay" class="secondary">Run CML</button><button id="macroCancel" class="danger">Stop run</button><button id="macroValidate" class="secondary">Validate</button><button id="macroLoad" class="secondary">Load recording</button><button id="recordExport" class="secondary">Export CML</button><label class="file-button">Import CML<input id="recordImport" type="file" accept=".cml,text/plain"></label><button id="recordSend" class="secondary">Send recording to CLIPTORA</button></div><div id="macroInputs"></div><pre id="macroResult" class="output">Ready</pre><details><summary>Command reference</summary><pre id="macroCatalog" class="output"></pre></details></section>
-  <section data-panel="cookies" class="panel tab-panel hidden"><h2>Local cookie management</h2><p class="hint">Values remain local. Remote commands receive metadata only.</p><label>Authorized domain<input id="cookieDomain" placeholder="example.com"></label><div class="actions"><button id="cookieInspect" class="secondary">Inspect metadata</button><button id="cookieExport" class="secondary">Protected export</button><label class="file-button">Local import<input id="cookieImport" type="file" accept="application/json,.json"></label><button id="cookieClear" class="danger">Clear…</button></div><pre id="cookieOutput" class="output">No cookie metadata loaded.</pre></section>
-  <section data-panel="activity" class="panel tab-panel hidden"><h2>Recent activity</h2><div id="logs" class="logs empty">No activity yet.</div></section>
-  <section data-panel="settings" class="panel tab-panel hidden"><h2>Connection settings</h2><label>Backend address<input id="serverAddress" value="http://localhost:8100"></label><label>Pairing code<input id="pairingCode" placeholder="ABCD-EF12-3456" autocomplete="off"></label><div class="actions"><button id="pairButton" class="primary compact">Pair</button><button id="connect" class="secondary">Connect</button><button id="disconnect" class="ghost">Disconnect</button><button id="unpair" class="danger">Unpair</button></div><label>Theme<select id="theme"><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select></label><button id="openCliptora" class="ghost">Open CLIPTORA</button></section>
-  <p id="error" role="alert" class="error hidden"></p>
-</main><script type="module" src="popup.js"></script></body></html>
+<head>
+    <meta charset="utf-8" />
+    <meta content="width=device-width,initial-scale=1" name="viewport" />
+    <title>CLIPTORA Browser Agent</title>
+    <link href="./tailwind.css" rel="stylesheet" />
+</head>
+
+<body>
+
+<main class="shell">
+
+    <!-- HEADER -->
+
+    <header class="app-header">
+        <div class="app-brand">
+            <img
+                alt=""
+                class="app-logo"
+                src="../icons/logo48.png"
+            />
+
+            <div class="min-w-0 leading-tight">
+                <div class="app-title">CLIPTORA</div>
+
+                <div class="app-subtitle">
+                    <i class="status-dot" id="statusDot"></i>
+                    <span>Browser Automation Agent</span>
+                </div>
+            </div>
+        </div>
+
+        <div class="header-actions">
+            <button
+                aria-label="Open settings"
+                class="header-action"
+                id="headerSettings"
+                title="Settings"
+                type="button"
+            >
+                <svg aria-hidden="true" fill="none" height="18" viewBox="0 0 24 24" width="18">
+                    <path d="M12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Z" stroke="currentColor" stroke-width="1.7"/>
+                    <path d="M19.4 15a1.7 1.7 0 0 0 .34 1.88l.06.06-2.86 2.86-.06-.06A1.7 1.7 0 0 0 15 19.4a1.7 1.7 0 0 0-1 .6 1.7 1.7 0 0 0-.4 1.1V21H9.6v-.1A1.7 1.7 0 0 0 8.5 19.4a1.7 1.7 0 0 0-1.88.34l-.06.06-2.86-2.86.06-.06A1.7 1.7 0 0 0 4.1 15a1.7 1.7 0 0 0-1.6-1H2v-4h.5a1.7 1.7 0 0 0 1.6-1 1.7 1.7 0 0 0-.34-1.88l-.06-.06L6.56 4.2l.06.06A1.7 1.7 0 0 0 8.5 4.6a1.7 1.7 0 0 0 1-1.6V2h4v1a1.7 1.7 0 0 0 1 1.6 1.7 1.7 0 0 0 1.88-.34l.06-.06 2.86 2.86-.06.06A1.7 1.7 0 0 0 18.9 9a1.7 1.7 0 0 0 1.6 1h.5v4h-.5a1.7 1.7 0 0 0-1.1 1Z" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7"/>
+                </svg>
+            </button>
+
+            <button
+                aria-label="Open in a full tab"
+                class="header-action"
+                id="expandPopup"
+                title="Open in tab"
+                type="button"
+            >
+                <svg aria-hidden="true" fill="none" height="18" viewBox="0 0 24 24" width="18">
+                    <path d="M14 5h5v5M19 5l-8 8" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"/>
+                    <path d="M19 13v5a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h5" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"/>
+                </svg>
+            </button>
+        </div>
+    </header>
+
+
+    <!-- CONNECTION STATUS -->
+
+    <section
+        class="status-card mb-2 flex items-center justify-between gap-3
+               rounded-2xl border border-[var(--line)]
+               bg-[var(--panel)] px-4 py-3"
+    >
+        <div class="grid min-w-0 flex-1">
+
+            <span
+                class="eyebrow text-[10px] uppercase tracking-widest
+                       text-[var(--muted)]"
+            >
+                Browser connection
+            </span>
+
+            <strong
+                class="text-lg font-bold"
+                id="statusText"
+            >
+                Loading…
+            </strong>
+
+            <small
+                class="break-words text-[11px] text-[var(--muted)]"
+                id="activeSession"
+            >
+                No session selected
+            </small>
+
+        </div>
+
+        <span
+            class="badge shrink-0 whitespace-nowrap rounded-full bg-[var(--soft)]
+                   px-2.5 py-1 text-[10px] font-bold text-[var(--violet)]"
+            id="pairingBadge"
+        >
+            Not paired
+        </span>
+
+    </section>
+
+
+    <!-- NAVIGATION -->
+
+    <nav
+        aria-label="Agent sections"
+        class="tabs"
+    >
+        <button data-tab="overview">Overview</button>
+        <button data-tab="sessions">Sessions</button>
+        <button data-tab="commands">Commands</button>
+        <button class="active" data-tab="recorder">Recorder</button>
+        <button data-tab="cookies">Cookies</button>
+        <button data-tab="pickle">Pickle</button>
+        <button data-tab="activity">Activity</button>
+        <button data-tab="settings">Settings</button>
+    </nav>
+
+
+    <!-- OVERVIEW -->
+
+    <section
+        class="panel tab-panel hidden mb-3 rounded-2xl border
+               border-[var(--line)] bg-[var(--panel)] p-3.5 shadow-sm"
+        data-panel="overview"
+    >
+        <h2>Agent status</h2>
+
+        <div class="grid grid-cols-3 gap-2">
+
+            <div>
+                <span>Protocol</span>
+                <strong id="protocol">2.0</strong>
+            </div>
+
+            <div>
+                <span>Version</span>
+                <strong id="version">—</strong>
+            </div>
+
+            <div>
+                <span>Sessions</span>
+                <strong id="sessionCount">0</strong>
+            </div>
+
+            <div>
+                <span>Running</span>
+                <strong id="runningCount">0</strong>
+            </div>
+
+            <div>
+                <span>Pending</span>
+                <strong id="pendingCount">0</strong>
+            </div>
+
+            <div>
+                <span>Heartbeat</span>
+                <strong id="heartbeat">—</strong>
+            </div>
+
+        </div>
+
+        <p
+            class="hint mt-2 text-[11px] leading-relaxed
+                   text-[var(--muted)]"
+        >
+            Sessions are logical groups of managed tabs.
+            They share the current Chrome profile and cookie store.
+        </p>
+
+    </section>
+
+
+    <!-- SESSIONS -->
+
+    <section
+        class="panel tab-panel hidden mb-3 rounded-2xl border
+               border-[var(--line)] bg-[var(--panel)] p-3.5 shadow-sm"
+        data-panel="sessions"
+    >
+        <div class="row between flex items-center gap-2 justify-between">
+
+            <h2>Managed sessions</h2>
+
+            <button class="ghost" id="refreshSessions">
+                Refresh
+            </button>
+
+        </div>
+
+        <div class="list empty" id="sessions">
+            No active sessions.
+        </div>
+
+    </section>
+
+
+    <!-- COMMANDS -->
+
+    <section
+        class="panel tab-panel hidden mb-3 rounded-2xl border
+               border-[var(--line)] bg-[var(--panel)] p-3.5 shadow-sm"
+        data-panel="commands"
+    >
+        <h2>Command execution</h2>
+
+        <div class="list empty" id="runningCommands">
+            No command is running.
+        </div>
+
+        <div class="actions flex flex-wrap gap-2">
+
+            <button class="secondary" id="pauseQueue">
+                Pause
+            </button>
+
+            <button class="secondary" id="resumeQueue">
+                Resume
+            </button>
+
+            <button class="danger" id="cancelJob">
+                Cancel current
+            </button>
+
+        </div>
+
+    </section>
+
+
+    <!-- RECORDER -->
+
+    <section
+        class="panel tab-panel mb-3 rounded-2xl border
+               border-[var(--line)] bg-[var(--panel)] p-3.5 shadow-sm"
+        data-panel="recorder"
+    >
+
+        <div
+            class="rec-top grid grid-cols-[2fr_1fr_1fr] items-center
+                   gap-2 border-b border-[var(--line)] pb-3"
+        >
+
+            <div class="rec-heading flex items-center gap-2.5">
+
+                <i class="rec-dot" id="recDot"></i>
+
+                <div>
+
+                    <h2
+                        class="m-0 text-lg font-bold"
+                        id="recTitle"
+                    >
+                        Stopped
+                    </h2>
+
+                    <small
+                        class="text-[11px] text-[var(--muted)] tabular-nums"
+                        id="recClock"
+                    >
+                        00:00:00
+                    </small>
+
+                </div>
+
+            </div>
+
+            <div
+                class="rec-metric grid border-l
+                       border-[var(--line)] text-center"
+            >
+
+                <strong
+                    class="text-lg font-bold tabular-nums"
+                    id="recCount"
+                >
+                    0
+                </strong>
+
+                <small
+                    class="text-[11px] text-[var(--muted)] tabular-nums"
+                >
+                    Commands
+                </small>
+
+            </div>
+
+            <div
+                class="rec-metric grid border-l
+                       border-[var(--line)] text-center"
+            >
+
+                <strong
+                    class="text-lg font-bold tabular-nums"
+                    id="recSize"
+                >
+                    0 B
+                </strong>
+
+                <small
+                    class="text-[11px] text-[var(--muted)] tabular-nums"
+                >
+                    Size
+                </small>
+
+            </div>
+
+        </div>
+
+        <label>
+            Session
+            <select id="recorderSession"></select>
+        </label>
+
+        <div class="grid grid-cols-2 gap-2 min-[480px]:grid-cols-4">
+
+            <button class="primary compact" id="recordStart">
+                Record
+            </button>
+
+            <button class="secondary" id="recordPause">
+                Pause
+            </button>
+
+            <button class="secondary" id="recordResume">
+                Resume
+            </button>
+
+            <button class="danger" id="recordStop">
+                Stop
+            </button>
+
+        </div>
+
+        <p
+            class="hint mt-2 text-[11px] leading-relaxed
+                   text-[var(--muted)]"
+            id="recorderStatus"
+        >
+            Stopped
+        </p>
+
+        <section
+            class="record-list my-3.5 overflow-hidden
+                   rounded-xl border border-[var(--line)]"
+        >
+
+            <div
+                class="row between list-heading flex items-center gap-2
+                       justify-between bg-[var(--soft)] px-3 py-2"
+            >
+
+                <h2>Recorded commands</h2>
+
+                <input
+                    aria-label="Search recorded commands"
+                    class="h-8 w-[120px] min-w-0"
+                    id="recordSearch"
+                    placeholder="Search"
+                />
+
+            </div>
+
+            <div
+                class="record-rows empty max-h-[230px] overflow-auto px-3"
+                id="recordRows"
+            >
+                No recorded commands.
+            </div>
+
+        </section>
+
+        <details
+            class="editor-details rounded-xl
+                   border border-[var(--line)] p-3"
+        >
+
+            <summary>CML Macro Studio</summary>
+
+            <textarea
+                aria-label="CML script"
+                class="my-2 min-h-[120px] w-full resize-y rounded-lg
+                       border border-[var(--line)] bg-[var(--panel)]
+                       p-3 font-mono text-xs"
+                id="recordingJson"
+                rows="8"
+                spellcheck="false"
+            ></textarea>
+
+            <div class="actions flex flex-wrap gap-2">
+
+                <button class="secondary" id="recordReplay">
+                    Run CML
+                </button>
+
+                <button class="danger" id="macroCancel">
+                    Stop run
+                </button>
+
+                <button class="secondary" id="macroValidate">
+                    Validate
+                </button>
+
+                <button class="secondary" id="macroLoad">
+                    Load recording
+                </button>
+
+                <button class="secondary" id="recordExport">
+                    Export CML
+                </button>
+
+                <label class="file-button">
+                    Import CML
+
+                    <input
+                        accept=".cml,text/plain"
+                        id="recordImport"
+                        type="file"
+                    />
+                </label>
+
+                <button class="secondary" id="recordSend">
+                    Send recording to CLIPTORA
+                </button>
+
+            </div>
+
+            <div id="macroInputs"></div>
+
+            <pre
+                class="output mt-2 max-h-[220px] overflow-auto
+                       whitespace-pre-wrap break-words rounded-lg
+                       border border-[var(--line)] bg-[var(--panel)]
+                       p-2.5 font-mono text-xs"
+                id="macroResult"
+            >Ready</pre>
+
+            <details>
+
+                <summary>Command reference</summary>
+
+                <pre
+                    class="output mt-2 max-h-[220px] overflow-auto
+                           whitespace-pre-wrap break-words rounded-lg
+                           border border-[var(--line)] bg-[var(--panel)]
+                           p-2.5 font-mono text-xs"
+                    id="macroCatalog"
+                ></pre>
+
+            </details>
+
+        </details>
+
+    </section>
+
+
+    <!-- COOKIES -->
+
+    <section
+        class="panel tab-panel hidden mb-3 rounded-2xl border
+               border-[var(--line)] bg-[var(--panel)] p-3.5 shadow-sm"
+        data-panel="cookies"
+    >
+
+        <h2>Local cookie management</h2>
+
+        <p
+            class="hint mt-2 text-[11px] leading-relaxed
+                   text-[var(--muted)]"
+        >
+            Values remain local. Remote commands receive metadata only.
+        </p>
+
+        <label>
+            Authorized domain
+
+            <input
+                id="cookieDomain"
+                placeholder="example.com"
+            />
+        </label>
+
+        <div class="actions flex flex-wrap gap-2">
+
+            <button class="secondary" id="cookieInspect">
+                Inspect metadata
+            </button>
+
+            <button class="secondary" id="cookieExport">
+                Protected export
+            </button>
+
+            <label class="file-button">
+
+                Local import
+
+                <input
+                    accept="application/json,.json"
+                    id="cookieImport"
+                    type="file"
+                />
+
+            </label>
+
+            <button class="danger" id="cookieClear">
+                Clear…
+            </button>
+
+        </div>
+
+        <pre
+            class="output mt-2 max-h-[220px] overflow-auto
+                   whitespace-pre-wrap break-words rounded-lg
+                   border border-[var(--line)] bg-[var(--panel)]
+                   p-2.5 font-mono text-xs"
+            id="cookieOutput"
+        >No cookie metadata loaded.</pre>
+
+    </section>
+
+
+    <!-- PICKLE -->
+
+    <section
+        data-panel="pickle"
+        class="panel tab-panel hidden mb-3 rounded-2xl border
+               border-[var(--line)] bg-[var(--panel)] p-3.5 shadow-sm"
+    >
+
+        <div class="mb-4 flex items-center justify-between gap-2">
+
+            <div class="flex min-w-0 items-center gap-2.5">
+
+                <div
+                    class="grid size-10 shrink-0 place-items-center
+                           rounded-xl bg-violet-500/10 text-[var(--violet)]"
+                >
+                    <svg
+                        xmlns="http://www.w3.org/2000/svg"
+                        width="22"
+                        height="22"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="1.7"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                    >
+                        <ellipse cx="12" cy="5" rx="9" ry="3"/>
+                        <path d="M3 5v14a9 3 0 0 0 18 0V5"/>
+                        <path d="M3 12a9 3 0 0 0 18 0"/>
+                    </svg>
+                </div>
+
+                <div class="min-w-0">
+
+                    <h2 class="m-0 text-base font-bold">
+                        Pickle Export
+                    </h2>
+
+                    <p class="mt-1 text-xs text-[var(--muted)]">
+                        Export current browser tab
+                    </p>
+
+                </div>
+
+            </div>
+
+            <button
+                id="pickleRefresh"
+                class="secondary shrink-0"
+                type="button"
+            >
+                Refresh
+            </button>
+
+        </div>
+
+        <!-- DETECTED WEBSITE -->
+
+        <div
+            class="mb-4 flex flex-col gap-3 rounded-xl
+                   border border-[var(--line)] p-3"
+        >
+
+            <div class="flex items-center gap-3">
+
+                <div
+                    class="grid size-10 shrink-0 place-items-center
+                           rounded-xl bg-[var(--soft)]"
+                >
+
+                    <svg
+                        xmlns="http://www.w3.org/2000/svg"
+                        width="22"
+                        height="22"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="1.7"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                    >
+                        <circle cx="12" cy="12" r="10"/>
+                        <path d="M2 12h20"/>
+                        <path
+                            d="M12 2a15.3 15.3 0 0 1 4 10
+                               15.3 15.3 0 0 1-4 10
+                               15.3 15.3 0 0 1-4-10
+                               15.3 15.3 0 0 1 4-10z"
+                        />
+                    </svg>
+
+                </div>
+
+                <div class="min-w-0 flex-1">
+
+                    <span
+                        class="block text-[10px] uppercase
+                               tracking-widest text-[var(--muted)]"
+                    >
+                        Detected platform
+                    </span>
+
+                    <strong
+                        id="picklePlatform"
+                        class="mt-1 block break-all text-lg font-bold capitalize"
+                    >
+                        —
+                    </strong>
+
+                </div>
+
+            </div>
+
+            <div class="border-t border-[var(--line)] pt-3">
+
+                <span
+                    class="block text-[10px] uppercase
+                           tracking-wider text-[var(--muted)]"
+                >
+                    Domain
+                </span>
+
+                <span
+                    id="pickleDomain"
+                    class="mt-1 block break-all text-sm font-medium"
+                >
+                    —
+                </span>
+
+            </div>
+
+            <div>
+
+                <span
+                    class="block text-[10px] uppercase
+                           tracking-wider text-[var(--muted)]"
+                >
+                    Origin
+                </span>
+
+                <span
+                    id="pickleOrigin"
+                    class="mt-1 block break-all text-xs"
+                >
+                    —
+                </span>
+
+            </div>
+
+        </div>
+
+        <!-- ACCOUNT -->
+
+        <label class="mb-3 block">
+
+            Account name
+
+            <input
+                id="pickleAccount"
+                type="text"
+                maxlength="80"
+                placeholder="e.g. karim"
+                autocomplete="off"
+                spellcheck="false"
+            />
+
+        </label>
+
+        <!-- FILE PREVIEW -->
+
+        <div class="my-3 rounded-xl bg-[var(--soft)] p-3">
+
+            <div class="flex items-start gap-2.5">
+
+                <svg
+                    xmlns="http://www.w3.org/2000/svg"
+                    width="20"
+                    height="20"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.7"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    class="mt-1 shrink-0 text-[var(--violet)]"
+                >
+                    <path
+                        d="M14 2H6a2 2 0 0 0-2 2v16
+                           a2 2 0 0 0 2 2h12
+                           a2 2 0 0 0 2-2V8z"
+                    />
+                    <path d="M14 2v6h6"/>
+                    <path d="m10 12-2 2 2 2"/>
+                    <path d="m14 12 2 2-2 2"/>
+                </svg>
+
+                <div class="min-w-0 flex-1">
+
+                    <span
+                        class="block text-[10px] uppercase
+                               tracking-wide text-[var(--muted)]"
+                    >
+                        Generated filename
+                    </span>
+
+                    <strong
+                        id="pickleFilename"
+                        class="mt-1 block break-all font-mono text-sm"
+                    >
+                        —
+                    </strong>
+
+                    <span
+                        class="mt-1 block text-[11px]
+                               text-[var(--muted)]"
+                    >
+                        Extension storage + Downloads/CLIPTORA/pickle/
+                    </span>
+
+                </div>
+
+            </div>
+
+        </div>
+
+        <!-- OVERWRITE -->
+
+        <label
+            class="my-3 flex cursor-pointer
+                   items-center gap-2.5"
+        >
+
+            <input
+                id="pickleOverwrite"
+                type="checkbox"
+                class="h-4 w-4 shrink-0"
+            />
+
+            <span class="text-xs">
+                Overwrite existing reference
+            </span>
+
+        </label>
+
+        <!-- EXPORT -->
+
+        <button
+            id="pickleExport"
+            type="button"
+            class="primary w-full disabled:cursor-not-allowed
+                   disabled:opacity-50"
+            disabled
+        >
+            Export as PKL
+        </button>
+
+        <p
+            id="pickleResult"
+            role="status"
+            class="mt-3 break-all rounded-lg bg-[var(--soft)]
+                   p-3 text-xs text-[var(--muted)]"
+        >
+            Ready
+        </p>
+
+        <p
+            class="mt-2 text-[10px] leading-relaxed
+                   text-[var(--muted)]"
+        >
+            Saves website and account reference.
+            Authentication remains in your browser profile.
+        </p>
+
+    </section>
+
+
+    <!-- ACTIVITY -->
+
+    <section
+        class="panel tab-panel hidden mb-3 rounded-2xl border
+               border-[var(--line)] bg-[var(--panel)] p-3.5 shadow-sm"
+        data-panel="activity"
+    >
+
+        <h2>Recent activity</h2>
+
+        <div class="logs empty" id="logs">
+            No activity yet.
+        </div>
+
+    </section>
+
+
+    <!-- SETTINGS -->
+
+    <section
+        class="panel tab-panel hidden mb-3 rounded-2xl border
+               border-[var(--line)] bg-[var(--panel)] p-3.5 shadow-sm"
+        data-panel="settings"
+    >
+
+        <h2>Connection settings</h2>
+
+        <label>
+            Backend address
+
+            <input
+                id="serverAddress"
+                value="http://localhost:8100"
+            />
+
+        </label>
+
+        <label>
+            Pairing code
+
+            <input
+                autocomplete="off"
+                id="pairingCode"
+                placeholder="ABCD-EF12-3456"
+            />
+
+        </label>
+
+        <div class="actions flex flex-wrap gap-2">
+
+            <button class="primary compact" id="pairButton">
+                Pair
+            </button>
+
+            <button class="secondary" id="connect">
+                Connect
+            </button>
+
+            <button class="ghost" id="disconnect">
+                Disconnect
+            </button>
+
+            <button class="danger" id="unpair">
+                Unpair
+            </button>
+
+        </div>
+
+        <label>
+
+            Theme
+
+            <select id="theme">
+
+                <option value="system">System</option>
+                <option value="light">Light</option>
+                <option value="dark">Dark</option>
+
+            </select>
+
+        </label>
+
+        <button class="ghost" id="openCliptora">
+            Open CLIPTORA
+        </button>
+
+    </section>
+
+
+    <!-- FOOTER -->
+
+    <footer
+        class="flex items-center justify-between gap-2
+               border-t border-[var(--line)] py-2
+               text-[11px] text-[var(--muted)]"
+    >
+
+        <span id="footerState">
+            Ready
+        </span>
+
+        <span>
+            CLIPTORA Extension ·
+            <span id="footerVersion">—</span>
+        </span>
+
+    </footer>
+
+    <p
+        class="error hidden"
+        id="error"
+        role="alert"
+    ></p>
+
+</main>
+
+<script src="popup.js" type="module"></script>
+
+</body>
+
+</html>

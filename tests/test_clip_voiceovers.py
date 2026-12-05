@@ -5,8 +5,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'backend'))
 
-from app.workflows.ClipVoiceoverBatch import _text
-from app.workflows.nodes.VideoRemix import VideoRemixNode, _cut_plan
+from app.workflows.runtime.browser.ClipVoiceoverBatch import _text
+from app.workflows.nodes.video.VideoRemix import VideoRemixNode, _cut_plan
 
 
 def manifest():

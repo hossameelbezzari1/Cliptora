@@ -37,6 +37,14 @@ export type StudioFlowNode = FlowNode<{
   note?: string
   ghost?: boolean
   ghostState?: 'recorded'
+  browserProvider?: {
+    providerLabel: string
+    session: string
+    tabs: string
+    commands: string
+    recovery: string
+    status: string
+  }
 }, 'studio'>
 
 export {
@@ -380,6 +388,58 @@ function AgentSubNodeCard({
   )
 }
 
+const browserAccessoryPorts = new Set([
+  'browser-session',
+  'browser-tabs',
+  'browser-commands',
+  'browser-recovery',
+])
+
+function BrowserAccessoryNodeCard({
+  id,
+  data,
+  selected,
+  port,
+}: NodeProps<StudioFlowNode> & { port: string }) {
+  const portLabel = port.replace('browser-', '').replace(/^./, value => value.toUpperCase())
+  const displayLabel = port === 'browser-tabs'
+    ? 'Browser Tabs'
+    : port === 'browser-commands'
+      ? 'Commands'
+      : port === 'browser-recovery'
+        ? 'Smart Recovery'
+        : data.label
+  const border = data.status === 'failed'
+    ? 'border-red-400'
+    : data.status === 'done'
+      ? 'border-emerald-400'
+      : 'border-[#cfd8e5] dark:border-[#596273]'
+
+  return (
+    <div className="group/browser-accessory relative flex w-[190px] cursor-grab select-none flex-col items-center overflow-visible text-center active:cursor-grabbing">
+      <div className={`relative grid size-[116px] place-items-center rounded-full border-[2px] bg-white shadow-[0_3px_10px_rgba(40,52,73,0.08)] dark:bg-cl-dark-panel ${border} ${selected ? 'ring-[6px] ring-violet-200/70 dark:ring-violet-900/50' : ''}`}>
+        <Handle
+          id="main"
+          type="source"
+          position={Position.Top}
+          className="!absolute !z-30 !size-[16px] !rounded-[2px] !border-0 !bg-[#8d7ac7]"
+          style={{ left: '50%', top: -9, transform: 'translateX(-50%) rotate(45deg)' }}
+          title={`Connect as ${portLabel}`}
+        />
+        <span className="pointer-events-none grid size-[72px] place-items-center">
+          <WorkflowToolIcon type={data.nodeType} label={data.label} nodeId={id} size={55} />
+        </span>
+      </div>
+      <strong className="mt-4 max-w-[190px] break-words text-[16px] font-semibold leading-tight text-[#27364d] dark:text-[#f3f4f6]">
+        {displayLabel}
+      </strong>
+      <span className="mt-1 max-w-[190px] break-words text-[12px] leading-tight text-[#94a3b8] dark:text-[#aeb7c6]">
+        {data.status === 'running' ? 'Processing…' : data.status === 'done' ? data.meta : data.subtitle}
+      </span>
+    </div>
+  )
+}
+
 function StudioNodeCard(props: NodeProps<StudioFlowNode>) {
   const { id, data, selected } = props
   const onQuickAdd = useContext(WorkflowQuickAddContext)
@@ -390,7 +450,8 @@ function StudioNodeCard(props: NodeProps<StudioFlowNode>) {
       edge.source === id &&
       (edge.targetHandle === 'chat_model' ||
         edge.targetHandle === 'memory' ||
-        edge.targetHandle === 'tool'),
+        edge.targetHandle === 'tool' ||
+        browserAccessoryPorts.has(edge.targetHandle ?? '')),
   )
 
   const attachedPort = attachedEdge?.targetHandle
@@ -401,6 +462,10 @@ function StudioNodeCard(props: NodeProps<StudioFlowNode>) {
     attachedPort === 'tool'
   ) {
     return <AgentSubNodeCard {...props} port={attachedPort} />
+  }
+
+  if (attachedPort && browserAccessoryPorts.has(attachedPort)) {
+    return <BrowserAccessoryNodeCard {...props} port={attachedPort} />
   }
 
   const CustomCard = getNodeUI(data.nodeType)?.Card
