@@ -22,6 +22,20 @@ import {
     Pencil,
     WrapText,
     ListOrdered,
+    MoreHorizontal,
+    Undo2,
+    Redo2,
+    Download,
+    Upload,
+    Replace,
+    Hash,
+    Pause,
+    Play,
+    SkipForward,
+    RotateCcw,
+    Save,
+    GitCompare,
+    ListTree,
     Search,
     ChevronUp,
     ChevronDown,
@@ -95,6 +109,30 @@ export type CodeEditorProps = {
     onStop?: () => void
 
     showHeader?: boolean
+
+    showMoreActions?: boolean
+    showLanguageSelector?: boolean
+
+    persistSettings?: boolean
+    storageKey?: string
+
+    autoCloseBrackets?: boolean
+    filename?: string
+    originalValue?: string
+
+    historyLimit?: number
+    maxImportSize?: number
+
+    onSave?: (value: string) => void
+    onRun?: (value: string, language: CodeLanguage) => void
+
+    onRetry?: () => void
+    onContinue?: () => void
+
+    onChangeLanguage?: (language: CodeLanguage) => void
+
+    onImport?: (value: string, file: File) => void
+    onExport?: (value: string) => void
     showLanguage?: boolean
     showCopy?: boolean
     showEdit?: boolean
@@ -892,6 +930,177 @@ function ToolbarButton({
    Main CodeEditor component
 ========================================= */
 
+type CodeEditorPreferences = {
+    fontSize?: number
+    tabSize?: number
+    wrap?: boolean
+    lineNumbers?: boolean
+    autoIndent?: boolean
+    autoCloseBrackets?: boolean
+}
+
+type CodeHistory = {
+    entries: string[]
+    index: number
+}
+
+function readCodePreferences(
+    key: string,
+    enabled: boolean,
+): CodeEditorPreferences {
+    if (!enabled) return {}
+
+    try {
+        const data = JSON.parse(
+            localStorage.getItem(key) ?? '{}',
+        )
+
+        if (!data || typeof data !== 'object') {
+            return {}
+        }
+
+        return {
+            fontSize:
+                typeof data.fontSize === 'number'
+                    ? Math.min(24, Math.max(10, data.fontSize))
+                    : undefined,
+
+            tabSize:
+                typeof data.tabSize === 'number'
+                    ? Math.min(8, Math.max(1, Math.floor(data.tabSize)))
+                    : undefined,
+
+            wrap:
+                typeof data.wrap === 'boolean'
+                    ? data.wrap
+                    : undefined,
+
+            lineNumbers:
+                typeof data.lineNumbers === 'boolean'
+                    ? data.lineNumbers
+                    : undefined,
+
+            autoIndent:
+                typeof data.autoIndent === 'boolean'
+                    ? data.autoIndent
+                    : undefined,
+
+            autoCloseBrackets:
+                typeof data.autoCloseBrackets === 'boolean'
+                    ? data.autoCloseBrackets
+                    : undefined,
+        }
+    } catch {
+        return {}
+    }
+}
+
+const CODE_EXTENSIONS: Record<CodeLanguage, string> = {
+    json: 'json',
+    react: 'tsx',
+    jsx: 'jsx',
+    tsx: 'tsx',
+    javascript: 'js',
+    js: 'js',
+    typescript: 'ts',
+    ts: 'ts',
+    html: 'html',
+    xml: 'xml',
+    css: 'css',
+    python: 'py',
+    sql: 'sql',
+    bash: 'sh',
+    text: 'txt',
+}
+
+const advancedMenuItem = `
+    flex w-full min-w-0 items-center gap-2
+    rounded-lg px-2.5 py-2
+    text-left text-[11px]
+    text-[#373737] dark:text-[#dedede]
+    hover:bg-black/[0.06]
+    dark:hover:bg-white/[0.07]
+    transition-colors
+    disabled:opacity-35
+    disabled:cursor-not-allowed
+`
+
+function JsonTreeItem({
+    name,
+    data,
+    depth = 0,
+}: {
+    name: string
+    data: unknown
+    depth?: number
+}) {
+    const isObject =
+        data !== null &&
+        typeof data === 'object'
+
+    if (!isObject) {
+        return (
+            <div className="flex min-w-0 items-start gap-2 py-0.5 font-mono text-[11px]">
+                <span className="shrink-0 text-amber-700 dark:text-amber-300">
+                    {name}:
+                </span>
+
+                <span className="min-w-0 break-all text-emerald-700 dark:text-emerald-300">
+                    {JSON.stringify(data)}
+                </span>
+            </div>
+        )
+    }
+
+    if (depth >= 12) {
+        return (
+            <div className="text-[11px] text-gray-500">
+                {name}: Nested object
+            </div>
+        )
+    }
+
+    const entries = Object.entries(
+        data as Record<string, unknown>,
+    )
+
+    return (
+        <details
+            open={depth < 2}
+            className="min-w-0 py-0.5"
+        >
+            <summary className="cursor-pointer select-none font-mono text-[11px]">
+                <span className="text-blue-700 dark:text-blue-300">
+                    {name}
+                </span>
+
+                <span className="ml-2 text-gray-500">
+                    {Array.isArray(data)
+                        ? `Array(${entries.length})`
+                        : `Object(${entries.length})`}
+                </span>
+            </summary>
+
+            <div className="ml-2 border-l border-black/10 pl-3 dark:border-white/10">
+                {entries.slice(0, 300).map(([key, item]) => (
+                    <JsonTreeItem
+                        key={key}
+                        name={key}
+                        data={item}
+                        depth={depth + 1}
+                    />
+                ))}
+
+                {entries.length > 300 && (
+                    <div className="py-1 text-[10px] text-gray-500">
+                        {entries.length - 300} additional entries
+                    </div>
+                )}
+            </div>
+        </details>
+    )
+}
+
 export function CodeEditor({
     value,
     onChange,
@@ -910,15 +1119,40 @@ export function CodeEditor({
     minHeight = 100,
     maxHeight = 600,
 
-    fontSize = 13,
+    fontSize: initialFontSize = 13,
     lineHeight,
-    tabSize = 2,
+    tabSize: initialTabSize = 2,
 
     disabled = false,
     readOnly = false,
 
     wordWrap = false,
-    autoIndent = true,
+    autoIndent: initialAutoIndent = true,
+
+    autoCloseBrackets: initialAutoCloseBrackets = true,
+
+    showMoreActions = true,
+    showLanguageSelector = true,
+
+    persistSettings = true,
+    storageKey = 'cliptora.code-editor.preferences.v1',
+
+    filename,
+    originalValue,
+
+    historyLimit = 60,
+    maxImportSize = 5_000_000,
+
+    onSave,
+    onRun,
+
+    onRetry,
+    onContinue,
+
+    onChangeLanguage,
+
+    onImport,
+    onExport,
 
     loading = false,
     streaming = false,
@@ -965,6 +1199,76 @@ export function CodeEditor({
 }: CodeEditorProps) {
     const id = useId()
 
+    const editorRootRef =
+        useRef<HTMLDivElement>(null)
+
+    const advancedFileRef =
+        useRef<HTMLInputElement>(null)
+
+    const [savedPreferences] = useState(() =>
+        readCodePreferences(storageKey, persistSettings),
+    )
+
+    const [fontSize, setFontSize] = useState(
+        savedPreferences.fontSize ?? initialFontSize,
+    )
+
+    const [tabSize, setTabSize] = useState(
+        savedPreferences.tabSize ?? initialTabSize,
+    )
+
+    const [autoIndent, setAutoIndent] = useState(
+        savedPreferences.autoIndent ?? initialAutoIndent,
+    )
+
+    const [autoCloseBrackets, setAutoCloseBrackets] =
+        useState(
+            savedPreferences.autoCloseBrackets ??
+                initialAutoCloseBrackets,
+        )
+
+    const [moreOpen, setMoreOpen] =
+        useState(false)
+
+    const [replaceOpen, setReplaceOpen] =
+        useState(false)
+
+    const [replaceQuery, setReplaceQuery] =
+        useState('')
+
+    const [gotoLine, setGotoLine] =
+        useState('')
+
+    const [fullscreen, setFullscreen] =
+        useState(false)
+
+    const [treeOpen, setTreeOpen] =
+        useState(false)
+
+    const [diffOpen, setDiffOpen] =
+        useState(false)
+
+    const [typingPaused, setTypingPaused] =
+        useState(false)
+
+    const [skipTyping, setSkipTyping] =
+        useState(false)
+
+    const [, setHistoryVersion] =
+        useState(0)
+
+    const baselineRef = useRef(value)
+
+    const historyRef = useRef<CodeHistory>({
+        entries: [value],
+        index: 0,
+    })
+
+    const previousWrapProp = useRef(wordWrap)
+
+    const previousLineNumbersProp =
+        useRef(showLineNumbers)
+
     const lineNumbersRef =
         useRef<HTMLDivElement>(null)
 
@@ -972,13 +1276,24 @@ export function CodeEditor({
         useRef<HTMLDivElement>(null)
 
     const [lineNumbers, setLineNumbers] =
-        useState(showLineNumbers)
+        useState(
+            savedPreferences.lineNumbers ??
+                showLineNumbers,
+        )
 
     const [lineHeights, setLineHeights] =
         useState<number[]>([])
 
     useEffect(() => {
-        setLineNumbers(showLineNumbers)
+        if (
+            previousLineNumbersProp.current !==
+            showLineNumbers
+        ) {
+            previousLineNumbersProp.current =
+                showLineNumbers
+
+            setLineNumbers(showLineNumbers)
+        }
     }, [showLineNumbers])
 
     function toggleLineNumbers() {
@@ -1084,6 +1399,11 @@ export function CodeEditor({
          * of the incoming source.
          */
 
+        if (skipTyping && displayValue !== value) {
+            setDisplayValue(value)
+            return
+        }
+
         if (!value.startsWith(displayValue)) {
             setDisplayValue('')
             return
@@ -1097,6 +1417,9 @@ export function CodeEditor({
             if (!streaming) {
                 streamingSessionRef.current = false
 
+                setTypingPaused(false)
+                setSkipTyping(false)
+
                 typingCompleteRef.current?.()
             }
 
@@ -1108,6 +1431,10 @@ export function CodeEditor({
          * Continue draining buffered characters
          * even after streaming becomes false.
          */
+
+        if (typingPaused && !skipTyping) {
+            return
+        }
 
         const timer = window.setTimeout(() => {
             const remaining =
@@ -1131,6 +1458,8 @@ export function CodeEditor({
         displayValue,
         safeTypingSpeed,
         safeTypingChunkSize,
+        typingPaused,
+        skipTyping,
     ])
 
     const [copied, setCopied] =
@@ -1143,7 +1472,7 @@ export function CodeEditor({
         useState(false)
 
     const [wrap, setWrap] =
-        useState(wordWrap)
+        useState(savedPreferences.wrap ?? wordWrap)
 
     const [expanded, setExpanded] =
         useState(false)
@@ -1194,36 +1523,25 @@ export function CodeEditor({
             return []
         }
 
-        const source = matchCase
-            ? searchSource
-            : searchSource.toLowerCase()
+        const escaped = searchQuery.replace(
+            /[.*+?^${}()|[\]\\]/g,
+            '\\$&',
+        )
 
-        const query = matchCase
-            ? searchQuery
-            : searchQuery.toLowerCase()
+        const pattern = new RegExp(
+            escaped,
+            matchCase ? 'gu' : 'giu',
+        )
 
-        const matches: {
-            start: number
-            end: number
-        }[] = []
-
-        let cursor = 0
-
-        while (cursor < source.length) {
-            const index =
-                source.indexOf(query, cursor)
-
-            if (index === -1) break
-
-            matches.push({
-                start: index,
-                end: index + query.length,
-            })
-
-            cursor = index + query.length
-        }
-
-        return matches
+        return Array.from(
+            searchSource.matchAll(pattern),
+            match => ({
+                start: match.index ?? 0,
+                end:
+                    (match.index ?? 0) +
+                    match[0].length,
+            }),
+        )
     }, [
         searchSource,
         searchOpen,
@@ -1252,6 +1570,7 @@ export function CodeEditor({
     }
 
     function closeSearch() {
+        setReplaceOpen(false)
         setSearchOpen(false)
         setSearchIndex(0)
         setSearchQuery('')
@@ -1442,7 +1761,9 @@ export function CodeEditor({
             fontSize * 0.65 + 18,
     )
 
-    const editorHeight = expanded
+    const editorHeight = fullscreen
+        ? 'calc(100dvh - 110px)'
+        : expanded
         ? '75dvh'
         : Math.min(
             maxHeight,
@@ -1512,7 +1833,10 @@ export function CodeEditor({
     ===================================== */
 
     useEffect(() => {
-        setWrap(wordWrap)
+        if (previousWrapProp.current !== wordWrap) {
+            previousWrapProp.current = wordWrap
+            setWrap(wordWrap)
+        }
     }, [wordWrap])
 
     useEffect(() => {
@@ -1658,8 +1982,13 @@ export function CodeEditor({
 
     function updateValue(
         next: string,
+        saveHistory = true,
     ) {
         if (locked) return
+
+        if (saveHistory) {
+            recordHistory(next)
+        }
 
         latestValueRef.current = next
 
@@ -1841,6 +2170,467 @@ export function CodeEditor({
         viewport,
     ])
 
+    const advancedLocked =
+        locked || isGenerating || formatting
+
+    const comparisonValue =
+        originalValue ?? baselineRef.current
+
+    const canUndo =
+        historyRef.current.index > 0
+
+    const canRedo =
+        historyRef.current.index <
+            historyRef.current.entries.length - 1
+
+    const treeData = useMemo(() => {
+        if (
+            !treeOpen ||
+            language !== 'json'
+        ) {
+            return { ok: false, data: null }
+        }
+
+        try {
+            return {
+                ok: true,
+                data: JSON.parse(visibleValue) as unknown,
+            }
+        } catch {
+            return { ok: false, data: null }
+        }
+    }, [treeOpen, language, visibleValue])
+
+    const diffData = useMemo(() => {
+        if (!diffOpen) return null
+
+        const before = comparisonValue.split('\n')
+        const after = visibleValue.split('\n')
+
+        let prefix = 0
+
+        while (
+            prefix < before.length &&
+            prefix < after.length &&
+            before[prefix] === after[prefix]
+        ) {
+            prefix++
+        }
+
+        let suffix = 0
+
+        while (
+            suffix < before.length - prefix &&
+            suffix < after.length - prefix &&
+            before[before.length - 1 - suffix] ===
+                after[after.length - 1 - suffix]
+        ) {
+            suffix++
+        }
+
+        return {
+            prefix,
+            removed: before.slice(
+                prefix,
+                before.length - suffix,
+            ),
+            added: after.slice(
+                prefix,
+                after.length - suffix,
+            ),
+        }
+    }, [
+        diffOpen,
+        comparisonValue,
+        visibleValue,
+    ])
+
+    useEffect(() => {
+        if (!persistSettings) return
+
+        try {
+            localStorage.setItem(
+                storageKey,
+                JSON.stringify({
+                    fontSize,
+                    tabSize,
+                    wrap,
+                    lineNumbers,
+                    autoIndent,
+                    autoCloseBrackets,
+                }),
+            )
+        } catch {
+            // Storage is optional.
+        }
+    }, [
+        persistSettings,
+        storageKey,
+        fontSize,
+        tabSize,
+        wrap,
+        lineNumbers,
+        autoIndent,
+        autoCloseBrackets,
+    ])
+
+    useEffect(() => {
+        const handleFullscreen = () => {
+            setFullscreen(
+                document.fullscreenElement ===
+                    editorRootRef.current,
+            )
+        }
+
+        document.addEventListener(
+            'fullscreenchange',
+            handleFullscreen,
+        )
+
+        return () => {
+            document.removeEventListener(
+                'fullscreenchange',
+                handleFullscreen,
+            )
+        }
+    }, [])
+
+    useEffect(() => {
+        if (isGenerating) {
+            historyRef.current = {
+                entries: [value],
+                index: 0,
+            }
+
+            setHistoryVersion(current => current + 1)
+            return
+        }
+
+        const history = historyRef.current
+
+        if (
+            history.entries[history.index] !== value
+        ) {
+            recordHistory(value)
+        }
+    }, [value, isGenerating])
+
+    function recordHistory(next: string) {
+        const history = historyRef.current
+
+        if (
+            history.entries[history.index] === next
+        ) {
+            return
+        }
+
+        const limit = Math.max(
+            2,
+            Math.min(300, Math.floor(historyLimit) || 60),
+        )
+
+        const entries = [
+            ...history.entries.slice(0, history.index + 1),
+            next,
+        ].slice(-limit)
+
+        historyRef.current = {
+            entries,
+            index: entries.length - 1,
+        }
+
+        setHistoryVersion(current => current + 1)
+    }
+
+    function undoCode() {
+        if (advancedLocked) return
+
+        const history = historyRef.current
+
+        if (history.index <= 0) return
+
+        history.index--
+
+        updateValue(
+            history.entries[history.index],
+            false,
+        )
+
+        setHistoryVersion(current => current + 1)
+    }
+
+    function redoCode() {
+        if (advancedLocked) return
+
+        const history = historyRef.current
+
+        if (
+            history.index >=
+            history.entries.length - 1
+        ) {
+            return
+        }
+
+        history.index++
+
+        updateValue(
+            history.entries[history.index],
+            false,
+        )
+
+        setHistoryVersion(current => current + 1)
+    }
+
+    async function toggleFullscreen() {
+        try {
+            if (
+                document.fullscreenElement ===
+                editorRootRef.current
+            ) {
+                await document.exitFullscreen()
+            } else {
+                const root = editorRootRef.current
+
+                if (!root?.requestFullscreen) {
+                    throw new Error(
+                        'Fullscreen is not supported.',
+                    )
+                }
+
+                await root.requestFullscreen()
+            }
+
+            setMoreOpen(false)
+        } catch (error) {
+            setFeedback(
+                error instanceof Error
+                    ? error.message
+                    : 'Fullscreen is unavailable.',
+            )
+        }
+    }
+
+    function openReplace() {
+        if (advancedLocked) return
+
+        setMoreOpen(false)
+        setReplaceOpen(true)
+
+        openSearch()
+    }
+
+    function replaceCurrentMatch() {
+        if (advancedLocked) return
+
+        const match =
+            searchMatches[activeSearchIndex]
+
+        if (!match) return
+
+        updateValue(
+            value.slice(0, match.start) +
+            replaceQuery +
+            value.slice(match.end),
+        )
+
+        setSearchIndex(0)
+    }
+
+    function replaceAllMatches() {
+        if (
+            advancedLocked ||
+            !searchMatches.length
+        ) {
+            return
+        }
+
+        let next = ''
+        let offset = 0
+
+        for (const match of searchMatches) {
+            next +=
+                value.slice(offset, match.start) +
+                replaceQuery
+
+            offset = match.end
+        }
+
+        next += value.slice(offset)
+
+        updateValue(next)
+
+        setSearchIndex(0)
+    }
+
+    function jumpToLine() {
+        const textarea = textareaRef.current
+
+        if (!textarea || !gotoLine.trim()) {
+            return
+        }
+
+        const lines = visibleValue.split('\n')
+
+        const requested = Number(gotoLine)
+
+        if (!Number.isFinite(requested)) return
+
+        const index = Math.max(
+            0,
+            Math.min(
+                lines.length - 1,
+                Math.floor(requested) - 1,
+            ),
+        )
+
+        const offset = lines
+            .slice(0, index)
+            .reduce(
+                (total, line) =>
+                    total + line.length + 1,
+                0,
+            )
+
+        setMoreOpen(false)
+
+        textarea.focus()
+        textarea.setSelectionRange(offset, offset)
+
+        requestAnimationFrame(() => {
+            let top = index * actualLineHeight
+
+            if (wrap) {
+                const mirror =
+                    document.createElement('div')
+
+                Object.assign(mirror.style, {
+                    ...typography,
+                    fontSize: `${fontSize}px`,
+                    position: 'fixed',
+                    left: '-100000px',
+                    visibility: 'hidden',
+                    width: `${textarea.clientWidth}px`,
+                    boxSizing: 'border-box',
+                })
+
+                mirror.textContent =
+                    visibleValue.slice(0, offset)
+
+                const marker =
+                    document.createElement('span')
+
+                marker.textContent = '\u200b'
+                mirror.appendChild(marker)
+
+                document.body.appendChild(mirror)
+
+                top =
+                    marker.getBoundingClientRect().top -
+                    mirror.getBoundingClientRect().top
+
+                mirror.remove()
+            }
+
+            textarea.scrollTop = Math.max(
+                0,
+                top - textarea.clientHeight / 3,
+            )
+
+            syncScroll()
+        })
+    }
+
+    function downloadCode() {
+        const blob = new Blob(
+            [visibleValue],
+            {
+                type: 'text/plain;charset=utf-8',
+            },
+        )
+
+        const url = URL.createObjectURL(blob)
+
+        const link = document.createElement('a')
+
+        link.href = url
+
+        link.download =
+            filename ??
+            `code.${CODE_EXTENSIONS[language]}`
+
+        document.body.appendChild(link)
+
+        link.click()
+        link.remove()
+
+        window.setTimeout(() => {
+            URL.revokeObjectURL(url)
+        }, 1000)
+
+        onExport?.(visibleValue)
+
+        setMoreOpen(false)
+    }
+
+    async function importCode(file: File) {
+        if (advancedLocked) return
+
+        try {
+            if (file.size > maxImportSize) {
+                throw new Error(
+                    'The selected file is too large.',
+                )
+            }
+
+            const source = await file.text()
+
+            updateValue(source)
+            onImport?.(source, file)
+
+            setMoreOpen(false)
+        } catch (error) {
+            setFeedback(
+                error instanceof Error
+                    ? error.message
+                    : 'Could not import code.',
+            )
+        }
+    }
+
+    function minifyJson() {
+        if (
+            advancedLocked ||
+            language !== 'json' ||
+            !validation.valid
+        ) {
+            return
+        }
+
+        updateValue(
+            JSON.stringify(JSON.parse(value)),
+        )
+
+        setMoreOpen(false)
+    }
+
+    function resetPreferences() {
+        setFontSize(initialFontSize)
+        setTabSize(initialTabSize)
+
+        setWrap(wordWrap)
+        setLineNumbers(showLineNumbers)
+
+        setAutoIndent(initialAutoIndent)
+
+        setAutoCloseBrackets(
+            initialAutoCloseBrackets,
+        )
+
+        onWordWrapChange?.(wordWrap)
+
+        onLineNumbersChange?.(showLineNumbers)
+    }
+
     function toggleWordWrap() {
         const next = !wrap
 
@@ -1982,6 +2772,62 @@ export function CodeEditor({
             return
         }
 
+        const modifier =
+            event.ctrlKey || event.metaKey
+
+        const key = event.key.toLowerCase()
+
+        if (
+            modifier &&
+            key === 's' &&
+            onSave
+        ) {
+            event.preventDefault()
+
+            if (!advancedLocked) {
+                onSave(value)
+            }
+
+            return
+        }
+
+        if (
+            modifier &&
+            key === 'h' &&
+            showSearch &&
+            !advancedLocked
+        ) {
+            event.preventDefault()
+            openReplace()
+            return
+        }
+
+        if (
+            modifier &&
+            key === 'g' &&
+            showMoreActions
+        ) {
+            event.preventDefault()
+            setMoreOpen(true)
+            return
+        }
+
+        if (
+            modifier &&
+            (key === 'z' || key === 'y') &&
+            !advancedLocked
+        ) {
+            event.preventDefault()
+
+            if (key === 'y' || event.shiftKey) {
+                redoCode()
+            } else {
+                undoCode()
+            }
+
+            return
+        }
+
         // Find in code: Ctrl / Cmd + F
 
         if (
@@ -2056,6 +2902,79 @@ export function CodeEditor({
             textarea.blur()
 
             return
+        }
+
+        /*
+         * Basic automatic bracket pairing.
+         */
+
+        if (
+            autoCloseBrackets &&
+            !event.ctrlKey &&
+            !event.metaKey &&
+            !event.altKey
+        ) {
+            const pairs: Record<string, string> = {
+                '{': '}',
+                '[': ']',
+                '(': ')',
+            }
+
+            const closing =
+                pairs[event.key]
+
+            if (closing) {
+                event.preventDefault()
+
+                const selected =
+                    value.slice(start, end)
+
+                replaceSelection(
+                    textarea,
+                    event.key + selected + closing,
+                    selected.length + 1,
+                )
+
+                return
+            }
+
+            if (
+                start === end &&
+                ['}', ']', ')'].includes(event.key) &&
+                value[start] === event.key
+            ) {
+                event.preventDefault()
+
+                textarea.setSelectionRange(
+                    start + 1,
+                    start + 1,
+                )
+
+                return
+            }
+
+            if (
+                event.key === 'Backspace' &&
+                start === end &&
+                start > 0 &&
+                pairs[value[start - 1]] === value[start]
+            ) {
+                event.preventDefault()
+
+                updateValue(
+                    value.slice(0, start - 1) +
+                    value.slice(start + 1),
+                )
+
+                requestAnimationFrame(() => {
+                    textarea.setSelectionRange(
+                        start - 1,
+                        start - 1,
+                    )
+                })
+
+                return
+            }
         }
 
         // Tab indentation
@@ -2169,8 +3088,13 @@ export function CodeEditor({
 
     return (
         <div
+            ref={editorRootRef}
             className={`
                 min-w-0 space-y-1.5
+                ${fullscreen
+                    ? 'h-full w-full overflow-auto bg-white p-4 dark:bg-[#171717]'
+                    : ''
+                }
                 ${className}
             `}
         >
@@ -2276,6 +3200,42 @@ export function CodeEditor({
                                     "
                                 />
                             </div>
+                        )}
+
+                        {/* AI streaming controls */}
+
+                        {isGenerating &&
+                            (streaming || isTyping) && (
+                            <>
+                                <ToolbarButton
+                                    title={
+                                        typingPaused
+                                            ? 'Resume typing'
+                                            : 'Pause typing'
+                                    }
+                                    active={typingPaused}
+                                    disabled={skipTyping}
+                                    onClick={() =>
+                                        setTypingPaused(current => !current)
+                                    }
+                                >
+                                    {typingPaused
+                                        ? <Play size={16} />
+                                        : <Pause size={16} />
+                                    }
+                                </ToolbarButton>
+
+                                <ToolbarButton
+                                    title="Show available code immediately"
+                                    active={skipTyping}
+                                    onClick={() => {
+                                        setTypingPaused(false)
+                                        setSkipTyping(true)
+                                    }}
+                                >
+                                    <SkipForward size={17} />
+                                </ToolbarButton>
+                            </>
                         )}
 
                         {/* Optional stop generation */}
@@ -2448,6 +3408,20 @@ export function CodeEditor({
                             </ToolbarButton>
                         )}
 
+                        {/* More actions */}
+
+                        {showMoreActions && (
+                            <ToolbarButton
+                                title="More actions"
+                                active={moreOpen}
+                                onClick={() =>
+                                    setMoreOpen(current => !current)
+                                }
+                            >
+                                <MoreHorizontal size={19} />
+                            </ToolbarButton>
+                        )}
+
                         {/* Search icon - last toolbar action */}
 
                         {showSearch && (
@@ -2612,6 +3586,440 @@ export function CodeEditor({
                             </div>
                         )}
 
+                        {/* Find and replace panel */}
+
+                        {searchOpen && replaceOpen && (
+                            <div className="order-last flex w-full min-w-0 flex-wrap items-center gap-1 px-1">
+                                <input
+                                    aria-label="Replace with"
+                                    value={replaceQuery}
+                                    onChange={event =>
+                                        setReplaceQuery(event.target.value)
+                                    }
+                                    placeholder="Replace with..."
+                                    spellCheck={false}
+                                    className="h-8 min-w-24 flex-1 border-0 bg-transparent px-2 text-xs outline-none"
+                                    onKeyDown={event => {
+                                        event.stopPropagation()
+
+                                        if (event.key === 'Enter') {
+                                            event.preventDefault()
+                                            replaceCurrentMatch()
+                                        }
+
+                                        if (event.key === 'Escape') {
+                                            setReplaceOpen(false)
+                                        }
+                                    }}
+                                />
+
+                                <button
+                                    type="button"
+                                    disabled={
+                                        advancedLocked ||
+                                        !searchMatchCount
+                                    }
+                                    onClick={replaceCurrentMatch}
+                                    className="rounded-lg px-2 py-1.5 text-[11px] hover:bg-black/5 dark:hover:bg-white/10 disabled:opacity-30"
+                                >
+                                    Replace
+                                </button>
+
+                                <button
+                                    type="button"
+                                    disabled={
+                                        advancedLocked ||
+                                        !searchMatchCount
+                                    }
+                                    onClick={replaceAllMatches}
+                                    className="rounded-lg px-2 py-1.5 text-[11px] hover:bg-black/5 dark:hover:bg-white/10 disabled:opacity-30"
+                                >
+                                    Replace All
+                                </button>
+
+                                <ToolbarButton
+                                    title="Close replace"
+                                    onClick={() => setReplaceOpen(false)}
+                                >
+                                    <X size={15} />
+                                </ToolbarButton>
+                            </div>
+                        )}
+
+                        {/* Advanced settings and actions */}
+
+                        {moreOpen && showMoreActions && (
+                            <div
+                                className="
+                                    order-last w-full min-w-0
+                                    rounded-xl border border-black/10
+                                    bg-white/70 p-2
+                                    dark:border-white/10
+                                    dark:bg-black/15
+                                "
+                                onKeyDown={event =>
+                                    event.stopPropagation()
+                                }
+                            >
+                                <input
+                                    ref={advancedFileRef}
+                                    type="file"
+                                    hidden
+                                    onChange={event => {
+                                        const file =
+                                            event.target.files?.[0]
+
+                                        if (file) {
+                                            void importCode(file)
+                                        }
+
+                                        event.target.value = ''
+                                    }}
+                                />
+
+                                <div className="grid grid-cols-1 gap-0.5 sm:grid-cols-2">
+
+                                    <button
+                                        type="button"
+                                        disabled={!canUndo || advancedLocked}
+                                        onClick={undoCode}
+                                        className={advancedMenuItem}
+                                    >
+                                        <Undo2 size={15} />
+                                        <span className="flex-1">Undo</span>
+                                        <small className="text-gray-400">Ctrl+Z</small>
+                                    </button>
+
+                                    <button
+                                        type="button"
+                                        disabled={!canRedo || advancedLocked}
+                                        onClick={redoCode}
+                                        className={advancedMenuItem}
+                                    >
+                                        <Redo2 size={15} />
+                                        <span className="flex-1">Redo</span>
+                                        <small className="text-gray-400">Ctrl+Y</small>
+                                    </button>
+
+                                    {showSearch && (
+                                        <button
+                                            type="button"
+                                            disabled={advancedLocked}
+                                            onClick={openReplace}
+                                            className={advancedMenuItem}
+                                        >
+                                            <Replace size={15} />
+                                            <span className="flex-1">Find and replace</span>
+                                            <small className="text-gray-400">Ctrl+H</small>
+                                        </button>
+                                    )}
+
+                                    <button
+                                        type="button"
+                                        onClick={() => void toggleFullscreen()}
+                                        className={advancedMenuItem}
+                                    >
+                                        {fullscreen
+                                            ? <Minimize2 size={15} />
+                                            : <Maximize2 size={15} />
+                                        }
+
+                                        {fullscreen
+                                            ? 'Exit fullscreen'
+                                            : 'Fullscreen'
+                                        }
+                                    </button>
+
+                                    <button
+                                        type="button"
+                                        disabled={advancedLocked}
+                                        onClick={() =>
+                                            advancedFileRef.current?.click()
+                                        }
+                                        className={advancedMenuItem}
+                                    >
+                                        <Upload size={15} />
+                                        Import file
+                                    </button>
+
+                                    <button
+                                        type="button"
+                                        disabled={!visibleValue}
+                                        onClick={downloadCode}
+                                        className={advancedMenuItem}
+                                    >
+                                        <Download size={15} />
+                                        Download code
+                                    </button>
+
+                                    {language === 'json' && (
+                                        <>
+                                            <button
+                                                type="button"
+                                                disabled={
+                                                    advancedLocked ||
+                                                    !validation.valid
+                                                }
+                                                onClick={minifyJson}
+                                                className={advancedMenuItem}
+                                            >
+                                                <Braces size={15} />
+                                                Minify JSON
+                                            </button>
+
+                                            <button
+                                                type="button"
+                                                onClick={() => {
+                                                    setTreeOpen(current => !current)
+                                                    setDiffOpen(false)
+                                                    setMoreOpen(false)
+                                                }}
+                                                className={advancedMenuItem}
+                                            >
+                                                <ListTree size={15} />
+
+                                                {treeOpen
+                                                    ? 'Hide JSON tree'
+                                                    : 'JSON tree'
+                                                }
+                                            </button>
+                                        </>
+                                    )}
+
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            setDiffOpen(current => !current)
+                                            setTreeOpen(false)
+                                            setMoreOpen(false)
+                                        }}
+                                        className={advancedMenuItem}
+                                    >
+                                        <GitCompare size={15} />
+
+                                        {diffOpen
+                                            ? 'Hide changes'
+                                            : 'Compare changes'
+                                        }
+                                    </button>
+
+                                    {onSave && (
+                                        <button
+                                            type="button"
+                                            disabled={advancedLocked}
+                                            onClick={() => onSave(value)}
+                                            className={advancedMenuItem}
+                                        >
+                                            <Save size={15} />
+                                            Save code
+                                        </button>
+                                    )}
+
+                                    {onRun && (
+                                        <button
+                                            type="button"
+                                            disabled={isGenerating || disabled}
+                                            onClick={() =>
+                                                onRun(value, language)
+                                            }
+                                            className={advancedMenuItem}
+                                        >
+                                            <Play size={15} />
+                                            Run code
+                                        </button>
+                                    )}
+
+                                    {onRetry && (
+                                        <button
+                                            type="button"
+                                            disabled={isGenerating || disabled}
+                                            onClick={onRetry}
+                                            className={advancedMenuItem}
+                                        >
+                                            <RotateCcw size={15} />
+                                            Retry generation
+                                        </button>
+                                    )}
+
+                                    {onContinue && (
+                                        <button
+                                            type="button"
+                                            disabled={isGenerating || disabled}
+                                            onClick={onContinue}
+                                            className={advancedMenuItem}
+                                        >
+                                            <Play size={15} />
+                                            Continue generation
+                                        </button>
+                                    )}
+                                </div>
+
+                                {/* Go to line */}
+
+                                <div className="mt-2 flex items-center gap-2 border-t border-black/10 pt-2 dark:border-white/10">
+                                    <Hash size={15} />
+
+                                    <input
+                                        type="number"
+                                        min={1}
+                                        aria-label="Go to line"
+                                        value={gotoLine}
+                                        onChange={event =>
+                                            setGotoLine(event.target.value)
+                                        }
+                                        placeholder="Go to line..."
+                                        onKeyDown={event => {
+                                            if (event.key === 'Enter') {
+                                                event.preventDefault()
+                                                jumpToLine()
+                                            }
+                                        }}
+                                        className="h-8 min-w-0 flex-1 rounded-lg bg-black/[0.04] px-2 text-xs outline-none dark:bg-white/5"
+                                    />
+
+                                    <button
+                                        type="button"
+                                        onClick={jumpToLine}
+                                        className="rounded-lg px-3 py-1.5 text-xs hover:bg-black/5 dark:hover:bg-white/10"
+                                    >
+                                        Go
+                                    </button>
+                                </div>
+
+                                {/* Preferences */}
+
+                                <div className="mt-2 space-y-2 border-t border-black/10 pt-3 dark:border-white/10">
+
+                                    <div className="flex items-center justify-between gap-3">
+                                        <span className="text-xs">
+                                            Font size
+                                        </span>
+
+                                        <div className="flex items-center gap-2">
+                                            <button
+                                                type="button"
+                                                aria-label="Decrease font size"
+                                                onClick={() =>
+                                                    setFontSize(current =>
+                                                        Math.max(10, current - 1)
+                                                    )
+                                                }
+                                                className="grid size-7 place-items-center rounded-md hover:bg-black/5 dark:hover:bg-white/10"
+                                            >
+                                                -
+                                            </button>
+
+                                            <span className="w-6 text-center text-xs tabular-nums">
+                                                {fontSize}
+                                            </span>
+
+                                            <button
+                                                type="button"
+                                                aria-label="Increase font size"
+                                                onClick={() =>
+                                                    setFontSize(current =>
+                                                        Math.min(24, current + 1)
+                                                    )
+                                                }
+                                                className="grid size-7 place-items-center rounded-md hover:bg-black/5 dark:hover:bg-white/10"
+                                            >
+                                                +
+                                            </button>
+                                        </div>
+                                    </div>
+
+                                    <div className="flex items-center justify-between gap-3">
+                                        <span className="text-xs">Tab size</span>
+
+                                        <div className="flex gap-1">
+                                            {[2, 4, 8].map(size => (
+                                                <button
+                                                    key={size}
+                                                    type="button"
+                                                    aria-pressed={tabSize === size}
+                                                    onClick={() => setTabSize(size)}
+                                                    className={`
+                                                        rounded-md px-3 py-1.5 text-xs
+                                                        ${tabSize === size
+                                                            ? 'bg-black/10 dark:bg-white/15'
+                                                            : 'hover:bg-black/5 dark:hover:bg-white/5'
+                                                        }
+                                                    `}
+                                                >
+                                                    {size}
+                                                </button>
+                                            ))}
+                                        </div>
+                                    </div>
+
+                                    <label className="flex items-center justify-between gap-2 py-1 text-xs">
+                                        Auto indentation
+
+                                        <input
+                                            type="checkbox"
+                                            checked={autoIndent}
+                                            onChange={event =>
+                                                setAutoIndent(event.target.checked)
+                                            }
+                                            className="accent-violet-500"
+                                        />
+                                    </label>
+
+                                    <label className="flex items-center justify-between gap-2 py-1 text-xs">
+                                        Auto-close brackets
+
+                                        <input
+                                            type="checkbox"
+                                            checked={autoCloseBrackets}
+                                            onChange={event =>
+                                                setAutoCloseBrackets(
+                                                    event.target.checked,
+                                                )
+                                            }
+                                            className="accent-violet-500"
+                                        />
+                                    </label>
+
+                                    {showLanguageSelector &&
+                                        onChangeLanguage && (
+                                        <label className="flex items-center justify-between gap-2 text-xs">
+                                            Language
+
+                                            <select
+                                                value={language}
+                                                onChange={event =>
+                                                    onChangeLanguage(
+                                                        event.target.value as CodeLanguage,
+                                                    )
+                                                }
+                                                className="rounded-lg border border-black/10 bg-white px-2 py-1.5 text-xs outline-none dark:border-white/10 dark:bg-[#303030]"
+                                            >
+                                                {Object.entries(LANGUAGE_LABELS)
+                                                    .map(([key, label]) => (
+                                                        <option
+                                                            key={key}
+                                                            value={key}
+                                                        >
+                                                            {label}
+                                                        </option>
+                                                    ))}
+                                            </select>
+                                        </label>
+                                    )}
+
+                                    <button
+                                        type="button"
+                                        onClick={resetPreferences}
+                                        className={advancedMenuItem}
+                                    >
+                                        <RotateCcw size={14} />
+                                        Reset preferences
+                                    </button>
+
+                                </div>
+                            </div>
+                        )}
+
                         {/* Validation */}
 
                         {validationMessage && (
@@ -2680,6 +4088,86 @@ export function CodeEditor({
                                 />
                             </div>
                         )}
+                    </div>
+                )}
+
+                {/* JSON Tree View */}
+
+                {treeOpen && language === 'json' && (
+                    <div className="mx-3 mb-2 rounded-xl border border-black/10 bg-white/60 dark:border-white/10 dark:bg-black/15">
+                        <div className="flex items-center justify-between px-3 py-2">
+                            <span className="flex items-center gap-2 text-xs font-medium">
+                                <ListTree size={15} />
+                                JSON Tree
+                            </span>
+
+                            <ToolbarButton
+                                title="Close JSON tree"
+                                onClick={() => setTreeOpen(false)}
+                            >
+                                <X size={15} />
+                            </ToolbarButton>
+                        </div>
+
+                        <div className="max-h-80 overflow-auto px-3 pb-3">
+                            {treeData.ok ? (
+                                <JsonTreeItem
+                                    name="root"
+                                    data={treeData.data}
+                                />
+                            ) : (
+                                <p className="text-xs text-rose-500">
+                                    Invalid JSON
+                                </p>
+                            )}
+                        </div>
+                    </div>
+                )}
+
+                {/* Changed region comparison */}
+
+                {diffOpen && diffData && (
+                    <div className="mx-3 mb-2 rounded-xl border border-black/10 bg-white/60 dark:border-white/10 dark:bg-black/15">
+                        <div className="flex items-center justify-between gap-2 px-3 py-2">
+                            <span className="flex items-center gap-2 text-xs font-medium">
+                                <GitCompare size={15} />
+                                Compare changed region
+                            </span>
+
+                            <span className="ml-auto text-[10px] text-gray-500">
+                                Line {diffData.prefix + 1}
+                            </span>
+
+                            <ToolbarButton
+                                title="Close comparison"
+                                onClick={() => setDiffOpen(false)}
+                            >
+                                <X size={15} />
+                            </ToolbarButton>
+                        </div>
+
+                        <div className="grid max-h-80 grid-cols-1 gap-2 overflow-auto p-2 sm:grid-cols-2">
+
+                            <div className="min-w-0">
+                                <div className="px-2 py-1 text-[10px] font-medium text-rose-600 dark:text-rose-300">
+                                    Previous
+                                </div>
+
+                                <pre className="m-0 overflow-auto rounded-lg bg-rose-500/10 p-2 font-mono text-[11px] leading-5 text-rose-700 dark:text-rose-300">
+                                    {diffData.removed.join('\n') || '(empty)'}
+                                </pre>
+                            </div>
+
+                            <div className="min-w-0">
+                                <div className="px-2 py-1 text-[10px] font-medium text-emerald-600 dark:text-emerald-300">
+                                    Current
+                                </div>
+
+                                <pre className="m-0 overflow-auto rounded-lg bg-emerald-500/10 p-2 font-mono text-[11px] leading-5 text-emerald-700 dark:text-emerald-300">
+                                    {diffData.added.join('\n') || '(empty)'}
+                                </pre>
+                            </div>
+                        </div>
                     </div>
                 )}
 
