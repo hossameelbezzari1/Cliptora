@@ -1890,12 +1890,13 @@ export function WorkflowCanvas({
       const configuredTargetHandle = String(
         (target?.settings[typedConnectionKey] as Record<string, unknown> | undefined)?.[edge.source] ?? '',
       )
+      const inferredTargetHandle = source ? inferredBrowserPort(source.type) : null
       const browserTargetHandle = target && browserProviderTypes.has(target.type)
         ? browserPortTypes.has(configuredTargetHandle)
           ? configuredTargetHandle
-          : source
-            ? inferredBrowserPort(source.type)
-            : 'browser-commands'
+          : source && inferredTargetHandle && browserPortAccepts(source.type, inferredTargetHandle)
+            ? inferredTargetHandle
+            : null
         : null
       const typedEdge = (
         target?.type === 'ai.agent' && agentPortTypes.has(configuredTargetHandle)
