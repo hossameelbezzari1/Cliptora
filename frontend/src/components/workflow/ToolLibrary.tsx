@@ -820,6 +820,8 @@ export function ToolLibrary({
           <span className="grid size-8 shrink-0 place-items-center">
             <WorkflowToolIcon
               type={provider.items[0].type}
+              label={provider.label}
+              brandOnly={provider.label.trim().toLowerCase() === 'telegram'}
               size={24}
             />
           </span>
@@ -1401,11 +1403,9 @@ export function ToolLibrary({
                     <span className="mt-0.5 grid size-7 shrink-0 place-items-center">
                       <WorkflowToolIcon
                         type={item.type}
-                        actionId={
-                          action.id ||
-                          undefined
-                        }
-                        size={19}
+                        label={action.label}
+                        actionId={action.id || undefined}
+                        size={24}
                       />
                     </span>
 

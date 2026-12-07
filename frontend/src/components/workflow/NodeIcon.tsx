@@ -1,3 +1,42 @@
+import {
+  Ban,
+  Bell,
+  CheckCheck,
+  CircleHelp,
+  Clock,
+  Command,
+  Edit3,
+  ExternalLink,
+  File,
+  FileAudio,
+  FileVideo,
+  Forward,
+  Heart,
+  Info,
+  Link2,
+  List,
+  Lock,
+  LockOpen,
+  LogIn,
+  LogOut,
+  MessageCircle,
+  MousePointerClick,
+  Pin,
+  PinOff,
+  Search,
+  Settings,
+  Smile,
+  Terminal,
+  Trash2,
+  Upload,
+  User,
+  UserCheck,
+  UserMinus,
+  UserPlus,
+  Users,
+  Webhook,
+} from 'lucide-react'
+
 
 import {
   createContext,
@@ -76,6 +115,43 @@ import type {
 import { GeminiBrandIcon } from './GeminiBrandIcon'
 
 const icons: Record<string, LucideIcon> = {
+
+  ban: Ban,
+  bell: Bell,
+  'check-check': CheckCheck,
+  'circle-help': CircleHelp,
+  clock: Clock,
+  command: Command,
+  'edit-3': Edit3,
+  'external-link': ExternalLink,
+  file: File,
+  'file-audio': FileAudio,
+  'file-video': FileVideo,
+  forward: Forward,
+  heart: Heart,
+  info: Info,
+  'link-2': Link2,
+  list: List,
+  lock: Lock,
+  'lock-open': LockOpen,
+  'log-in': LogIn,
+  'log-out': LogOut,
+  'message-circle': MessageCircle,
+  'mouse-pointer-click': MousePointerClick,
+  pin: Pin,
+  'pin-off': PinOff,
+  search: Search,
+  settings: Settings,
+  smile: Smile,
+  terminal: Terminal,
+  'trash-2': Trash2,
+  upload: Upload,
+  user: User,
+  'user-check': UserCheck,
+  'user-minus': UserMinus,
+  'user-plus': UserPlus,
+  users: Users,
+  webhook: Webhook,
   'arrow-left-right': ArrowLeftRight,
   'audio-lines': AudioLines,
   'audio-waveform': AudioWaveform,
@@ -137,6 +213,7 @@ const icons: Record<string, LucideIcon> = {
 }
 
 const brandFiles: Record<string, string> = {
+  telegram: '/icons/nodes/telegram.webp',
   gemini: '/icons/nodes/gemini.svg',
   jais: '/icons/nodes/jais.svg',
   openai: '/icons/nodes/openai.svg',
@@ -460,6 +537,225 @@ export function WorkflowNodeIcon({
       {showActionBadge && actionId && sub !== main && (
         <span className="absolute -bottom-1 -right-1 grid size-5 place-items-center">
           <NodeIcon icon={sub} size={14} />
+        </span>
+      )}
+    </span>
+  )
+}
+
+
+/**
+ * Detect Telegram nodes independently from their family.
+ * Supports core.telegram_*, telegram.*, integration.telegram_*,
+ * and Telegram personal-account nodes.
+ */
+export function isTelegramNode(
+  type: string,
+  label?: string,
+): boolean {
+  return /(?:^|[._\s-])(telegram|telethon)(?:$|[._\s-])/i.test(
+    `${type} ${label ?? ''}`,
+  )
+}
+
+/**
+ * Resolve the operation represented by the small badge.
+ * Specific operations must precede generic operations.
+ */
+export function getTelegramOperationIcon(
+  type: string,
+  actionId?: string | null,
+  label?: string,
+  catalogIcon?: string,
+): string {
+  const key = `${actionId ?? ''} ${type} ${label ?? ''}`
+    .replace(/[._-]+/g, ' ')
+    .toLowerCase()
+    .trim()
+
+  const rules: [RegExp, string][] = [
+    // Triggers
+    [/callback/, 'mouse-pointer-click'],
+    [/command.*trigger/, 'terminal'],
+    [/edited.*message.*trigger/, 'edit-3'],
+    [/media.*trigger/, 'image'],
+    [/message.*trigger|telegram trigger/, 'message-circle'],
+
+    // Membership
+    [/approve.*join/, 'user-check'],
+    [/decline.*join|reject.*join/, 'user-minus'],
+    [/unban/, 'lock-open'],
+    [/unrestrict/, 'lock-open'],
+    [/restrict/, 'lock'],
+    [/ban/, 'ban'],
+    [/get.*chat.*member/, 'user'],
+    [/get.*members|member.*count/, 'users'],
+    [/invite|add.*member/, 'user-plus'],
+    [/leave.*chat/, 'log-out'],
+    [/join.*chat/, 'log-in'],
+
+    // Interactions
+    [/approve|reject|approval/, 'badge-check'],
+    [/answer.*callback/, 'mouse-pointer-click'],
+    [/inline.*keyboard|reply.*keyboard/, 'keyboard'],
+    [/send.*menu|set.*menu/, 'list'],
+    [/ask.*question/, 'circle-help'],
+    [/collect.*input/, 'list-checks'],
+    [/wait.*reply|wait.*message/, 'clock'],
+    [/progress/, 'refresh-cw'],
+    [/reaction/, 'smile'],
+
+    // Messages
+    [/unpin/, 'pin-off'],
+    [/pin.*message/, 'pin'],
+    [/delete.*message/, 'trash-2'],
+    [/edit.*message/, 'edit-3'],
+    [/forward/, 'forward'],
+    [/copy.*message/, 'copy'],
+    [/read.*message|history/, 'list'],
+    [/search.*message/, 'search'],
+
+    // Media
+    [/download/, 'download'],
+    [/get.*file.*info/, 'info'],
+    [/upload/, 'upload'],
+    [/voice/, 'mic'],
+    [/audio/, 'audio-lines'],
+    [/video/, 'video'],
+    [/photo|image/, 'image'],
+    [/document/, 'file-text'],
+    [/media/, 'images'],
+    [/file/, 'file'],
+
+    // Bot management
+    [/webhook/, 'webhook'],
+    [/polling/, 'refresh-cw'],
+    [/set.*command|delete.*command/, 'terminal'],
+    [/description|set.*name/, 'edit-3'],
+    [/chat.*action/, 'bell'],
+    [/credential|session/, 'lock'],
+    [/connect|disconnect/, 'link-2'],
+
+    // General
+    [/get.*chat/, 'users'],
+    [/get.*me|profile/, 'user'],
+    [/send.*message/, 'send'],
+    [/send/, 'send'],
+    [/trigger/, 'zap'],
+    [/settings|config/, 'settings'],
+  ]
+
+  for (const [pattern, icon] of rules) {
+    if (pattern.test(key)) {
+      return `lucide:${icon}`
+    }
+  }
+
+  if (
+    catalogIcon?.startsWith('lucide:') &&
+    catalogIcon !== 'lucide:workflow'
+  ) {
+    return catalogIcon
+  }
+
+  return 'lucide:zap'
+}
+
+/**
+ * Telegram logo with a micro operation icon.
+ */
+export function TelegramNodeIcon({
+  type,
+  label,
+  actionId,
+  catalogIcon,
+  size = 32,
+  brandOnly = false,
+}: {
+  type: string
+  label?: string
+  actionId?: string | null
+  catalogIcon?: string
+  size?: number
+  brandOnly?: boolean
+}) {
+  const safeSize = Number.isFinite(size)
+    ? Math.max(12, Math.min(128, size))
+    : 32
+
+  const badgeSize = Math.max(
+    10,
+    Math.round(safeSize * 0.43),
+  )
+
+  const operationIcon = getTelegramOperationIcon(
+    type,
+    actionId,
+    label,
+    catalogIcon,
+  )
+
+  return (
+    <span
+      className="
+        relative inline-flex shrink-0
+        items-center justify-center
+        overflow-visible select-none
+      "
+      style={{
+        width: safeSize,
+        height: safeSize,
+      }}
+      aria-hidden="true"
+    >
+      {/* Main Telegram logo */}
+      <NodeIcon
+        icon="brand:telegram"
+        size={safeSize}
+        className="select-none"
+      />
+
+      {/* Micro operation icon */}
+      {!brandOnly && (
+        <span
+          className="
+            pointer-events-none
+            absolute z-10
+            grid place-items-center
+            rounded-full
+
+            border border-sky-200
+            dark:border-sky-800
+
+            bg-white
+            dark:bg-[#182230]
+
+            text-sky-700
+            dark:text-sky-300
+
+            ring-1 ring-white
+            dark:ring-[#182230]
+
+            shadow-sm
+          "
+          style={{
+            width: badgeSize,
+            height: badgeSize,
+            right: -Math.round(safeSize * 0.10),
+            bottom: -Math.round(safeSize * 0.06),
+          }}
+        >
+          <NodeIcon
+            icon={operationIcon}
+            size={Math.max(
+              8,
+              Math.round(badgeSize * 0.70),
+            )}
+            className="
+              !h-[72%] !w-[72%]
+              shrink-0
+            "
+          />
         </span>
       )}
     </span>
