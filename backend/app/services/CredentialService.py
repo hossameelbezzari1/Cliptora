@@ -16,7 +16,10 @@ from app.core.Encryption import encrypt, decrypt
 from app.models import Credential
 
 BROWSER_PROVIDERS = {"tiktok", "instagram", "youtube", "facebook"}
-API_PROVIDERS = {"gemini", "openai", "ollama", "telegram"}
+API_PROVIDERS = {"gemini", "openai", "ollama", "telegram", "telethon"}
+
+# TELEGRAPH_PHASE9_PROVIDER
+API_PROVIDERS = set(API_PROVIDERS) | {"telegraph"}
 MODEL_PROVIDERS = {"gemini", "openai", "ollama"}
 
 
@@ -50,6 +53,26 @@ class CredentialService:
                     data.get("allow_paid_actions") is True
                 ),
             }
+
+
+
+        # TELETHON_PHASE8_SANITIZER
+
+        if provider == "telethon":
+
+            from app.services.telegram.TelethonCredential import sanitize_telethon
+
+            return sanitize_telethon(data)
+
+
+
+        # TELEGRAPH_PHASE9_SANITIZER
+
+        if provider == "telegraph":
+
+            from app.services.telegram.TelegraphCredential import sanitize_telegraph
+
+            return sanitize_telegraph(data)
 
         if provider == "telegram":
             if set(data) - {"bot_token"}:

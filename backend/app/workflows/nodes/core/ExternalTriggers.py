@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Any
 
 from app.workflows.engine.Node import Node
+from app.services.telegram.MessageParser import MessageParser
 
 
 def _event(node: dict[str, Any], origin: str) -> dict[str, Any]:
@@ -79,6 +80,8 @@ class TelegramTriggerNode(Node):
                 "match_mode": "command",
                 "test_chat_id": 0,
                 "test_message": "CLIPTORA bot is connected.",
+                "input_format": "text",
+                "dynamic_inputs": [],
                 "manual_test_message": "/recap Test",
                 "start_message": "Workflow started. Choose an option:",
                 "menu_items": [],
@@ -108,6 +111,45 @@ class TelegramTriggerNode(Node):
             },
             "test_chat_id": {"type": "integer", "title": "Test Chat ID", "default": 0},
             "test_message": {"type": "string", "title": "Test Message", "default": "CLIPTORA bot is connected."},
+            "input_format": {
+                "type": "string",
+                "title": "Input Format",
+                "default": "text",
+                "enum": ["text", "key_value", "json"],
+            },
+            "dynamic_inputs": {
+                "type": "array",
+                "title": "Dynamic Inputs",
+                "items": {
+                    "type": "object",
+                    "properties": {
+                        "name": {
+                            "type": "string",
+                            "title": "Variable Name",
+                        },
+                        "type": {
+                            "type": "string",
+                            "title": "Data Type",
+                            "enum": [
+                                "string", "integer", "number",
+                                "boolean", "url", "json",
+                                "array", "object"
+                            ],
+                            "default": "string",
+                        },
+                        "required": {
+                            "type": "boolean",
+                            "title": "Required",
+                            "default": True,
+                        },
+                        "default": {
+                            "type": "string",
+                            "title": "Default Value",
+                        },
+                    },
+                    "additionalProperties": False,
+                },
+            },
             "manual_test_message": {
                 "type": "string",
                 "title": "Manual Test Input",
@@ -179,8 +221,14 @@ class TelegramTriggerNode(Node):
             if not match:
                 raise ValueError(f"Send {command} followed by an optional message")
             film_name = str(match.group(1) or command).strip()
-        if not film_name or len(film_name) > 250:
-            raise ValueError("Film title must contain 1 to 250 characters")
+        if len(text) > 4096:
+            raise ValueError("Telegram message is too long")
+
+        parsed = MessageParser.parse(text, settings)
+
+        values = parsed["values"]
+
+        legacy_title = values.get("title") or film_name
         return {
             "trigger": {
                 "type": "telegram",
@@ -189,7 +237,14 @@ class TelegramTriggerNode(Node):
             "chat_id": chat_id,
             "message_id": payload.get("message_id"),
             "update_id": payload.get("update_id"),
-            "film_name": film_name,
+            "film_name": legacy_title,
             "text": film_name,
             "original_message": text,
+            "command": parsed["command"],
+            "arguments": parsed["arguments"],
+            "args": parsed["args"],
+            "values": values,
+            "sender": payload.get("sender", {}),
+            "chat_type": payload.get("chat_type"),
+            "is_manual": simulated,
         }

@@ -159,7 +159,10 @@ def validate_workflow(
                 f"Cache setting for {ident} must be boolean"
             )
 
-        has_side_effectful_orchestration = kind in {
+        # TELEGRAM_PHASE7_VALIDATION
+        # TELETHON_PHASE8_VALIDATION
+        # TELEGRAPH_PHASE9_VALIDATION
+        has_side_effectful_orchestration = kind.startswith("telegraph.") or kind.startswith("telethon.") or kind.startswith("telegram.") or kind == "core.telegram_trigger" or kind in {
             "core.project_context",
             "core.workflow",
             "publish.youtube_upload",

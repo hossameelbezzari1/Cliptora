@@ -11,10 +11,21 @@ _active: ContextVar[tuple[str,dict]|None] = ContextVar('cliptora_workflow_creden
 def provider_for_node(node:dict)->str|None:
     settings=node.get('settings') or {}
     node_type=str(node.get('type') or '')
+    # TELEGRAPH_PHASE9_RUNTIME
+    if node_type in (
+        'telegraph.create_account',
+        'telegraph.get_page',
+        'telegraph.get_views',
+    ):
+        return None
+    if node_type.startswith('telegraph.'):
+        return 'telegraph'
+    # TELETHON_PHASE8_PROVIDER
+    if node_type.startswith('telethon.'):return 'telethon'
     if node_type in ('ai.gemini', 'video.clip_voiceover_sync'):return 'gemini'
     if node_type=='ai.ollama':return 'ollama'
     if node_type in ('ai.openai','ai.agent'):return 'openai'
-    if node_type=='core.telegram_trigger':return 'telegram'
+    if node_type=='core.telegram_trigger' or node_type.startswith('telegram.'):return 'telegram'
     if node_type.startswith('publish.youtube_'):return 'youtube'
     if node_type.startswith('publish.tiktok_'):return 'tiktok'
     if node_type.startswith('publish.instagram_'):return 'instagram'
@@ -49,7 +60,7 @@ def bind_for_node(node:dict):
         try:yield
         finally:_active.reset(token)
         return
-    if type(ident) is not int or ident<1 or provider not in ('gemini','openai','ollama','telegram'):
+    if type(ident) is not int or ident<1 or provider not in ('gemini','openai','ollama','telegram','telethon', 'telegraph'):
         raise ValueError('Invalid credential reference or node provider')
     with SessionLocal() as db:
         value=CredentialService().resolve(db,user_id,ident,provider)

@@ -19,6 +19,7 @@ from sqlalchemy import select
 from app.core.Database import SessionLocal
 from app.models import WorkflowRun, WorkflowSource
 from app.workflows.utils.Credentials import execution_owner
+from app.services.telegram.ExecutionIdentity import execution_identity
 from app.workflows.engine.ExecutionRunner import execute_workflow
 from app.workflows.storage.Reuse import STEP_TARGET_KEY
 
@@ -317,7 +318,7 @@ def process_workflow_run(run_id: int) -> None:
             target_id,
         )
 
-        with execution_owner(row.user_id):
+        with execution_owner(row.user_id), execution_identity(row.id):
             result = execute_workflow(
                 nodes=nodes,
                 source=source,

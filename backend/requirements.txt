@@ -14,3 +14,4 @@ cryptography>=43,<50
 selenium>=4.24,<5
 playwright>=1.49,<2
 llama-cpp-python>=0.3.16,<1; python_version < "3.14"
+Telethon>=1.40,<2

@@ -4,7 +4,7 @@ from pydantic import BaseModel, Field
 
 class CredentialCreate(BaseModel):
     name: str = Field(min_length=2,max_length=160)
-    provider: Literal['gemini','openai','ollama','telegram']
+    provider: Literal['gemini','openai','ollama','telegram','telethon', 'telegraph']
     data: dict[str,Any]
 
 class CredentialUpdate(BaseModel):

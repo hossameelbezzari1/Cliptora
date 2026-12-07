@@ -83,8 +83,70 @@ def launch_external_event(
     except (ValueError, TypeError, json.JSONDecodeError) as exc:
         raise HTTPException(422, f"Invalid workflow: {exc}") from exc
 
+
+    # TELEGRAM_PHASE7_EXTERNAL
+
     trigger_type = TRIGGERS[origin]
-    roots = [node for node in nodes if node["type"] == trigger_type]
+
+    if origin == "telegram":
+
+        from app.services.telegram.EventNormalizer import TRIGGER_TYPES
+
+        roots = [
+
+            node
+
+            for node in nodes
+
+            if node["type"] in TRIGGER_TYPES
+
+        ]
+
+        requested = event.get(
+
+            "trigger_type"
+
+        ) or "core.telegram_trigger"
+
+        if (
+
+            len(roots) != 1
+
+            or roots[0]["type"] != requested
+
+            or (
+
+                event.get("trigger_node_id")
+
+                and roots[0]["id"]
+
+                != event["trigger_node_id"]
+
+            )
+
+        ):
+
+            raise HTTPException(
+
+                422,
+
+                "Telegram trigger configuration changed",
+
+            )
+
+        trigger_type = requested
+
+    else:
+
+        roots = [
+
+            node
+
+            for node in nodes
+
+            if node["type"] == trigger_type
+
+        ]
     if origin == "timeline" and not roots and allow_synthetic_trigger:
         used_ids = {node["id"] for node in nodes}
         trigger_id = "project_timeline_trigger"

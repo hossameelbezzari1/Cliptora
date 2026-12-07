@@ -21,3 +21,9 @@ from .BrowserConnection import BrowserConnection
 from .BrowserAccount import BrowserAccount
 from .BrowserJob import BrowserJob
 from .BrowserAuditLog import BrowserAuditLog
+
+
+from .TelegramExecution import (
+    TelegramExecutionSubscription,
+    TelegramConversationSession,
+)

@@ -34,6 +34,14 @@ from app.models import WorkflowDefinition, WorkflowRun
 from app.services.WorkflowExternalEvents import launch_external_event
 from app.services.WorkflowService import ensure_schema, process_run, root_dir
 
+# TELEGRAM_PHASE3_ROUTER
+from app.services.telegram.ConversationManager import route_update
+
+# TELEGRAM_PHASE7_IMPORTS
+from app.services.telegram.EventNormalizer import EventNormalizer, TRIGGER_TYPES
+from app.services.telegram.TriggerRouter import TriggerRouter
+from app.services.telegram.ConversationManager import route_update
+
 log = logging.getLogger("cliptora.telegram")
 TOKEN = re.compile(r"[0-9]{4,15}:[A-Za-z0-9_-]{20,}")
 
@@ -54,10 +62,27 @@ def _nodes(definition: WorkflowDefinition) -> list[dict[str, Any]]:
     return [n for n in value if isinstance(n, dict)] if isinstance(value, list) else []
 
 
-def _trigger(definition: WorkflowDefinition) -> dict[str, Any] | None:
-    matches = [n for n in _nodes(definition) if n.get("type") == "core.telegram_trigger"]
-    if len(matches) != 1 or matches[0].get("depends_on"):
+
+def _trigger(definition):
+
+    matches = [
+
+        node
+
+        for node in _nodes(definition)
+
+        if node.get("type") in TRIGGER_TYPES
+
+    ]
+
+    if len(matches) != 1:
+
         return None
+
+    if matches[0].get("depends_on"):
+
+        return None
+
     return matches[0]
 
 
@@ -121,6 +146,70 @@ def _configured_bots() -> dict[str, BotConfig]:
             key = hashlib.sha256(token.encode("utf-8")).hexdigest()[:24]
             bot = bots.setdefault(key, BotConfig(key=key, token=token))
             bot.workflow_sources[definition.id] = (definition.user_id, credential_id)
+
+    # Discover credentials for proactive conversations.
+    with SessionLocal() as db:
+
+        from app.services.CredentialService import CredentialService
+
+        definitions = db.scalars(
+            select(WorkflowDefinition)
+        ).all()
+
+        interaction_types = {
+            "telegram.ask_question",
+            "telegram.wait_for_reply",
+            "telegram.collect_inputs",
+            "telegram.send_menu",
+            "telegram.inline_keyboard",
+        }
+
+        for definition in definitions:
+
+            for node in _nodes(definition):
+
+                if node.get("type") not in interaction_types:
+                    continue
+
+                cfg = node.get("settings") or {}
+                credential_id = cfg.get("credential_id")
+
+                if type(credential_id) is not int or credential_id < 1:
+                    continue
+
+                try:
+
+                    credential = CredentialService().resolve(
+                        db,
+                        definition.user_id,
+                        credential_id,
+                        "telegram",
+                    )
+
+                    token = str(
+                        credential.get("bot_token") or ""
+                    ).strip()
+
+                    if TOKEN.fullmatch(token):
+
+                        key = hashlib.sha256(
+                            token.encode("utf-8")
+                        ).hexdigest()[:24]
+
+                        bots.setdefault(
+                            key,
+                            BotConfig(
+                                key=key,
+                                token=token,
+                            ),
+                        )
+
+                except Exception as exc:
+
+                    log.warning(
+                        "Unable to resolve interaction credential: %s",
+                        type(exc).__name__,
+                    )
 
     if not bots:
         raise RuntimeError(
@@ -229,102 +318,287 @@ def _allowed_chat(chat_id: int, configured: Any) -> bool:
     return False
 
 
-def _candidate(
-    message: dict[str, Any], bot: BotConfig,
-) -> tuple[int, dict[str, Any]] | None:
-    """Match only workflows authorized for THIS bot and THIS chat."""
-    chat = message.get("chat")
-    chat_id = chat.get("id") if isinstance(chat, dict) else None
-    text = str(message.get("text") or "").strip()
-    if type(chat_id) is not int or not text or len(text) > 1000:
+
+def _candidate(event, bot):
+
+    if not bot.workflow_sources:
+
         return None
 
-    matches: list[tuple[int, str, int | None]] = []
+    matches = []
+
     with SessionLocal() as db:
+
         definitions = db.scalars(
+
             select(WorkflowDefinition).where(
-                WorkflowDefinition.id.in_(list(bot.workflow_sources))
+
+                WorkflowDefinition.id.in_(
+
+                    list(bot.workflow_sources)
+
+                )
+
             )
+
         ).all()
+
         for definition in definitions:
-            cfg = _trigger_settings(definition)
-            reference = bot.workflow_sources.get(definition.id)
+
+            node = _trigger(definition)
+
+            if node is None:
+
+                continue
+
+            cfg = node.get("settings") or {}
+
             credential_id = cfg.get("credential_id")
-            actual_id = credential_id if type(credential_id) is int and credential_id > 0 else None
-            if (
-                cfg.get("enabled") is not True
-                or reference != (definition.user_id, actual_id)
-                or not _allowed_chat(chat_id, cfg.get("allowed_chat_ids"))
+
+            actual_id = (
+
+                credential_id
+
+                if type(credential_id) is int
+
+                and credential_id > 0
+
+                else None
+
+            )
+
+            if bot.workflow_sources.get(
+
+                definition.id
+
+            ) != (
+
+                definition.user_id,
+
+                actual_id,
+
             ):
+
                 continue
 
-            effective_text = text
-            for item in cfg.get("menu_items") or []:
-                if (
-                    isinstance(item, dict)
-                    and str(item.get("label") or "").strip().casefold() == text.casefold()
-                ):
-                    effective_text = str(item.get("value") or text).strip()
-                    break
+            username = getattr(
 
-            command = str(cfg.get("command") or "/recap").strip()
-            matches_message = (
-                cfg.get("match_mode") == "any"
-                or bool(re.match(
-                    rf"^{re.escape(command)}(?:@[A-Za-z0-9_]+)?(?:\s+.*)?$",
-                    effective_text, re.I | re.S,
-                ))
+                bot, "username", None
+
             )
-            if not matches_message:
+
+            if not TriggerRouter.matches(
+
+                node,
+
+                event,
+
+                username,
+
+            ):
+
                 continue
-            configured_project = cfg.get("project_id")
-            project_id = (
-                configured_project
-                if type(configured_project) is int and configured_project > 0
+
+            payload = TriggerRouter.prepare(
+
+                node,
+
+                event,
+
+            )
+
+            project_id = cfg.get("project_id")
+
+            payload["project_id"] = (
+
+                project_id
+
+                if type(project_id) is int
+
+                and project_id > 0
+
                 else definition.project_id
+
             )
-            matches.append((definition.id, effective_text, project_id))
 
-    if len(matches) > 1:
-        log.warning(
-            "Ambiguous Telegram trigger on bot %s, chat %s: workflow IDs %s",
-            bot.key, chat_id, [match[0] for match in matches],
-        )
-        return None
+            payload["bot_username"] = username
+
+            matches.append((
+
+                TriggerRouter.priority(node),
+
+                definition.id,
+
+                payload,
+
+            ))
+
     if not matches:
+
         return None
-    workflow_id, effective_text, project_id = matches[0]
-    return workflow_id, {
-        "chat_id": chat_id,
-        "text": effective_text,
-        "original_text": text,
-        "message_id": message.get("message_id"),
-        "project_id": project_id,
-    }
 
+    matches.sort(
 
-def _store_updates(
-    queue: sqlite3.Connection, updates: list[dict[str, Any]], bot: BotConfig,
-) -> None:
-    for update in updates:
-        uid = update.get("update_id")
-        if type(uid) is not int:
-            continue
-        message = update.get("message") or update.get("channel_post")
-        selection = _candidate(message, bot) if isinstance(message, dict) else None
-        if selection:
-            workflow_id, event = selection
-            event["update_id"] = uid
-            chat_id = event["chat_id"]
-            status = "pending"
-        else:
-            workflow_id, chat_id, event, status = 0, 0, {}, "ignored"
-        queue.execute(
-            "INSERT OR IGNORE INTO incoming"
-            "(update_id,workflow_id,chat_id,payload_json,state) VALUES (?,?,?,?,?)",
-            (uid, workflow_id, chat_id, json.dumps(event, ensure_ascii=False), status),
+        key=lambda item: item[0],
+
+        reverse=True,
+
+    )
+
+    priority = matches[0][0]
+
+    best = [
+
+        item
+
+        for item in matches
+
+        if item[0] == priority
+
+    ]
+
+    if len(best) != 1:
+
+        log.warning(
+
+            "Ambiguous Telegram event: workflows=%s",
+
+            [item[1] for item in best],
+
         )
-    queue.commit()
+
+        return None
+
+    _, workflow_id, payload = best[0]
+
+    return workflow_id, payload
+
+
+
+def _store_updates(queue, updates, bot):
+
+    try:
+
+        for update in updates:
+
+            if not isinstance(update, dict):
+
+                continue
+
+            uid = update.get("update_id")
+
+            if type(uid) is not int:
+
+                continue
+
+            exists = queue.execute(
+
+                "SELECT 1 FROM incoming "
+
+                "WHERE update_id=?",
+
+                (uid,),
+
+            ).fetchone()
+
+            if exists:
+
+                continue
+
+            # Phase 3: pending conversations always
+            # take precedence over new trigger runs.
+
+            if route_update(queue, update):
+
+                queue.execute(
+
+                    "INSERT OR IGNORE INTO incoming "
+
+                    "(update_id,workflow_id,chat_id,"
+
+                    "payload_json,state) "
+
+                    "VALUES (?,?,?,?,?)",
+
+                    (uid, 0, 0, "{}", "consumed"),
+
+                )
+
+                continue
+
+            event = EventNormalizer.normalize(
+
+                update
+
+            )
+
+            selection = (
+
+                _candidate(event, bot)
+
+                if event is not None
+
+                else None
+
+            )
+
+            if selection:
+
+                workflow_id, event = selection
+
+                chat_id = event["chat_id"]
+
+                state = "pending"
+
+            else:
+
+                workflow_id = 0
+
+                chat_id = 0
+
+                event = {}
+
+                state = "ignored"
+
+            queue.execute(
+
+                "INSERT OR IGNORE INTO incoming "
+
+                "(update_id,workflow_id,chat_id,"
+
+                "payload_json,state) "
+
+                "VALUES (?,?,?,?,?)",
+
+                (
+
+                    uid,
+
+                    workflow_id,
+
+                    chat_id,
+
+                    json.dumps(
+
+                        event,
+
+                        ensure_ascii=False,
+
+                    ),
+
+                    state,
+
+                ),
+
+            )
+
+        queue.commit()
+
+    except Exception:
+
+        queue.rollback()
+
+        raise
 
 
 def _dispatch_pending(
@@ -338,6 +612,154 @@ def _dispatch_pending(
         try:
             event = json.loads(payload_json)
             with SessionLocal() as db:
+
+                # TELEGRAM_PHASE7_DISPATCH_AUTH
+
+                definition = db.get(
+                    WorkflowDefinition,
+                    workflow_id,
+                )
+
+                if definition is None:
+
+                    raise HTTPException(
+                        404,
+                        "Workflow not found",
+                    )
+
+                node = _trigger(definition)
+
+                if node is None:
+
+                    raise HTTPException(
+                        422,
+                        "Telegram trigger unavailable",
+                    )
+
+                cfg = node.get("settings") or {}
+
+                credential_id = cfg.get(
+                    "credential_id"
+                )
+
+                actual_id = (
+
+                    credential_id
+
+                    if type(credential_id) is int
+
+                    and credential_id > 0
+
+                    else None
+
+                )
+
+                if bot.workflow_sources.get(
+
+                    workflow_id
+
+                ) != (
+
+                    definition.user_id,
+
+                    actual_id,
+
+                ):
+
+                    raise HTTPException(
+
+                        403,
+
+                        "Telegram credential changed",
+
+                    )
+
+                if actual_id is not None:
+
+                    from app.services.CredentialService import CredentialService
+
+                    try:
+
+                        current = CredentialService().resolve(
+
+                            db,
+
+                            definition.user_id,
+
+                            actual_id,
+
+                            "telegram",
+
+                        )
+
+                    except Exception:
+
+                        raise HTTPException(
+
+                            403,
+
+                            "Telegram credential unavailable",
+
+                        ) from None
+
+                    if current.get("bot_token") != bot.token:
+
+                        raise HTTPException(
+
+                            403,
+
+                            "Telegram bot token changed",
+
+                        )
+
+                if event.get("event_type") is not None:
+
+                    if not TriggerRouter.matches(
+
+                        node,
+
+                        event,
+
+                        getattr(bot, "username", None),
+
+                    ):
+
+                        raise HTTPException(
+
+                            403,
+
+                            "Telegram event no longer allowed",
+
+                        )
+
+                elif (
+
+                    node["type"] != "core.telegram_trigger"
+
+                    or cfg.get("enabled") is not True
+
+                    or not _allowed_chat(
+
+                        chat_id,
+
+                        cfg.get("allowed_chat_ids"),
+
+                    )
+
+                ):
+
+                    raise HTTPException(
+
+                        403,
+
+                        "Legacy Telegram event no longer allowed",
+
+                    )
+
+                event["trigger_type"] = node["type"]
+
+                event["trigger_node_id"] = node["id"]
+
                 run = launch_external_event(
                     db, workflow_id=workflow_id, origin="telegram",
                     event=event, project_id=event.get("project_id"),
@@ -401,6 +823,9 @@ def _report_completed(queue: sqlite3.Connection, bot: BotConfig) -> None:
 def _poll_bot(
     bot: BotConfig, workers: ThreadPoolExecutor, migrate_legacy: bool,
 ) -> None:
+    # TELEGRAM_PHASE7_BOT_IDENTITY
+    identity = _api(bot.token, "getMe", {})
+    bot.username = (identity or {}).get("username")
     queue = _queue(bot.key, migrate_legacy=migrate_legacy)
     log.info("Telegram polling started: bot=%s workflows=%s", bot.key, list(bot.workflow_sources))
     try:
@@ -413,7 +838,7 @@ def _poll_bot(
                     "offset": int(last) + 1,
                     "timeout": 12,
                     "limit": 50,
-                    "allowed_updates": json.dumps(["message", "channel_post"]),
+                    "allowed_updates": json.dumps(["message", "channel_post", "callback_query", "edited_message", "edited_channel_post"]),
                 })
                 if isinstance(updates, list) and updates:
                     _store_updates(queue, updates, bot)
