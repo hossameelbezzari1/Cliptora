@@ -3,6 +3,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from app.workflows.nodes.core import Project as project_context
+from app.workflows.nodes.publish import PublicationMetadata as publication_metadata
 from app.workflows.engine.Registry import discovered
 from app.workflows.types.TypeRegistry import node_type_catalog
 from app.workflows.engine.Validation import validate_workflow
@@ -19,6 +20,13 @@ def test_project_context_is_discovered_as_an_executable_node():
         item["node_type"] == "core.project_context"
         for item in node_type_catalog()
     )
+
+
+def test_publication_metadata_is_a_separate_executable_node():
+    assert "publish.publication_metadata" in discovered()
+    project_settings = discovered()["core.project_context"].metadata()["settings"]
+    assert "generate_publication_metadata" not in project_settings
+    assert "publication_language" not in project_settings
 
 
 def test_project_orchestration_is_never_cached_or_retried():
@@ -119,6 +127,48 @@ def test_project_node_runs_linked_element_workflow_and_returns_video(monkeypatch
     assert result["linked_workflow"]["run_id"] == 33
     assert result["editor"]["updated_clip_client_id"] == "element-1"
     assert result["video"]["media_id"] == 22
+    assert "metadata" not in result
+
+
+def test_publication_metadata_uses_linked_project_workflow(monkeypatch):
+    run = SimpleNamespace(
+        id=33,
+        user_id=7,
+        workflow_json='[{"id":"narration","type":"audio.edge_tts"}]',
+    )
+
+    class FakeSession:
+        def __enter__(self): return self
+        def __exit__(self, *_args): return None
+        def get(self, model, identifier):
+            assert model is publication_metadata.WorkflowRun
+            return run if identifier == 33 else None
+
+    monkeypatch.setattr(publication_metadata, "SessionLocal", FakeSession)
+    monkeypatch.setattr(
+        publication_metadata,
+        "generate_metadata",
+        lambda **kwargs: {
+            "title": f"Run {kwargs['run_id']}",
+            "description": kwargs["language"],
+        },
+    )
+
+    result = publication_metadata.PublicationMetadataNode().execute_operation(
+        "publish.publication_metadata",
+        {
+            "settings": {"language": "French"},
+            "depends_on": ["project"],
+        },
+        {"project": {"linked_workflow": {"run_id": 33}}},
+        None,
+        Path("storage/workflows/7/42/runs/9"),
+    )
+
+    assert result == {
+        "source_run_id": 33,
+        "metadata": {"title": "Run 33", "description": "French"},
+    }
 
 
 def test_timeline_render_result_reads_current_database_artifact(tmp_path, monkeypatch):

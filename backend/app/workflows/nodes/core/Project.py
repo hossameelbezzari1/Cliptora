@@ -48,8 +48,6 @@ class ProjectNode(Node):
             "settings": {
                 "project_id": 0,
                 "element_id": "",
-                "generate_publication_metadata": False,
-                "publication_language": "Arabic",
             },
             "input_types": [],
             "output_types": ["json"],
@@ -76,20 +74,6 @@ class ProjectNode(Node):
                 "title": "Project",
                 "default": 0,
                 "description": "Choose one of your CLIPTORA projects.",
-            },
-            "generate_publication_metadata": {
-                "type": "boolean",
-                "title": "Generate AI Publication Metadata",
-                "default": False,
-                "description": (
-                    "Generate publication metadata "
-                    "from the linked workflow narration."
-                ),
-            },
-            "publication_language": {
-                "type": "string",
-                "title": "Publication Language",
-                "default": "Arabic",
             },
             "element_id": {
                 "type": "string",
@@ -245,10 +229,6 @@ class ProjectNode(Node):
             if media is None:
                 raise ValueError("Rendered editor media was not found")
 
-            linked_nodes = json.loads(
-                completed.workflow_json
-            )
-
             result = {
                 "project": project_data,
                 "element": element,
@@ -269,25 +249,5 @@ class ProjectNode(Node):
                 "video_path": media.disk_path,
             }
 
-
-        if settings.get(
-            "generate_publication_metadata",
-            False,
-        ):
-
-            from app.workflows.nodes.publish.PublicationMetadata import (
-                generate_metadata,
-            )
-
-            result["metadata"] = generate_metadata(
-                run_id=child_run.id,
-                nodes=linked_nodes,
-                language=str(
-                    settings.get(
-                        "publication_language",
-                        "Arabic",
-                    )
-                ),
-            )
 
         return result

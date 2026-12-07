@@ -6,6 +6,7 @@ import {
 import { useEditor, MIN_CLIP } from '../../../stores/editorStore'
 import type { Project } from '../../../types'
 import type { PreviewTool } from '../preview/previewGeometry'
+import { ProjectConfigActions } from './ProjectConfigActions'
 
 const tools: { id:PreviewTool; label:string; icon:typeof Move }[] = [
   {id:'select',label:'Select',icon:MousePointer2},
@@ -50,6 +51,7 @@ export function EditorToolbar({onSave,project}:{onSave:()=>void;project:Project}
    </div>
    <button type="button" disabled={!canCut} aria-label="Cut selected clip at playhead" title="Cut / Split selected clip at playhead" onClick={()=>{if(selected)useEditor.getState().splitClip(selected.clip.client_id,playhead)}} className="flex shrink-0 items-center gap-1 rounded-md px-2 py-1.5 text-[11px] text-cl-muted dark:text-cl-dark-muted hover:bg-cl-panel-2 dark:hover:bg-cl-dark-panel-2 hover:text-gray-900 dark:hover:text-white"><Scissors size={15}/>Cut</button>
    <span className="ml-auto hidden shrink-0 text-[10px] tabular-nums text-cl-muted dark:text-cl-dark-muted xl:block">{project.width}×{project.height}</span>
+   <ProjectConfigActions project={project}/>
    <button onClick={onSave} title="Save" aria-label="Save project" className="shrink-0 rounded-md p-1.5 hover:bg-cl-panel-2 dark:hover:bg-cl-dark-panel-2"><Save size={17}/></button>
    <button disabled title="FFmpeg export is not implemented" className="flex shrink-0 items-center gap-1 rounded-md bg-white dark:bg-cl-dark-panel px-2 py-1.5 text-[11px] font-bold text-gray-900 dark:text-white"><Download size={14}/><span className="hidden 2xl:inline">Export soon</span></button>
  </div>

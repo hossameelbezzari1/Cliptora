@@ -8,8 +8,153 @@ import sys
 from pathlib import Path
 from typing import Any
 
+from app.core.Database import SessionLocal
+from app.models import WorkflowRun
+from app.workflows.engine.InputResolver import resolve_input_path
+from app.workflows.engine.Node import Node
+
 
 ROOT = Path(__file__).resolve().parents[4]
+
+
+class PublicationMetadataNode(Node):
+    family = "publication_metadata"
+    group = "Publish"
+    icon = "lucide:wand-sparkles"
+
+    operations = {
+        "publish.publication_metadata": {
+            "label": "AI Publication Metadata",
+            "icon": "lucide:wand-sparkles",
+            "description": (
+                "Generate title, description, tags, hashtags, and thumbnail "
+                "guidance from workflow narration or a transcript."
+            ),
+            "settings": {
+                "language": "Arabic",
+                "run_id_path": "",
+            },
+            "input_types": ["json"],
+            "output_types": ["json"],
+            "output_contract": {
+                "type": "object",
+                "required": ["metadata", "source_run_id"],
+                "properties": {
+                    "source_run_id": {"type": "integer"},
+                    "metadata": {
+                        "type": "object",
+                        "required": ["title", "description"],
+                        "properties": {
+                            "title": {"type": "string"},
+                            "description": {"type": "string"},
+                        },
+                    },
+                },
+            },
+        }
+    }
+
+    parameter_fields = {
+        "publish.publication_metadata": {
+            "language": {
+                "type": "string",
+                "title": "Publication Language",
+                "default": "Arabic",
+                "description": "Language used for the generated metadata.",
+            },
+            "run_id_path": {
+                "type": "string",
+                "title": "Source Run",
+                "widget": "upstream",
+                "accepts": ["json"],
+                "description": (
+                    "Optional workflow run ID. Connect a Project node to use "
+                    "its linked workflow automatically."
+                ),
+            },
+        }
+    }
+
+    @staticmethod
+    def _source_run_id(
+        node: dict[str, Any],
+        outputs: dict[str, Any],
+        workdir: Path,
+    ) -> int:
+        settings = node.get("settings") or {}
+        configured_path = str(settings.get("run_id_path") or "").strip()
+
+        if configured_path:
+            value = resolve_input_path(outputs, configured_path)
+            if type(value) is not int or value < 1:
+                raise ValueError("Source Run must resolve to a workflow run ID")
+            return value
+
+        candidates: set[int] = set()
+        for dependency_id in node.get("depends_on") or []:
+            output = outputs.get(dependency_id)
+            if not isinstance(output, dict):
+                continue
+
+            linked = output.get("linked_workflow")
+            if isinstance(linked, dict):
+                run_id = linked.get("run_id")
+                if type(run_id) is int and run_id > 0:
+                    candidates.add(run_id)
+
+            run_id = output.get("run_id")
+            if type(run_id) is int and run_id > 0:
+                candidates.add(run_id)
+
+        if len(candidates) > 1:
+            raise ValueError(
+                "Multiple connected workflow runs found. Select Source Run."
+            )
+        if candidates:
+            return candidates.pop()
+
+        try:
+            run_id = int(workdir.name)
+        except (TypeError, ValueError) as exc:
+            raise ValueError("AI Publication Metadata requires a workflow run") from exc
+        if run_id < 1:
+            raise ValueError("AI Publication Metadata requires a workflow run")
+        return run_id
+
+    def execute_operation(
+        self,
+        operation: str,
+        node: dict[str, Any],
+        outputs: dict[str, Any],
+        source: Path | None,
+        workdir: Path,
+    ) -> dict[str, Any]:
+        run_id = self._source_run_id(node, outputs, workdir)
+
+        from app.workflows.nodes.core.Project import workspace_identity
+        owner_id, _project_id = workspace_identity(workdir)
+
+        with SessionLocal() as db:
+            run = db.get(WorkflowRun, run_id)
+            if run is None or run.user_id != owner_id:
+                raise ValueError("Source workflow run was not found")
+            try:
+                nodes = json.loads(run.workflow_json)
+            except (TypeError, json.JSONDecodeError) as exc:
+                raise ValueError("Source workflow run has an invalid definition") from exc
+
+        if not isinstance(nodes, list):
+            raise ValueError("Source workflow run has an invalid definition")
+
+        language = str((node.get("settings") or {}).get("language") or "Arabic")
+        return {
+            "source_run_id": run_id,
+            "metadata": generate_metadata(
+                run_id=run_id,
+                nodes=nodes,
+                language=language,
+            ),
+        }
 
 
 SYSTEM_PROMPT = """
