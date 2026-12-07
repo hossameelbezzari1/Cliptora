@@ -79,6 +79,6 @@ __pycache__/
 
 /storage/browser-profiles/
 
-content.txt/backups/
+/backups/
 *.bak
 /content.txt
