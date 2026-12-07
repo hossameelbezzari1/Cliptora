@@ -78,3 +78,7 @@ __pycache__/
 /storage/pickle/
 
 /storage/browser-profiles/
+
+content.txt/backups/
+*.bak
+/content.txt
