@@ -1,46 +1,108 @@
+
 import {
+    useEffect,
     useId,
+    useLayoutEffect,
     useMemo,
     useRef,
     useState,
+    type CSSProperties,
+    type KeyboardEvent,
+    type ReactNode,
 } from 'react'
 
 import {
+    AlertCircle,
     Braces,
     Check,
+    Code2,
     Copy,
-    AlertCircle,
+    ListOrdered,
+    Maximize2,
+    Minimize2,
+    Pencil,
+    WrapText,
 } from 'lucide-react'
 
-type JsonEditorProps = {
+export type JsonEditorProps = {
     label?: string
     value: string
     onChange: (value: string) => void
+
     rows?: number
+    height?: number
+    minHeight?: number
+    maxHeight?: number
+
     disabled?: boolean
     readOnly?: boolean
+
     description?: string
     className?: string
+    language?: string
+    placeholder?: string
+
+    fontSize?: number
+    lineHeight?: number
+    tabSize?: number
+
+    wordWrap?: boolean
+    autoIndent?: boolean
+
+    showHeader?: boolean
+    showLanguage?: boolean
+    showCopy?: boolean
+    showEdit?: boolean
+    showFormat?: boolean
+    showWordWrap?: boolean
+    showExpand?: boolean
+    showLineNumbers?: boolean
+    showLineNumbersToggle?: boolean
+    showValidation?: boolean
+
+    onWordWrapChange?: (enabled: boolean) => void
+
+    onValidationChange?: (
+        valid: boolean,
+        message: string,
+    ) => void
 }
 
 const iconButton = `
-  inline-flex h-6 w-6 shrink-0
-  items-center justify-center
-  rounded-md
-  text-gray-500
-  dark:text-gray-400
-  hover:bg-gray-500/10
-  hover:text-violet-600
-  dark:hover:text-violet-300
-  disabled:opacity-40
-  disabled:cursor-not-allowed
+    inline-flex size-8 shrink-0
+    items-center justify-center
+    rounded-lg
+
+    text-[#252525]
+    dark:text-[#dedede]
+
+    transition-colors duration-150
+
+    hover:bg-black/[0.07]
+    dark:hover:bg-white/[0.08]
+
+    active:bg-black/[0.12]
+    dark:active:bg-white/[0.12]
+
+    focus-visible:outline
+    focus-visible:outline-2
+    focus-visible:outline-violet-400
+
+    disabled:cursor-not-allowed
+    disabled:opacity-30
+`
+
+const activeButton = `
+    bg-black/[0.08]
+    dark:bg-white/[0.10]
 `
 
 const tokenPattern =
-    /("(?:\\.|[^"\\])*")(\s*:)?|(-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)|\b(true|false|null)\b/g
+    /("(?:\\.|[^"\\])*")([ \t]*:)?|(-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)|\b(true|false|null)\b/g
 
-function highlightJson(source: string) {
-    const tokens = []
+function highlightJson(source: string): ReactNode[] {
+    const tokens: ReactNode[] = []
+
     let cursor = 0
 
     const regex = new RegExp(
@@ -61,20 +123,20 @@ function highlightJson(source: string) {
 
         const color = match[1]
             ? match[2]
-                ? 'text-rose-600 dark:text-[#f0a0a0]'
-                : 'text-blue-700 dark:text-[#9dc4ff]'
+                ? 'text-[#a15c00] dark:text-[#e5b567]'
+                : 'text-[#267d37] dark:text-[#a8d8a0]'
             : match[3]
-                ? 'text-emerald-700 dark:text-[#a8d8a0]'
-                : 'text-violet-600 dark:text-violet-300'
+                ? 'text-[#2457a6] dark:text-[#9dc4ff]'
+                : 'text-[#6842b8] dark:text-[#c4a0ff]'
 
         tokens.push(
-            <span
-                key={`token-${index}`}
-                className={color}
-            >
-                {match[1] || match[0]}
+            <span key={`token-${index}`}>
+                <span className={color}>
+                    {match[1] || match[0]}
+                </span>
+
                 {match[2] && (
-                    <span className="text-gray-700 dark:text-gray-300">
+                    <span className="text-[#242424] dark:text-[#dedede]">
                         {match[2]}
                     </span>
                 )}
@@ -95,15 +157,102 @@ function highlightJson(source: string) {
     return tokens
 }
 
+function validateJson(value: string) {
+    if (!value.trim()) {
+        return {
+            valid: false,
+            message: 'JSON is empty.',
+        }
+    }
+
+    try {
+        JSON.parse(value)
+
+        return {
+            valid: true,
+            message: '',
+        }
+    } catch (error) {
+        return {
+            valid: false,
+            message:
+                error instanceof Error
+                    ? error.message
+                    : 'Invalid JSON.',
+        }
+    }
+}
+
+function ToolbarButton({
+    title,
+    children,
+    onClick,
+    disabled = false,
+    active,
+}: {
+    title: string
+    children: ReactNode
+    onClick: () => void
+    disabled?: boolean
+    active?: boolean
+}) {
+    return (
+        <button
+            type="button"
+            title={title}
+            aria-label={title}
+            aria-pressed={active}
+            disabled={disabled}
+            onClick={onClick}
+            className={`
+                ${iconButton}
+                ${active ? activeButton : ''}
+            `}
+        >
+            {children}
+        </button>
+    )
+}
+
 export function JsonEditor({
     label,
     value,
     onChange,
-    rows = 3,
+
+    rows = 6,
+    height,
+    minHeight = 100,
+    maxHeight = 600,
+
     disabled = false,
     readOnly = false,
+
     description,
     className = '',
+
+    language = 'JSON',
+    placeholder = 'Enter JSON...',
+
+    fontSize = 12,
+    lineHeight,
+    tabSize = 2,
+
+    wordWrap = false,
+    autoIndent = true,
+
+    showHeader = true,
+    showLanguage = true,
+    showCopy = true,
+    showEdit = true,
+    showFormat = true,
+    showWordWrap = true,
+    showExpand = true,
+    showLineNumbers = false,
+    showLineNumbersToggle = false,
+    showValidation = true,
+
+    onWordWrapChange,
+    onValidationChange,
 }: JsonEditorProps) {
     const id = useId()
 
@@ -113,8 +262,10 @@ export function JsonEditor({
     const highlightRef =
         useRef<HTMLPreElement>(null)
 
-    const lineNumbersRef =
-        useRef<HTMLDivElement>(null)
+    const copyTimer =
+        useRef<ReturnType<typeof setTimeout> | null>(
+            null,
+        )
 
     const [copied, setCopied] =
         useState(false)
@@ -122,90 +273,243 @@ export function JsonEditor({
     const [feedback, setFeedback] =
         useState('')
 
-    const validation = useMemo(() => {
-        if (!value.trim()) {
-            return {
-                valid: false,
-                message: 'JSON is empty',
-            }
-        }
+    const [focused, setFocused] =
+        useState(false)
 
-        try {
-            JSON.parse(value)
+    const [wrap, setWrap] =
+        useState(wordWrap)
 
-            return {
-                valid: true,
-                message: '',
-            }
-        } catch (error) {
-            return {
-                valid: false,
-                message:
-                    error instanceof Error
-                        ? error.message
-                        : 'Invalid JSON',
-            }
-        }
-    }, [value])
+    const [expanded, setExpanded] =
+        useState(false)
 
-    const highlighted = useMemo(
-        () => highlightJson(value),
-        [value],
+    const [lineNumbers, setLineNumbers] =
+        useState(showLineNumbers)
+
+    const [viewport, setViewport] = useState<{
+        width: number
+        height: number
+    } | null>(null)
+
+    const locked = disabled || readOnly
+
+    const safeTabSize = Math.max(
+        1,
+        Math.min(8, Math.floor(tabSize) || 2),
     )
+
+    const actualLineHeight =
+        lineHeight ?? Math.ceil(fontSize * 1.65)
 
     const lines = useMemo(
         () => value.split('\n'),
         [value],
     )
 
-    const syncScroll = () => {
+    const highlightedLines = useMemo(
+        () => lines.map(highlightJson),
+        [lines],
+    )
+
+    const validation = useMemo(
+        () => validateJson(value),
+        [value],
+    )
+
+    const gutterWidth = lineNumbers
+        ? Math.max(
+            36,
+            String(lines.length).length * fontSize * 0.65 + 18,
+        )
+        : 0
+
+    const editorHeight = expanded
+        ? 'min(70dvh, 900px)'
+        : Math.min(
+            maxHeight,
+            Math.max(
+                minHeight,
+                height ??
+                    Math.max(rows, lines.length) *
+                        actualLineHeight +
+                        24,
+            ),
+        )
+
+    const typography: CSSProperties = {
+        fontSize,
+        lineHeight: `${actualLineHeight}px`,
+        tabSize: safeTabSize,
+
+        fontFamily:
+            'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace',
+
+        fontWeight: 400,
+        letterSpacing: 0,
+        fontVariantLigatures: 'none',
+
+        paddingTop: 12,
+        paddingBottom: 12,
+        paddingRight: 16,
+        paddingLeft: 16 + gutterWidth,
+
+        whiteSpace: wrap ? 'pre-wrap' : 'pre',
+
+        overflowWrap: wrap
+            ? 'anywhere'
+            : 'normal',
+
+        wordBreak: 'normal',
+        textAlign: 'left',
+    }
+
+    const sharedEditorClass = `
+        m-0 box-border border-0
+        absolute left-0 top-0
+        min-w-0 rounded-none
+        tracking-normal
+    `
+
+    useEffect(() => {
+        setWrap(wordWrap)
+    }, [wordWrap])
+
+    useEffect(() => {
+        setLineNumbers(showLineNumbers)
+    }, [showLineNumbers])
+
+    useEffect(() => {
+        setCopied(false)
+        setFeedback('')
+    }, [value])
+
+    useEffect(() => {
+        onValidationChange?.(
+            validation.valid,
+            validation.message,
+        )
+    }, [
+        validation.valid,
+        validation.message,
+        onValidationChange,
+    ])
+
+    useEffect(() => {
+        return () => {
+            if (copyTimer.current) {
+                clearTimeout(copyTimer.current)
+            }
+        }
+    }, [])
+
+    function syncScroll() {
+        const textarea = textareaRef.current
+        const highlight = highlightRef.current
+
+        if (!textarea || !highlight) return
+
+        highlight.scrollTop =
+            textarea.scrollTop
+
+        highlight.scrollLeft =
+            textarea.scrollLeft
+    }
+
+    /*
+     * Keep the highlighted layer aligned with the
+     * real textarea, including scrollbar dimensions.
+     */
+
+    useLayoutEffect(() => {
         const textarea = textareaRef.current
 
         if (!textarea) return
 
-        if (highlightRef.current) {
-            highlightRef.current.scrollTop =
-                textarea.scrollTop
+        const measure = () => {
+            const nextWidth = textarea.clientWidth
+            const nextHeight = textarea.clientHeight
 
-            highlightRef.current.scrollLeft =
-                textarea.scrollLeft
+            setViewport(previous => {
+                if (
+                    previous?.width === nextWidth &&
+                    previous?.height === nextHeight
+                ) {
+                    return previous
+                }
+
+                return {
+                    width: nextWidth,
+                    height: nextHeight,
+                }
+            })
         }
 
-        if (lineNumbersRef.current) {
-            lineNumbersRef.current.scrollTop =
-                textarea.scrollTop
+        measure()
+
+        const observer =
+            new ResizeObserver(measure)
+
+        observer.observe(textarea)
+
+        return () => observer.disconnect()
+    }, [
+        value,
+        wrap,
+        expanded,
+        editorHeight,
+        lineNumbers,
+    ])
+
+    useLayoutEffect(() => {
+        syncScroll()
+    }, [value, viewport, wrap, expanded])
+
+    function updateValue(next: string) {
+        if (locked) return
+
+        onChange(next)
+        setCopied(false)
+        setFeedback('')
+    }
+
+    function toggleWordWrap() {
+        const next = !wrap
+
+        setWrap(next)
+        onWordWrapChange?.(next)
+
+        if (textareaRef.current && next) {
+            textareaRef.current.scrollLeft = 0
         }
     }
 
     function formatJson() {
-        if (
-            disabled ||
-            readOnly ||
-            !validation.valid
-        ) {
+        if (locked || !validation.valid) {
             return
         }
 
-        onChange(
+        updateValue(
             JSON.stringify(
                 JSON.parse(value),
                 null,
-                2,
+                safeTabSize,
             ),
         )
-
-        setFeedback('')
-        setCopied(false)
     }
 
     async function copyJson() {
         try {
-            await navigator.clipboard.writeText(
-                value,
-            )
+            await navigator.clipboard.writeText(value)
 
             setCopied(true)
             setFeedback('')
+
+            if (copyTimer.current) {
+                clearTimeout(copyTimer.current)
+            }
+
+            copyTimer.current = setTimeout(() => {
+                setCopied(false)
+            }, 1800)
         } catch {
             setCopied(false)
 
@@ -215,236 +519,607 @@ export function JsonEditor({
         }
     }
 
-    const editorTypography = `
-    m-0 border-0
-    font-mono
-    text-[11px]
-    leading-[18px]
-    tracking-normal
-    [tab-size:2]
-    whitespace-pre
-    [overflow-wrap:normal]
-    [word-break:normal]
-  `
+    function replaceSelection(
+        textarea: HTMLTextAreaElement,
+        replacement: string,
+        cursorOffset = replacement.length,
+    ) {
+        const start = textarea.selectionStart
+        const end = textarea.selectionEnd
+
+        const next =
+            value.slice(0, start) +
+            replacement +
+            value.slice(end)
+
+        updateValue(next)
+
+        requestAnimationFrame(() => {
+            textarea.setSelectionRange(
+                start + cursorOffset,
+                start + cursorOffset,
+            )
+
+            syncScroll()
+        })
+    }
+
+    function handleKeyDown(
+        event: KeyboardEvent<HTMLTextAreaElement>,
+    ) {
+        // Prevent workflow shortcuts from
+        // interfering with code editing.
+
+        event.stopPropagation()
+
+        if (locked) return
+
+        const textarea = event.currentTarget
+
+        const start = textarea.selectionStart
+        const end = textarea.selectionEnd
+
+        const indent = ' '.repeat(safeTabSize)
+
+        // Format: Shift + Alt + F
+
+        if (
+            event.shiftKey &&
+            event.altKey &&
+            event.key.toLowerCase() === 'f'
+        ) {
+            event.preventDefault()
+            formatJson()
+            return
+        }
+
+        // Toggle word wrap: Alt + Z
+
+        if (
+            event.altKey &&
+            !event.ctrlKey &&
+            !event.metaKey &&
+            event.key.toLowerCase() === 'z'
+        ) {
+            event.preventDefault()
+            toggleWordWrap()
+            return
+        }
+
+        // Tab indentation
+
+        if (
+            event.key === 'Tab' &&
+            !event.shiftKey &&
+            !event.ctrlKey &&
+            !event.metaKey &&
+            !event.altKey
+        ) {
+            event.preventDefault()
+
+            replaceSelection(
+                textarea,
+                indent + value.slice(start, end),
+            )
+
+            return
+        }
+
+        // Automatic indentation
+
+        if (
+            autoIndent &&
+            event.key === 'Enter' &&
+            !event.ctrlKey &&
+            !event.metaKey &&
+            !event.altKey
+        ) {
+            event.preventDefault()
+
+            const before = value.slice(0, start)
+            const after = value.slice(end)
+
+            const currentLine =
+                before.split('\n').at(-1) ?? ''
+
+            const currentIndent =
+                currentLine.match(/^[ \t]*/)?.[0] ?? ''
+
+            const previous =
+                before.trimEnd().slice(-1)
+
+            const next =
+                after.trimStart().slice(0, 1)
+
+            const opensBlock =
+                previous === '{' ||
+                previous === '['
+
+            const closesBlock =
+                (previous === '{' && next === '}') ||
+                (previous === '[' && next === ']')
+
+            const nextIndent =
+                currentIndent +
+                (opensBlock ? indent : '')
+
+            if (opensBlock && closesBlock) {
+                const replacement =
+                    '\n' +
+                    nextIndent +
+                    '\n' +
+                    currentIndent
+
+                replaceSelection(
+                    textarea,
+                    replacement,
+                    nextIndent.length + 1,
+                )
+            } else {
+                replaceSelection(
+                    textarea,
+                    '\n' + nextIndent,
+                )
+            }
+        }
+    }
+
+    const validationMessage =
+        feedback ||
+        (
+            showValidation &&
+            value.trim() &&
+            !validation.valid
+                ? validation.message
+                : ''
+        )
 
     return (
-        <div className={`min-w-0 space-y-1 ${className}`}>
+        <div
+            className={`
+                min-w-0 space-y-1.5
+                ${className}
+            `}
+        >
+            {/* Optional external label */}
 
-            {/* Header */}
-
-            <div className="flex h-6 min-w-0 items-center gap-1">
-
-                {label && (
-                    <label
-                        htmlFor={id}
-                        title={description ?? label}
-                        className="
-              min-w-0 flex-1 truncate
-              text-[11px]
-              font-medium
-              text-gray-600
-              dark:text-gray-300
-            "
-                    >
-                        {label}
-                    </label>
-                )}
-
-                {!label && <div className="flex-1" />}
-
-                {value.trim() && !validation.valid && (
-                    <span
-                        title={validation.message}
-                        className="text-rose-500"
-                    >
-                        <AlertCircle size={12} />
-                    </span>
-                )}
-
-                <button
-                    type="button"
-                    title="Format JSON"
-                    aria-label="Format JSON"
-                    disabled={
-                        disabled ||
-                        readOnly ||
-                        !validation.valid
-                    }
-                    onClick={formatJson}
-                    className={iconButton}
+            {label && (
+                <label
+                    htmlFor={id}
+                    title={description ?? label}
+                    className="
+                        block text-[11px] font-medium
+                        text-gray-600
+                        dark:text-gray-300
+                    "
                 >
-                    <Braces size={14} />
-                </button>
+                    {label}
+                </label>
+            )}
 
-                <button
-                    type="button"
-                    title={copied ? 'Copied' : 'Copy JSON'}
-                    aria-label="Copy JSON"
-                    disabled={!value}
-                    onClick={() => void copyJson()}
-                    className={iconButton}
-                >
-                    {copied
-                        ? <Check size={13} className="text-emerald-500" />
-                        : <Copy size={13} />
-                    }
-                </button>
-
-            </div>
-
-            {/* Editor */}
+            {/* Code block container */}
 
             <div
                 className={`
-          flex min-w-0 overflow-hidden
-          rounded-md border
+                    relative min-w-0
+                    overflow-hidden
+                    rounded-2xl border
 
-          ${value.trim() && !validation.valid
-                        ? 'border-rose-500/50'
-                        : 'border-gray-300/70 dark:border-white/10'
+                    bg-[#e6e6e6]
+                    dark:bg-[#242424]
+
+                    transition-colors duration-150
+
+                    ${
+                        focused
+                            ? `
+                                border-black/20
+                                dark:border-white/20
+                            `
+                            : `
+                                border-[#d5d5d5]
+                                dark:border-white/10
+                            `
                     }
 
-          bg-gray-500/[0.025]
-          dark:bg-black/15
-
-          focus-within:border-violet-500/70
-          transition-colors
-
-          ${disabled ? 'opacity-50' : ''}
-        `}
+                    ${disabled ? 'opacity-50' : ''}
+                `}
+                onPointerDown={event =>
+                    event.stopPropagation()
+                }
+                onDoubleClick={event =>
+                    event.stopPropagation()
+                }
             >
+                {/* Unified header */}
 
-                {/* Line numbers */}
+                {showHeader && (
+                    <div
+                        role="toolbar"
+                        aria-label="JSON editor actions"
+                        className="
+                            flex min-h-11 min-w-0
+                            flex-wrap items-center
+                            gap-1 px-2.5 py-1.5
+                        "
+                    >
+                        {/* Edit */}
+
+                        {showEdit && !locked && (
+                            <ToolbarButton
+                                title="Edit JSON"
+                                active={focused}
+                                onClick={() => {
+                                    textareaRef.current?.focus()
+                                }}
+                            >
+                                <Pencil
+                                    size={16}
+                                    strokeWidth={1.9}
+                                />
+                            </ToolbarButton>
+                        )}
+
+                        {/* Copy */}
+
+                        {showCopy && (
+                            <ToolbarButton
+                                title={
+                                    copied
+                                        ? 'Copied!'
+                                        : 'Copy code'
+                                }
+                                disabled={!value}
+                                onClick={() =>
+                                    void copyJson()
+                                }
+                            >
+                                {copied ? (
+                                    <Check
+                                        size={18}
+                                        strokeWidth={2}
+                                        className="text-emerald-600 dark:text-emerald-400"
+                                    />
+                                ) : (
+                                    <Copy
+                                        size={18}
+                                        strokeWidth={1.8}
+                                    />
+                                )}
+                            </ToolbarButton>
+                        )}
+
+                        {/* Word wrap */}
+
+                        {showWordWrap && (
+                            <ToolbarButton
+                                title={
+                                    wrap
+                                        ? 'Disable word wrap (Alt + Z)'
+                                        : 'Enable word wrap (Alt + Z)'
+                                }
+                                active={wrap}
+                                onClick={toggleWordWrap}
+                            >
+                                <WrapText
+                                    size={18}
+                                    strokeWidth={1.8}
+                                />
+                            </ToolbarButton>
+                        )}
+
+                        {/* Format */}
+
+                        {showFormat && !locked && (
+                            <ToolbarButton
+                                title="Format JSON (Shift + Alt + F)"
+                                disabled={!validation.valid}
+                                onClick={formatJson}
+                            >
+                                <Braces
+                                    size={18}
+                                    strokeWidth={1.8}
+                                />
+                            </ToolbarButton>
+                        )}
+
+                        {/* Toggle line numbers */}
+
+                        {showLineNumbersToggle && (
+                            <ToolbarButton
+                                title={
+                                    lineNumbers
+                                        ? 'Hide line numbers'
+                                        : 'Show line numbers'
+                                }
+                                active={lineNumbers}
+                                onClick={() =>
+                                    setLineNumbers(current => !current)
+                                }
+                            >
+                                <ListOrdered
+                                    size={17}
+                                    strokeWidth={1.8}
+                                />
+                            </ToolbarButton>
+                        )}
+
+                        {/* Expand / Restore */}
+
+                        {showExpand && (
+                            <ToolbarButton
+                                title={
+                                    expanded
+                                        ? 'Restore editor size'
+                                        : 'Expand editor'
+                                }
+                                active={expanded}
+                                onClick={() =>
+                                    setExpanded(current => !current)
+                                }
+                            >
+                                {expanded ? (
+                                    <Minimize2
+                                        size={17}
+                                        strokeWidth={1.8}
+                                    />
+                                ) : (
+                                    <Maximize2
+                                        size={17}
+                                        strokeWidth={1.8}
+                                    />
+                                )}
+                            </ToolbarButton>
+                        )}
+
+                        {/* Header feedback */}
+
+                        {validationMessage && (
+                            <span
+                                role={feedback ? 'status' : 'alert'}
+                                title={validationMessage}
+                                className="
+                                    flex min-w-0 flex-1
+                                    items-center gap-1.5
+                                    px-1
+
+                                    text-[10px]
+                                    text-rose-600
+                                    dark:text-rose-400
+                                "
+                            >
+                                <AlertCircle
+                                    size={14}
+                                    className="shrink-0"
+                                />
+
+                                <span
+                                    className="
+                                        hidden truncate
+                                        sm:inline
+                                    "
+                                >
+                                    {validationMessage}
+                                </span>
+
+                                <span className="sr-only">
+                                    {validationMessage}
+                                </span>
+                            </span>
+                        )}
+
+                        {!validationMessage && (
+                            <div className="flex-1" />
+                        )}
+
+                        {/* Language indicator */}
+
+                        {showLanguage && (
+                            <div
+                                className="
+                                    ml-auto flex shrink-0
+                                    items-center gap-2
+                                    px-2
+
+                                    text-[12px]
+                                    font-medium
+
+                                    text-[#242424]
+                                    dark:text-[#e5e5e5]
+                                "
+                            >
+                                <span>
+                                    {language}
+                                </span>
+
+                                <Code2
+                                    size={18}
+                                    strokeWidth={2}
+                                />
+                            </div>
+                        )}
+                    </div>
+                )}
+
+                {/* Editor body */}
 
                 <div
-                    ref={lineNumbersRef}
-                    aria-hidden="true"
                     className="
-            w-8 shrink-0
-            overflow-hidden
-            border-r border-gray-300/40
-            dark:border-white/[0.06]
-            bg-gray-500/[0.035]
-            py-1.5 pr-2
-            text-right
-            font-mono
-            text-[10px]
-            leading-[18px]
-            tabular-nums
-            text-gray-400
-            dark:text-gray-500
-          "
+                        relative min-w-0
+                        overflow-hidden
+                    "
                     style={{
-                        height: rows * 18 + 24,
+                        height: editorHeight,
                     }}
                 >
-                    {lines.map((_, index) => (
-                        <div key={index}>
-                            {index + 1}
-                        </div>
-                    ))}
-                </div>
-
-                {/* Text and highlighting */}
-
-                <div
-                    className="relative min-w-0 flex-1"
-                    style={{
-                        height: rows * 18 + 24,
-                    }}
-                >
+                    {/* Highlighted code layer */}
 
                     <pre
                         ref={highlightRef}
                         aria-hidden="true"
                         className={`
-              ${editorTypography}
-              pointer-events-none
-              absolute inset-0
-              overflow-hidden
-              px-2 py-1.5
-              text-gray-800
-              dark:text-gray-200
-            `}
+                            ${sharedEditorClass}
+
+                            pointer-events-none
+                            overflow-hidden
+
+                            text-[#202020]
+                            dark:text-[#dedede]
+                        `}
+                        style={{
+                            ...typography,
+
+                            width:
+                                viewport?.width ??
+                                '100%',
+
+                            height:
+                                viewport?.height ??
+                                '100%',
+                        }}
                     >
-                        {highlighted}
-                        {'\n'}
+                        {highlightedLines.map(
+                            (line, index) => (
+                                <span
+                                    key={index}
+                                    className="
+                                        relative block
+                                    "
+                                    style={{
+                                        minHeight:
+                                            actualLineHeight,
+                                    }}
+                                >
+                                    {lineNumbers && (
+                                        <span
+                                            className="
+                                                pointer-events-none
+                                                absolute top-0
+
+                                                select-none
+                                                text-right
+                                                tabular-nums
+
+                                                text-[#999]
+                                                dark:text-[#737373]
+                                            "
+                                            style={{
+                                                left: -gutterWidth,
+                                                width: gutterWidth - 10,
+                                            }}
+                                        >
+                                            {index + 1}
+                                        </span>
+                                    )}
+
+                                    {line.length
+                                        ? line
+                                        : '\u200b'}
+                                </span>
+                            ),
+                        )}
                     </pre>
+
+                    {/* Actual editable textarea */}
 
                     <textarea
                         ref={textareaRef}
                         id={id}
-                        aria-label={label ?? 'JSON editor'}
-                        aria-invalid={!validation.valid}
+
+                        aria-label={
+                            label ?? 'JSON editor'
+                        }
+
+                        aria-invalid={
+                            !validation.valid
+                        }
+
+                        aria-describedby={
+                            description
+                                ? `${id}-description`
+                                : undefined
+                        }
+
                         value={value}
+
                         disabled={disabled}
                         readOnly={readOnly}
-                        rows={rows}
-                        wrap="off"
+
+                        placeholder={placeholder}
+
                         spellCheck={false}
                         autoComplete="off"
                         autoCapitalize="off"
+
+                        wrap={wrap ? 'soft' : 'off'}
+                        dir="ltr"
+
+                        onFocus={() =>
+                            setFocused(true)
+                        }
+
+                        onBlur={() =>
+                            setFocused(false)
+                        }
+
                         onScroll={syncScroll}
-                        onChange={event => {
-                            onChange(event.target.value)
-                            setCopied(false)
-                            setFeedback('')
-                        }}
+                        onKeyDown={handleKeyDown}
+
+                        onChange={event =>
+                            updateValue(
+                                event.target.value,
+                            )
+                        }
+
+                        style={typography}
+
                         className={`
-              ${editorTypography}
+                            ${sharedEditorClass}
 
-              absolute inset-0
-              h-full w-full
-              resize-none overflow-auto
+                            h-full w-full
+                            resize-none
 
-              bg-transparent
+                            bg-transparent
+                            text-transparent
 
-              px-2 py-1.5
+                            caret-[#202020]
+                            dark:caret-white
 
-              text-transparent
+                            outline-none
 
-              caret-gray-900
-              dark:caret-white
+                            placeholder:text-[#999]
+                            dark:placeholder:text-[#737373]
 
-              outline-none
+                            selection:bg-blue-500/20
 
-              selection:bg-violet-500/20
+                            overflow-y-auto
 
-              [scrollbar-width:thin]
-              [scrollbar-color:var(--cl-scrollbar-thumb,#9ca3af)_transparent]
+                            ${
+                                wrap
+                                    ? 'overflow-x-hidden'
+                                    : 'overflow-x-auto'
+                            }
 
-              disabled:cursor-not-allowed
-            `}
+                            [scrollbar-width:thin]
+
+                            [scrollbar-color:var(--cl-scrollbar-thumb,#a3a3a3)_transparent]
+
+                            disabled:cursor-not-allowed
+                        `}
                     />
-
                 </div>
-
             </div>
 
-            {value.trim() && !validation.valid && (
-                <p
-                    role="alert"
-                    className="
-            break-words
-            text-[10px]
-            leading-4
-            text-rose-600
-            dark:text-rose-400
-          "
+            {description && (
+                <span
+                    id={`${id}-description`}
+                    className="sr-only"
                 >
-                    {validation.message}
-                </p>
+                    {description}
+                </span>
             )}
-
-            {feedback && (
-                <p
-                    role="status"
-                    className="text-[10px] text-gray-500"
-                >
-                    {feedback}
-                </p>
-            )}
-
         </div>
     )
 }
+
+export default JsonEditor
