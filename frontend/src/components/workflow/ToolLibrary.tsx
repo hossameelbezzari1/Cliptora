@@ -817,12 +817,13 @@ export function ToolLibrary({
           }}
           className="flex min-w-0 flex-1 items-center gap-3 rounded-xl py-2 pl-3 pr-12 text-left disabled:opacity-45"
         >
-          <span className="grid size-8 shrink-0 place-items-center">
+          <span className="grid size-9 shrink-0 place-items-center overflow-visible">
             <WorkflowToolIcon
               type={provider.items[0].type}
               label={provider.label}
-              brandOnly={provider.items.length > 1}
-              size={24}
+              providerLabel={provider.label}
+              brandOnly={!provider.items.every(triggerNode)}
+              size={28}
             />
           </span>
 
@@ -1400,12 +1401,13 @@ export function ToolLibrary({
                     }
                     className="group flex w-full items-start gap-3 rounded-xl px-3 py-2.5 text-left transition-colors hover:bg-[#f5f5f5] focus-visible:bg-[#f5f5f5] disabled:cursor-not-allowed disabled:opacity-40 dark:hover:bg-[#1f2937] dark:focus-visible:bg-[#1f2937]"
                   >
-                    <span className="mt-0.5 grid size-7 shrink-0 place-items-center">
+                    <span className="mt-0.5 grid size-9 shrink-0 place-items-center overflow-visible">
                       <WorkflowToolIcon
                         type={item.type}
                         label={action.label}
+                        providerLabel={currentProvider.label}
                         actionId={action.id || undefined}
-                        size={24}
+                        size={28}
                       />
                     </span>
 

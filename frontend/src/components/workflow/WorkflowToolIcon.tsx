@@ -1,33 +1,31 @@
 import {
   CompositeNodeIcon,
   getNodeIconColor,
+  resolveProviderBrand,
   useCompositeNodeIcon,
 } from './NodeIcon'
 
-/**
- * Global workflow icon renderer.
- *
- * Provider logo + operation micro-icon.
- *
- * Supports branded and native node families.
- */
-export function WorkflowToolIcon({
-  type,
-  label,
-  size = 32,
-  actionId,
-  nodeId,
-  brandOnly = false,
-  className = '',
-}: {
+export type WorkflowToolIconProps = {
   type: string
   label?: string
+  providerLabel?: string
   size?: number
   actionId?: string
   nodeId?: string
   brandOnly?: boolean
   className?: string
-}) {
+}
+
+export function WorkflowToolIcon({
+  type,
+  label,
+  providerLabel,
+  size = 32,
+  actionId,
+  nodeId,
+  brandOnly = false,
+  className = '',
+}: WorkflowToolIconProps) {
   const icon = useCompositeNodeIcon({
     type,
     label,
@@ -35,10 +33,27 @@ export function WorkflowToolIcon({
     nodeId,
   })
 
+  const providerBrand = resolveProviderBrand(
+    providerLabel ?? (brandOnly ? label : undefined),
+  )
+
+  const main = providerBrand ?? icon.main
+
+  const operation =
+    brandOnly
+      ? undefined
+      : icon.operation ??
+        (
+          providerBrand &&
+          icon.main.startsWith('lucide:')
+            ? icon.main
+            : undefined
+        )
+
   return (
     <CompositeNodeIcon
-      main={icon.main}
-      operation={icon.operation}
+      main={main}
+      operation={operation}
       size={size}
       brandOnly={brandOnly}
       color={getNodeIconColor(type)}

@@ -578,6 +578,29 @@ function normalizeIconText(value: string): string {
     .trim()
 }
 
+export function resolveProviderBrand(
+  label?: string,
+): string | undefined {
+  const normalized = (label ?? '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '')
+
+  const aliases: Record<string, string> = {
+    googlegemini: 'gemini',
+    chatgpt: 'openai',
+    telethon: 'telegram',
+    qwenlocal: 'qwen',
+    jaislocal: 'jais',
+    translategemmalocal: 'translategemma',
+  }
+
+  const brand = aliases[normalized] ?? normalized
+
+  return brandFiles[brand]
+    ? `brand:${brand}`
+    : undefined
+}
+
 function findBrandIcon(
   meta: Meta | undefined,
   type: string,
@@ -655,6 +678,25 @@ function inferOperationIcon(
   const text = normalizeIconText(value)
 
   const rules: [RegExp, string][] = [
+    // Specific operations
+    [/unban|unrestrict|unlock/, 'lock-open'],
+    [/ban|restrict|block/, 'ban'],
+    [/approve.*join/, 'user-check'],
+    [/decline.*join|reject.*join/, 'user-minus'],
+    [/reaction/, 'smile'],
+    [/edited.*message|edit.*message/, 'edit-3'],
+    [/delete.*message/, 'trash-2'],
+    [/send.*voice|voice|narration|speech|tts/, 'mic'],
+    [/read.*message/, 'book-open'],
+    [/send.*message/, 'send'],
+    [/message.*trigger/, 'message-circle'],
+    [/command.*trigger/, 'terminal'],
+    [/get.*member/, 'users'],
+    [/generate.*image/, 'image-plus'],
+    [/analy[sz]e.*image/, 'scan-eye'],
+    [/edit.*image/, 'edit-3'],
+    [/classify|moderation|violation/, 'shield-check'],
+
     // Interactions
     [/callback|click/, 'mouse-pointer-2'],
     [/keyboard|command|terminal/, 'keyboard'],
@@ -767,14 +809,19 @@ export function useCompositeNodeIcon({
   const explicitOperation =
     operationCandidates.find(validOperationIcon)
 
-  const inferredOperation = inferOperationIcon(
+  const actionOperation = inferOperationIcon(
     [
       selectedAction,
       action?.label,
-      label,
-      type,
     ].filter(Boolean).join(' '),
   )
+
+  const inferredOperation =
+    actionOperation !== 'lucide:workflow'
+      ? actionOperation
+      : inferOperationIcon(
+          [label, type].filter(Boolean).join(' '),
+        )
 
   const operation =
     explicitOperation || inferredOperation
@@ -825,14 +872,16 @@ export function CompositeNodeIcon({
     ? Math.max(12, Math.min(128, size))
     : 32
 
+  const frameSize = Math.round(safeSize * 1.22)
+
   const badgeSize = Math.max(
     10,
-    Math.round(safeSize * 0.43),
+    Math.round(safeSize * 0.65),
   )
 
   const badgeIconSize = Math.max(
-    7,
-    Math.round(badgeSize * 0.72),
+    8,
+    Math.round(badgeSize * 0.78),
   )
 
   const BadgeIcon = operation?.startsWith('lucide:')
@@ -842,7 +891,8 @@ export function CompositeNodeIcon({
   const showBadge = Boolean(
     !brandOnly &&
     operation &&
-    operation !== main,
+    operation !== main &&
+    operation !== 'lucide:workflow',
   )
 
   return (
@@ -855,16 +905,31 @@ export function CompositeNodeIcon({
         ${className}
       `}
       style={{
-        width: safeSize,
-        height: safeSize,
+        width: frameSize,
+        height: frameSize,
       }}
     >
-      <NodeIcon
-        key={main}
-        icon={main}
-        size={safeSize}
-        color={color}
-      />
+      <span
+        className="
+          absolute inset-0
+          flex items-center justify-center
+        "
+        style={
+          showBadge
+            ? {
+                transform: 'translate(-2px, -2px)',
+              }
+            : undefined
+        }
+      >
+        <NodeIcon
+          key={main}
+          icon={main}
+          size={safeSize}
+          color={color}
+          className="shrink-0 select-none"
+        />
+      </span>
 
       {showBadge && (
         <span
@@ -873,27 +938,22 @@ export function CompositeNodeIcon({
             absolute z-10
             grid place-items-center
 
-            rounded-full
+            rounded-[5px]
 
-            border border-gray-200
-            dark:border-gray-600
+            border border-slate-300
+            dark:border-slate-600
 
             bg-white
-            dark:bg-[#182230]
+            dark:bg-[#1e293b]
 
-            text-gray-700
-            dark:text-gray-200
-
-            ring-1 ring-white
-            dark:ring-[#182230]
-
-            shadow-sm
+            text-slate-700
+            dark:text-slate-100
           "
           style={{
             width: badgeSize,
             height: badgeSize,
-            right: -Math.round(safeSize * 0.09),
-            bottom: -Math.round(safeSize * 0.06),
+            right: -1,
+            bottom: -1,
           }}
         >
           <BadgeIcon
