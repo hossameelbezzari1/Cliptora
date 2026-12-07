@@ -108,6 +108,8 @@ export type CodeEditorProps = {
     onTypingComplete?: () => void
     onStop?: () => void
 
+    fillAvailable?: boolean
+
     showHeader?: boolean
 
     showMoreActions?: boolean
@@ -1169,6 +1171,8 @@ export function CodeEditor({
     onTypingComplete,
     onStop,
 
+    fillAvailable = false,
+
     showHeader = true,
     showLanguage = true,
     showCopy = true,
@@ -1761,7 +1765,12 @@ export function CodeEditor({
             fontSize * 0.65 + 18,
     )
 
-    const editorHeight = fullscreen
+    const fitContainer =
+        fillAvailable && !fullscreen && !expanded
+
+    const editorHeight = fitContainer
+        ? undefined
+        : fullscreen
         ? 'calc(100dvh - 110px)'
         : expanded
         ? '75dvh'
@@ -3090,7 +3099,11 @@ export function CodeEditor({
         <div
             ref={editorRootRef}
             className={`
-                min-w-0 space-y-1.5
+                min-w-0
+                ${fitContainer
+                    ? 'flex min-h-0 flex-1 flex-col'
+                    : 'space-y-1.5'
+                }
                 ${fullscreen
                     ? 'h-full w-full overflow-auto bg-white p-4 dark:bg-[#171717]'
                     : ''
@@ -3127,6 +3140,11 @@ export function CodeEditor({
                     relative min-w-0
                     overflow-hidden
 
+                    ${fitContainer
+                        ? 'flex min-h-0 flex-1 flex-col'
+                        : ''
+                    }
+
                     rounded-2xl border
 
                     bg-[#e6e6e6]
@@ -3162,7 +3180,7 @@ export function CodeEditor({
                         aria-label="Code editor actions"
                         aria-busy={isGenerating}
                         className="
-                            flex min-h-12
+                            flex min-h-12 shrink-0
                             min-w-0 flex-wrap
 
                             items-center
@@ -4176,10 +4194,14 @@ export function CodeEditor({
                 ========================= */}
 
                 <div
-                    className="
+                    className={`
                         relative flex min-w-0
                         overflow-hidden
-                    "
+                        ${fitContainer
+                            ? 'min-h-0 flex-1'
+                            : ''
+                        }
+                    `}
                     style={{
                         height: editorHeight,
                     }}
@@ -4234,7 +4256,9 @@ export function CodeEditor({
 
                             <div
                                 style={{
-                                    height: editorHeight,
+                                    height: fitContainer
+                                        ? viewport?.height ?? 0
+                                        : editorHeight,
                                 }}
                             />
                         </div>

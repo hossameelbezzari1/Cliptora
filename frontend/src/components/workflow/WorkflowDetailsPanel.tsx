@@ -1,8 +1,9 @@
 import { useMemo, useRef, useState, type ReactNode } from 'react'
-import { Braces, Check, ChevronRight, ClipboardPaste, Copy, Download, GitBranch, Maximize2, Minimize2, Pencil, Search, Workflow as WorkflowIcon, X } from 'lucide-react'
+import { Braces, ChevronRight, ClipboardPaste, GitBranch, Maximize2, Minimize2, Pencil, Search, Workflow as WorkflowIcon, X } from 'lucide-react'
 import type { WorkflowStudioState } from './useWorkflowStudio'
 import type { WorkflowNode } from './workflowTypes'
 import { WorkflowToolIcon } from './WorkflowToolIcon'
+import { CodeEditor } from '../ui/CodeEditor'
 import type { GhostSelection } from './WorkflowGhostExecution'
 
 const LABEL_KEY = '__cliptora_ui_label'
@@ -376,11 +377,8 @@ function WorkflowDetailsContent({
   const [editing, setEditing] = useState(false)
   const [draft, setDraft] = useState('')
   const [baseDefinition, setBaseDefinition] = useState('')
-  const [query, setQuery] = useState('')
   const [feedback, setFeedback] = useState('')
   const [validation, setValidation] = useState<WorkflowJsonResult | null>(null)
-  const [copied, setCopied] = useState(false)
-  const editorRef = useRef<HTMLTextAreaElement>(null)
   const exportedAt = useRef(new Date().toISOString())
   const currentDefinition = studio.definitions.find(item => item.id === studio.activeId)
   const edgeCount = studio.nodes.reduce((count, node) => count + node.depends_on.length, 0)
@@ -392,7 +390,7 @@ function WorkflowDetailsContent({
   }, null, 2), [studio.name, studio.nodes])
 
   const snapshotText = useMemo(() => {
-    if (section !== 'json' || view !== 'snapshot') return ''
+    if (view !== 'snapshot') return ''
     const byId = new Map(studio.nodes.map(node => [node.id, node]))
     const edges = studio.nodes.flatMap(target => {
       const typed = target.settings[typedConnectionKey]
@@ -417,29 +415,18 @@ function WorkflowDetailsContent({
       },
       execution: { current_run: studio.run ?? null },
     }, null, 2)
-  }, [section, view, studio.activeId, studio.name, studio.nodes, studio.run, currentDefinition?.version])
+  }, [view, studio.activeId, studio.name, studio.nodes, studio.run, currentDefinition?.version])
 
   const textValue = editing ? draft : view === 'definition' ? definitionText : snapshotText
   const isStale = editing && baseDefinition !== definitionText
-  const matchCount = useMemo(() => {
-    const search = query.trim().toLowerCase()
-    if (!search) return 0
-    let count = 0
-    let at = 0
-    const lower = textValue.toLowerCase()
-    while ((at = lower.indexOf(search, at)) >= 0) { count++; at += search.length }
-    return count
-  }, [query, textValue])
   const startEditing = (source = definitionText) => {
     setDraft(source)
     setBaseDefinition(definitionText)
     setEditing(true)
     onEditingChange(true)
     setView('definition')
-    setQuery('')
     setFeedback('')
     setValidation(null)
-    setCopied(false)
   }
   const cancelEditing = () => {
     if (draft !== baseDefinition && !window.confirm('Discard your un-applied JSON changes?')) return
@@ -457,39 +444,9 @@ function WorkflowDetailsContent({
       try { formatted = JSON.stringify(JSON.parse(incoming), null, 2) }
       catch { /* Keep malformed JSON for manual correction. */ }
       if (!editing) startEditing(formatted)
-      else { setDraft(formatted); setValidation(null); setFeedback('Pasted. Validate before applying.'); setCopied(false) }
+      else { setDraft(formatted); setValidation(null); setFeedback('Pasted. Validate before applying.') }
     } catch {
       setFeedback('Clipboard unavailable. Click Edit JSON then paste with Ctrl+V.')
-    }
-  }
-  const copyJson = async () => {
-    try {
-      await navigator.clipboard.writeText(textValue)
-      setCopied(true)
-      setFeedback('Copied to clipboard.')
-    } catch { setFeedback('Copy unavailable. Select the text and press Ctrl+C.') }
-  }
-  const downloadJson = () => {
-    const filename = studio.name.trim().toLowerCase()
-      .replace(/[^a-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 70)
-    const blob = new Blob([textValue], { type: 'application/json;charset=utf-8' })
-    const url = URL.createObjectURL(blob)
-    const link = document.createElement('a')
-    link.href = url
-    link.download = `${filename || 'workflow'}-${editing ? 'draft' : view}.json`
-    document.body.appendChild(link)
-    link.click()
-    link.remove()
-    window.setTimeout(() => URL.revokeObjectURL(url), 1000)
-  }
-  const formatDraft = () => {
-    try {
-      setDraft(JSON.stringify(JSON.parse(draft), null, 2))
-      setValidation(null)
-      setFeedback('JSON formatted with 2-space indentation.')
-    } catch (err) {
-      setValidation(null)
-      setFeedback(`Cannot format invalid JSON: ${err instanceof Error ? err.message : String(err)}`)
     }
   }
   const resetDraft = () => {
@@ -530,20 +487,6 @@ function WorkflowDetailsContent({
     setValidation(null)
     setFeedback('JSON applied to canvas. The workflow autosave may persist these changes.')
   }
-  const findNext = () => {
-    const editor = editorRef.current
-    const search = query.trim()
-    if (!editor || !search) return
-    const lower = textValue.toLowerCase()
-    let index = lower.indexOf(search.toLowerCase(), editor.selectionEnd)
-    if (index < 0) index = lower.indexOf(search.toLowerCase())
-    if (index < 0) { setFeedback('No matches found.'); return }
-    editor.focus()
-    editor.setSelectionRange(index, index + search.length)
-    const line = textValue.slice(0, index).split('\n').length - 1
-    editor.scrollTop = Math.max(0, line * 19 - editor.clientHeight / 3)
-  }
-
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="flex shrink-0 gap-1 border-b border-[#ececf0] px-3 py-1.5 dark:border-[#374151]">
@@ -561,7 +504,7 @@ function WorkflowDetailsContent({
         ))}
       </div>
 
-      {section === 'overview' ? (
+      {section === 'overview' && (
         <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-4 pt-3 [scrollbar-width:thin]">
           <div className="flex items-start gap-3 rounded-xl border border-[#e9e9ec] bg-[#fafafa] p-3 dark:border-[#374151] dark:bg-[#242832]">
             <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-violet-100 text-violet-700 dark:bg-violet-950/50 dark:text-violet-300"><WorkflowIcon size={20}/></span>
@@ -589,15 +532,16 @@ function WorkflowDetailsContent({
             onSelectNode={onSelectNode} onSelectExecutionSubNode={onSelectExecutionSubNode}/>
 
         </div>
-      ) : (
-        <div className="flex min-h-0 flex-1 flex-col gap-2 p-2.5">
+      )}
+
+        <div className={`${section === 'json' ? 'flex' : 'hidden'} min-h-0 flex-1 flex-col gap-2 p-2.5`}>
           <div className="flex shrink-0 items-center justify-between gap-1.5">
             <div className="inline-flex min-w-0 shrink-0 rounded-lg bg-[#f4f4f6] p-0.5 dark:bg-[#252a35]">
               {([
                 ['definition', 'Definition'], ['snapshot', 'Snapshot'],
               ] as const).map(([key, label]) => (
                 <button key={key} type="button" disabled={editing && key !== 'definition'} aria-pressed={view === key}
-                  onClick={() => { setView(key); setFeedback(''); setCopied(false); setQuery('') }}
+                  onClick={() => { setView(key); setFeedback('') }}
                   className={`rounded-md px-2 py-1 text-[10px] font-semibold disabled:opacity-35 ${view === key
                     ? 'bg-white text-violet-700 shadow-sm dark:bg-[#424153] dark:text-violet-300'
                     : 'text-[#7e8290] dark:text-[#b8bec7]'}`}>{label}</button>
@@ -610,46 +554,66 @@ function WorkflowDetailsContent({
               <Pencil size={13}/> {editing ? 'Editing' : 'Edit JSON'}
             </button>
           </div>
-          <div className="flex shrink-0 items-center gap-1.5">
-            <button type="button" onClick={() => { void copyJson() }}
-              className="inline-flex min-w-0 flex-1 items-center justify-center gap-1 rounded-lg border border-[#e3e4ea] px-1.5 py-1.5 text-[11px] font-medium text-[#424552] hover:bg-[#f7f7fa] dark:border-[#374151] dark:text-white dark:hover:bg-[#303744]">
-              {copied ? <Check size={13}/> : <Copy size={13}/>} Copy
-            </button>
-            <button type="button" onClick={() => { void pasteJson() }}
-              className="inline-flex min-w-0 flex-1 items-center justify-center gap-1 rounded-lg border border-[#e3e4ea] px-1.5 py-1.5 text-[11px] font-medium text-[#424552] hover:bg-[#f7f7fa] dark:border-[#374151] dark:text-white dark:hover:bg-[#303744]">
-              <ClipboardPaste size={13}/> Paste
-            </button>
-            <button type="button" onClick={downloadJson}
-              className="inline-flex min-w-0 flex-1 items-center justify-center gap-1 rounded-lg border border-[#e3e4ea] px-1.5 py-1.5 text-[11px] font-medium text-[#424552] hover:bg-[#f7f7fa] dark:border-[#374151] dark:text-white dark:hover:bg-[#303744]">
-              <Download size={13}/> Export
-            </button>
-          </div>
-          <div className="flex shrink-0 items-center gap-1.5">
-            <label className="flex min-w-0 flex-1 items-center gap-2 rounded-lg border border-[#e3e4ea] bg-[#fbfbfd] px-2.5 py-1.5 text-[#828696] dark:border-[#374151] dark:bg-[#242832]">
-              <Search size={13}/>
-              <input type="search" value={query} onChange={event => setQuery(event.target.value)}
-                onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); findNext() } }}
-                placeholder="Find in JSON..." className="min-w-0 flex-1 bg-transparent text-[11px] text-[#343844] outline-none dark:text-white"/>
-            </label>
-            {query.trim() && <span className="shrink-0 text-[10px] text-[#8b8e99]">{matchCount}</span>}
-            <button type="button" disabled={!query.trim() || !matchCount} onClick={findNext} title="Find next match"
-              className="grid size-7 shrink-0 place-items-center rounded-lg border border-[#e3e4ea] text-[#525a68] hover:bg-[#f6f6fa] disabled:opacity-30 dark:border-[#374151] dark:text-white">
-              <ChevronRight size={15}/>
-            </button>
-          </div>
           {editing && isStale && <p role="alert" className="rounded-md bg-amber-50 px-2 py-1.5 text-[10px] text-amber-700 dark:bg-amber-950/40 dark:text-amber-300">
             Live workflow changed while editing. Copy your draft before restarting; Apply is disabled to prevent overwriting it.
           </p>}
-          <div className="relative min-h-0 flex-1 overflow-hidden rounded-lg border border-[#e5e7eb] bg-[#fafbfc] dark:border-[#374151] dark:bg-[#161d29]">
-            <textarea ref={editorRef} readOnly={!editing} spellCheck={false} value={textValue}
-              onChange={event => { if (editing) { setDraft(event.target.value); setValidation(null); setFeedback(''); setCopied(false) } }}
-              aria-label={editing ? 'Edit complete workflow definition JSON' : 'Complete workflow JSON'}
-              className={`block h-full min-h-0 w-full resize-none overflow-auto bg-transparent p-3 font-mono text-[11px] leading-[19px] text-[#303949] outline-none [scrollbar-width:thin] dark:text-[#dbe0eb] ${editing ? 'focus:ring-1 focus:ring-inset focus:ring-violet-400' : 'cursor-text'}`}/>
-          </div>
+          <CodeEditor
+            value={textValue}
+            language="json"
+            languageLabel="JSON"
+            fillAvailable
+            readOnly={!editing}
+            showEdit={false}
+            showHeader
+            showLanguage
+            showCopy
+            showFormat
+            showWordWrap
+            showSearch
+            showMoreActions
+            showLineNumbers={false}
+            showLineNumbersToggle
+            showLanguageSelector={false}
+            showExpand={false}
+            showValidation
+            fontSize={12}
+            lineHeight={20}
+            tabSize={2}
+            wordWrap={false}
+            autoIndent
+            autoCloseBrackets
+            persistSettings
+            storageKey="cliptora.workflow-details.code-editor.v1"
+            searchPlaceholder="Find in JSON..."
+            originalValue={editing ? baseDefinition : undefined}
+            filename={`${studio.name.trim().toLowerCase()
+              .replace(/[^a-z0-9_-]+/g, '-')
+              .replace(/^-+|-+$/g, '')
+              .slice(0, 70) || 'workflow'}-${editing ? 'draft' : view}.json`}
+            onChange={next => {
+              if (!editing) return
+
+              setDraft(next)
+              setValidation(null)
+              setFeedback('')
+            }}
+            headerActions={
+              <button
+                type="button"
+                disabled={studio.working}
+                title="Paste JSON from clipboard"
+                aria-label="Paste JSON"
+                onClick={() => { void pasteJson() }}
+                className="inline-flex size-8 shrink-0 items-center justify-center rounded-lg text-[#171717] transition-colors hover:bg-black/[0.07] disabled:opacity-35 dark:text-[#e5e5e5] dark:hover:bg-white/[0.08]"
+              >
+                <ClipboardPaste size={17} strokeWidth={1.8}/>
+              </button>
+            }
+          />
+
           {editing && <div className="flex shrink-0 items-center justify-between gap-1.5">
             <div className="flex items-center gap-1">
-              <button type="button" onClick={formatDraft}
-                title="Format and indent pasted JSON" className="rounded-md px-1.5 py-1.5 text-[10px] text-[#7a7e8a] hover:bg-[#f5f5f7] dark:text-[#b8bec7]">Format</button>
+
               <button type="button" onClick={resetDraft}
                 title="Reload current workflow data" className="rounded-md px-1.5 py-1.5 text-[10px] text-[#7a7e8a] hover:bg-[#f5f5f7] dark:text-[#b8bec7]">Reset</button>
             </div>
@@ -670,7 +634,6 @@ function WorkflowDetailsContent({
                 : 'Snapshot includes connections and current run; derived fields are read-only.'}
           </p>}
         </div>
-      )}
     </div>
   )
 }
