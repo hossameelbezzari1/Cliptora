@@ -821,7 +821,7 @@ export function ToolLibrary({
             <WorkflowToolIcon
               type={provider.items[0].type}
               label={provider.label}
-              brandOnly={provider.label.trim().toLowerCase() === 'telegram'}
+              brandOnly={provider.items.length > 1}
               size={24}
             />
           </span>

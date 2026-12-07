@@ -544,139 +544,281 @@ export function WorkflowNodeIcon({
 }
 
 
-/**
- * Detect Telegram nodes independently from their family.
- * Supports core.telegram_*, telegram.*, integration.telegram_*,
- * and Telegram personal-account nodes.
- */
-export function isTelegramNode(
+// ==================================================
+// CLIPTORA - Global composite node icons
+// ==================================================
+
+type CompositeIconDefinition = {
+  main: string
+  operation?: string
+  branded: boolean
+}
+
+type CompositeIconOptions = {
+  type: string
+  label?: string
+  actionId?: string | null
+  nodeId?: string
+}
+
+const BRAND_ALIASES: Record<string, string> = {
+  telethon: 'telegram',
+  chatgpt: 'openai',
+  'google-gemini': 'gemini',
+  'translate-gemma': 'translategemma',
+  'you-tube': 'youtube',
+  'tik-tok': 'tiktok',
+}
+
+function normalizeIconText(value: string): string {
+  return value
+    .replace(/([a-z])([A-Z])/g, '$1 $2')
+    .replace(/[^a-zA-Z0-9]+/g, ' ')
+    .toLowerCase()
+    .trim()
+}
+
+function findBrandIcon(
+  meta: Meta | undefined,
   type: string,
   label?: string,
-): boolean {
-  return /(?:^|[._\s-])(telegram|telethon)(?:$|[._\s-])/i.test(
+): string | undefined {
+  const candidates = [
+    meta?.family_icon,
+    meta?.icon,
+    meta?.operation_icon,
+  ]
+
+  for (const candidate of candidates) {
+    if (!candidate?.startsWith('brand:')) {
+      continue
+    }
+
+    const name = candidate.slice(6)
+
+    if (brandFiles[name]) {
+      return candidate
+    }
+  }
+
+  const text = ` ${normalizeIconText(
     `${type} ${label ?? ''}`,
+  )} `
+
+  const brands = Object.keys(brandFiles)
+    .sort((a, b) => b.length - a.length)
+
+  for (const brand of brands) {
+    const normalized = normalizeIconText(brand)
+
+    if (text.includes(` ${normalized} `)) {
+      return `brand:${brand}`
+    }
+  }
+
+  for (const [alias, brand] of Object.entries(BRAND_ALIASES)) {
+    if (
+      brandFiles[brand] &&
+      text.includes(` ${normalizeIconText(alias)} `)
+    ) {
+      return `brand:${brand}`
+    }
+  }
+
+  return undefined
+}
+
+function validOperationIcon(
+  icon?: string,
+): icon is string {
+  if (!icon?.startsWith('lucide:')) {
+    return false
+  }
+
+  const name = icon.slice(7)
+
+  return Boolean(
+    icons[name] &&
+    name !== 'workflow',
   )
 }
 
 /**
- * Resolve the operation represented by the small badge.
- * Specific operations must precede generic operations.
+ * Generic operation fallback.
+ *
+ * Used only when the catalog does not provide
+ * a meaningful operation icon.
  */
-export function getTelegramOperationIcon(
-  type: string,
-  actionId?: string | null,
-  label?: string,
-  catalogIcon?: string,
+function inferOperationIcon(
+  value: string,
 ): string {
-  const key = `${actionId ?? ''} ${type} ${label ?? ''}`
-    .replace(/[._-]+/g, ' ')
-    .toLowerCase()
-    .trim()
+  const text = normalizeIconText(value)
 
   const rules: [RegExp, string][] = [
-    // Triggers
-    [/callback/, 'mouse-pointer-click'],
-    [/command.*trigger/, 'terminal'],
-    [/edited.*message.*trigger/, 'edit-3'],
-    [/media.*trigger/, 'image'],
-    [/message.*trigger|telegram trigger/, 'message-circle'],
-
-    // Membership
-    [/approve.*join/, 'user-check'],
-    [/decline.*join|reject.*join/, 'user-minus'],
-    [/unban/, 'lock-open'],
-    [/unrestrict/, 'lock-open'],
-    [/restrict/, 'lock'],
-    [/ban/, 'ban'],
-    [/get.*chat.*member/, 'user'],
-    [/get.*members|member.*count/, 'users'],
-    [/invite|add.*member/, 'user-plus'],
-    [/leave.*chat/, 'log-out'],
-    [/join.*chat/, 'log-in'],
-
     // Interactions
-    [/approve|reject|approval/, 'badge-check'],
-    [/answer.*callback/, 'mouse-pointer-click'],
-    [/inline.*keyboard|reply.*keyboard/, 'keyboard'],
-    [/send.*menu|set.*menu/, 'list'],
-    [/ask.*question/, 'circle-help'],
-    [/collect.*input/, 'list-checks'],
-    [/wait.*reply|wait.*message/, 'clock'],
-    [/progress/, 'refresh-cw'],
-    [/reaction/, 'smile'],
+    [/callback|click/, 'mouse-pointer-2'],
+    [/keyboard|command|terminal/, 'keyboard'],
+    [/approve|accept|verify/, 'badge-check'],
+    [/reject|decline/, 'shield-alert'],
+    [/unban|unrestrict/, 'shield-check'],
+    [/ban|restrict|block/, 'shield-alert'],
+    [/reaction|like/, 'sparkles'],
+    [/question|reply|message trigger/, 'message-square-text'],
+    [/wait|schedule|delay/, 'calendar-clock'],
+    [/menu|list|collect/, 'list-checks'],
+
+    // File and media operations
+    [/download/, 'download'],
+    [/upload|publish/, 'file-up'],
+    [/voice|narration|speech|tts/, 'mic'],
+    [/audio|sound/, 'audio-lines'],
+    [/subtitle|caption/, 'captions'],
+    [/video|reel|movie|clip/, 'video'],
+    [/photo|image|thumbnail/, 'image'],
+    [/document|text|file/, 'file-text'],
+
+    // AI operations
+    [/translate|translation/, 'globe'],
+    [/chat|conversation/, 'message-square-text'],
+    [/agent|assistant/, 'bot'],
+    [/model|embedding/, 'brain-circuit'],
+    [/generate|summarize|summary/, 'sparkles'],
 
     // Messages
-    [/unpin/, 'pin-off'],
-    [/pin.*message/, 'pin'],
-    [/delete.*message/, 'trash-2'],
-    [/edit.*message/, 'edit-3'],
-    [/forward/, 'forward'],
-    [/copy.*message/, 'copy'],
-    [/read.*message|history/, 'list'],
-    [/search.*message/, 'search'],
+    [/delete|remove/, 'folder-x'],
+    [/edit|update|modify/, 'file-text'],
+    [/copy|duplicate/, 'copy'],
+    [/send|forward/, 'send'],
+    [/read|history/, 'book-open'],
+    [/search|find|lookup/, 'scan-search'],
 
-    // Media
-    [/download/, 'download'],
-    [/get.*file.*info/, 'info'],
-    [/upload/, 'upload'],
-    [/voice/, 'mic'],
-    [/audio/, 'audio-lines'],
-    [/video/, 'video'],
-    [/photo|image/, 'image'],
-    [/document/, 'file-text'],
-    [/media/, 'images'],
-    [/file/, 'file'],
+    // Browser operations
+    [/navigate|url|website/, 'globe'],
+    [/screenshot|capture/, 'camera'],
+    [/reload|refresh/, 'refresh-cw'],
+    [/connect|disconnect/, 'power'],
+    [/session|cookie|credential/, 'shield-check'],
 
-    // Bot management
-    [/webhook/, 'webhook'],
-    [/polling/, 'refresh-cw'],
-    [/set.*command|delete.*command/, 'terminal'],
-    [/description|set.*name/, 'edit-3'],
-    [/chat.*action/, 'bell'],
-    [/credential|session/, 'lock'],
-    [/connect|disconnect/, 'link-2'],
+    // Data operations
+    [/database|storage|pickle/, 'database'],
+    [/json|parse|extract/, 'braces'],
+    [/merge|combine/, 'combine'],
+    [/split/, 'split'],
+    [/compare/, 'git-compare'],
+    [/switch|branch|condition/, 'git-branch'],
+    [/loop|repeat/, 'repeat'],
 
-    // General
-    [/get.*chat/, 'users'],
-    [/get.*me|profile/, 'user'],
-    [/send.*message/, 'send'],
-    [/send/, 'send'],
-    [/trigger/, 'zap'],
-    [/settings|config/, 'settings'],
+    // Generic operations
+    [/trigger|event|webhook/, 'zap'],
+    [/execute|run|start/, 'play'],
   ]
 
-  for (const [pattern, icon] of rules) {
-    if (pattern.test(key)) {
-      return `lucide:${icon}`
+  for (const [pattern, name] of rules) {
+    if (pattern.test(text) && icons[name]) {
+      return `lucide:${name}`
     }
   }
 
-  if (
-    catalogIcon?.startsWith('lucide:') &&
-    catalogIcon !== 'lucide:workflow'
-  ) {
-    return catalogIcon
-  }
-
-  return 'lucide:zap'
+  return 'lucide:workflow'
 }
 
 /**
- * Telegram logo with a micro operation icon.
+ * Resolve main icon and operation icon independently.
+ * Keeps the provider brand separate from the operation.
  */
-export function TelegramNodeIcon({
+export function useCompositeNodeIcon({
   type,
   label,
   actionId,
-  catalogIcon,
+  nodeId,
+}: CompositeIconOptions): CompositeIconDefinition {
+  const catalog = useContext(Context)
+
+  const meta = catalog?.byType.get(type)
+
+  const node = nodeId
+    ? catalog?.byNodeId.get(nodeId)
+    : undefined
+
+  const selectedAction = actionId ?? (
+    typeof node?.settings.action === 'string'
+      ? node.settings.action
+      : typeof node?.settings.operation === 'string'
+        ? node.settings.operation
+        : undefined
+  )
+
+  const action = meta?.actions?.find(
+    entry => entry.id === selectedAction,
+  )
+
+  const brand = findBrandIcon(
+    meta,
+    type,
+    label,
+  )
+
+  const operationCandidates = [
+    action?.icon,
+    meta?.operation_icon,
+    meta?.icon,
+  ]
+
+  const explicitOperation =
+    operationCandidates.find(validOperationIcon)
+
+  const inferredOperation = inferOperationIcon(
+    [
+      selectedAction,
+      action?.label,
+      label,
+      type,
+    ].filter(Boolean).join(' '),
+  )
+
+  const operation =
+    explicitOperation || inferredOperation
+
+  const familyIcon =
+    meta?.family_icon &&
+    meta.family_icon !== 'lucide:workflow'
+      ? meta.family_icon
+      : undefined
+
+  const main =
+    brand ||
+    familyIcon ||
+    meta?.icon ||
+    operation ||
+    'lucide:workflow'
+
+  return {
+    main,
+    operation: operation !== main
+      ? operation
+      : undefined,
+    branded: Boolean(brand),
+  }
+}
+
+
+// ==================================================
+// Composite icon visual component
+// ==================================================
+
+export function CompositeNodeIcon({
+  main,
+  operation,
   size = 32,
+  className = '',
+  color,
   brandOnly = false,
 }: {
-  type: string
-  label?: string
-  actionId?: string | null
-  catalogIcon?: string
+  main: string
+  operation?: string
   size?: number
+  className?: string
+  color?: string
   brandOnly?: boolean
 }) {
   const safeSize = Number.isFinite(size)
@@ -688,50 +830,59 @@ export function TelegramNodeIcon({
     Math.round(safeSize * 0.43),
   )
 
-  const operationIcon = getTelegramOperationIcon(
-    type,
-    actionId,
-    label,
-    catalogIcon,
+  const badgeIconSize = Math.max(
+    7,
+    Math.round(badgeSize * 0.72),
+  )
+
+  const BadgeIcon = operation?.startsWith('lucide:')
+    ? icons[operation.slice(7)] ?? Workflow
+    : Workflow
+
+  const showBadge = Boolean(
+    !brandOnly &&
+    operation &&
+    operation !== main,
   )
 
   return (
     <span
-      className="
+      aria-hidden="true"
+      className={`
         relative inline-flex shrink-0
         items-center justify-center
         overflow-visible select-none
-      "
+        ${className}
+      `}
       style={{
         width: safeSize,
         height: safeSize,
       }}
-      aria-hidden="true"
     >
-      {/* Main Telegram logo */}
       <NodeIcon
-        icon="brand:telegram"
+        key={main}
+        icon={main}
         size={safeSize}
-        className="select-none"
+        color={color}
       />
 
-      {/* Micro operation icon */}
-      {!brandOnly && (
+      {showBadge && (
         <span
           className="
             pointer-events-none
             absolute z-10
             grid place-items-center
+
             rounded-full
 
-            border border-sky-200
-            dark:border-sky-800
+            border border-gray-200
+            dark:border-gray-600
 
             bg-white
             dark:bg-[#182230]
 
-            text-sky-700
-            dark:text-sky-300
+            text-gray-700
+            dark:text-gray-200
 
             ring-1 ring-white
             dark:ring-[#182230]
@@ -741,20 +892,13 @@ export function TelegramNodeIcon({
           style={{
             width: badgeSize,
             height: badgeSize,
-            right: -Math.round(safeSize * 0.10),
+            right: -Math.round(safeSize * 0.09),
             bottom: -Math.round(safeSize * 0.06),
           }}
         >
-          <NodeIcon
-            icon={operationIcon}
-            size={Math.max(
-              8,
-              Math.round(badgeSize * 0.70),
-            )}
-            className="
-              !h-[72%] !w-[72%]
-              shrink-0
-            "
+          <BadgeIcon
+            size={badgeIconSize}
+            strokeWidth={2}
           />
         </span>
       )}

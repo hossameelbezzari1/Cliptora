@@ -1,19 +1,15 @@
 import {
-  NodeIcon,
-  TelegramNodeIcon,
-  isTelegramNode,
+  CompositeNodeIcon,
   getNodeIconColor,
-  useNodeIcon,
+  useCompositeNodeIcon,
 } from './NodeIcon'
 
 /**
- * Centralized workflow icon renderer.
+ * Global workflow icon renderer.
  *
- * Telegram:
- * Brand logo + small operation badge.
+ * Provider logo + operation micro-icon.
  *
- * Other nodes:
- * Existing catalog icon system.
+ * Supports branded and native node families.
  */
 export function WorkflowToolIcon({
   type,
@@ -22,6 +18,7 @@ export function WorkflowToolIcon({
   actionId,
   nodeId,
   brandOnly = false,
+  className = '',
 }: {
   type: string
   label?: string
@@ -29,27 +26,23 @@ export function WorkflowToolIcon({
   actionId?: string
   nodeId?: string
   brandOnly?: boolean
+  className?: string
 }) {
-  const icon = useNodeIcon(type, actionId, nodeId)
-
-  if (isTelegramNode(type, label)) {
-    return (
-      <TelegramNodeIcon
-        type={type}
-        label={label}
-        actionId={actionId}
-        catalogIcon={icon}
-        size={size}
-        brandOnly={brandOnly}
-      />
-    )
-  }
+  const icon = useCompositeNodeIcon({
+    type,
+    label,
+    actionId,
+    nodeId,
+  })
 
   return (
-    <NodeIcon
-      icon={icon}
+    <CompositeNodeIcon
+      main={icon.main}
+      operation={icon.operation}
       size={size}
+      brandOnly={brandOnly}
       color={getNodeIconColor(type)}
+      className={className}
     />
   )
 }
