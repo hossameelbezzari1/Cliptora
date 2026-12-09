@@ -277,10 +277,39 @@ def _api(token: str, method: str, data: dict[str, Any]) -> Any:
     try:
         with urllib.request.urlopen(request, timeout=40) as response:
             result = json.load(response)
-    except (urllib.error.HTTPError, urllib.error.URLError, TimeoutError) as exc:
-        # URLs in urllib exceptions can contain the secret bot token.
+    except urllib.error.HTTPError as exc:
+        code = exc.code
+
+        try:
+            error = json.loads(exc.read(65536))
+            description = str(error.get("description") or "")
+        except Exception:
+            description = ""
+
+        description = TOKEN.sub("[REDACTED]", description)
+        description = description.replace(token, "[REDACTED]")
+        description = description[:500]
+
+        hints = {
+            400: "Invalid Telegram request",
+            401: "Invalid or revoked bot token",
+            403: "Telegram access forbidden",
+            404: "Telegram endpoint not found",
+            409: "Another polling worker or webhook may be active",
+            429: "Telegram rate limit reached",
+        }
+
+        hint = hints.get(code, "Telegram API error")
+
         raise RuntimeError(
-            f"Telegram {method} request failed ({type(exc).__name__})"
+            f"Telegram {method} failed: HTTP {code} - "
+            f"{hint}. Details: {description}"
+        ) from None
+
+    except (urllib.error.URLError, TimeoutError) as exc:
+        raise RuntimeError(
+            f"Telegram {method} connection failed "
+            f"({type(exc).__name__})"
         ) from None
     if not isinstance(result, dict) or result.get("ok") is not True:
         raise RuntimeError(f"Telegram {method} returned an invalid response")
