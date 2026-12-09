@@ -839,11 +839,23 @@ def _resume_answered_conversations(queue, workers):
     try:
         rows = queue.execute(
             """
-            SELECT DISTINCT run_id
-            FROM conversations
-            WHERE response_json IS NOT NULL
-              AND run_id IS NOT NULL
-            """
+            SELECT DISTINCT c.run_id
+            FROM conversations AS c
+            WHERE c.response_json IS NOT NULL
+              AND c.run_id IS NOT NULL
+              AND NOT EXISTS (
+                  SELECT 1
+                  FROM conversations AS pending
+                  WHERE pending.run_id = c.run_id
+                    AND pending.response_json IS NULL
+              )
+              AND NOT EXISTS (
+                  SELECT 1
+                  FROM conversations AS newer
+                  WHERE newer.run_id = c.run_id
+                    AND newer.created_at > c.created_at
+              )
+"""
         ).fetchall()
     except sqlite3.OperationalError:
         return
@@ -1393,6 +1405,8 @@ def _poll_bot(
     try:
         while True:
             try:
+                _resume_answered_conversations(queue, workers)
+                _expire_conversations(queue, bot)
                 last = queue.execute(
                     "SELECT COALESCE(MAX(update_id),-1) FROM incoming"
                 ).fetchone()[0]
@@ -1415,7 +1429,46 @@ def _poll_bot(
         queue.close()
 
 
-def main() -> None:
+
+def _acquire_worker_lock():
+    """Hold an OS-level lock for the entire worker lifetime."""
+    directory = root_dir() / "telegram"
+    directory.mkdir(parents=True, exist_ok=True)
+
+    lock_path = directory / "worker.lock"
+    handle = lock_path.open("a+b")
+
+    try:
+        handle.seek(0, os.SEEK_END)
+
+        if handle.tell() == 0:
+            handle.write(b"0")
+            handle.flush()
+
+        handle.seek(0)
+
+        if os.name == "nt":
+            import msvcrt
+            msvcrt.locking(
+                handle.fileno(),
+                msvcrt.LK_NBLCK,
+                1,
+            )
+        else:
+            import fcntl
+            fcntl.flock(
+                handle.fileno(),
+                fcntl.LOCK_EX | fcntl.LOCK_NB,
+            )
+
+    except OSError:
+        handle.close()
+        return None
+
+    return handle
+
+
+def _run_worker() -> None:
     logging.basicConfig(level=logging.INFO)
     ensure_schema()
     bots = _configured_bots()
@@ -1444,6 +1497,32 @@ def main() -> None:
             ]
             for future in futures:
                 future.result()
+
+
+def main() -> None:
+    logging.basicConfig(level=logging.INFO)
+
+    lock = _acquire_worker_lock()
+
+    if lock is None:
+        log.warning(
+            "Telegram worker lock unavailable. "
+            "Another worker may already be running. "
+            "Exiting safely."
+        )
+        return
+
+    try:
+        log.info(
+            "Telegram single-instance lock acquired: pid=%s",
+            os.getpid(),
+        )
+        _run_worker()
+
+    finally:
+        lock.close()
+        log.info("Telegram worker lock released")
+
 
 
 if __name__ == "__main__":
