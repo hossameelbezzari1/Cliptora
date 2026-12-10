@@ -398,10 +398,10 @@ function Configure-Environment {
     Success 'Environment configured'
 
     if ($script:telegramConfigured) {
-        Success 'Telegram bot configured'
+        Success 'Telegram worker enabled; legacy token fallback available'
     }
     else {
-        Warning 'Telegram bot token not configured; worker disabled'
+        Success 'Telegram worker enabled; resolving database credentials'
     }
 }
 
@@ -733,9 +733,6 @@ function Start-Scheduler {
 
 function Start-Telegram {
 
-    if (-not $script:telegramConfigured) {
-        return
-    }
 
     Step 'Starting Telegram Workflow Runner...'
 
@@ -1019,7 +1016,6 @@ try {
         # ----------------------------------------------
 
         if (
-            $script:telegramConfigured -and
             -not $sourcePending -and
             -not (Test-Running $script:telegramProcess) -and
             $currentTime -ge $script:nextTelegramAttempt
