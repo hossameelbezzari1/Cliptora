@@ -1364,6 +1364,7 @@ export function useWorkflowStudio({
             nodeType: node.type,
             subtitle,
             meta,
+            settings: node.settings,
             outputMode:
               result?.state === 'completed'
                 ? outputMode

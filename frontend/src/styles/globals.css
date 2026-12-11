@@ -66,9 +66,11 @@ input[type=range]{accent-color:#9139e9}
 @keyframes glint{0%,100%{opacity:.5}50%{opacity:1}}
 @keyframes cliptora-toast-in{from{opacity:0;transform:translate3d(18px,-6px,0) scale(.98)}to{opacity:1;transform:translate3d(0,0,0) scale(1)}}
 @keyframes cliptora-toast-progress{from{transform:scaleX(1)}to{transform:scaleX(0)}}
+@keyframes form-trigger-pulse{0%,100%{box-shadow:0 8px 20px rgba(112,78,28,.18),0 0 0 0 rgba(139,92,246,0)}50%{box-shadow:0 10px 24px rgba(112,78,28,.22),0 0 0 5px rgba(139,92,246,.16)}}
 .cliptora-toast{animation:cliptora-toast-in .2s ease-out both}
 .cliptora-toast-progress{animation-name:cliptora-toast-progress;animation-timing-function:linear;animation-fill-mode:forwards}
 @media (prefers-reduced-motion:reduce){.cliptora-toast,.cliptora-toast-progress{animation:none}}
+@media (prefers-reduced-motion:reduce){.group\/form *{transition-duration:0ms!important;animation:none!important}}
 .loading-pulse{animation:glint 1.5s infinite}
 .timeline-playhead{background:linear-gradient(#fe7526,#fc6821);box-shadow:0 0 16px #fe752677}
 

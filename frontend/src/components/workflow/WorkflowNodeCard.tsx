@@ -29,6 +29,7 @@ export type StudioFlowNode = FlowNode<{
   nodeType: string
   subtitle: string
   meta: string
+  settings?: Record<string, unknown>
   /** Cardinality (Single/List/Empty) and processing mode. */
   outputMode?: string
   status: 'done' | 'running' | 'waiting' | 'failed'
