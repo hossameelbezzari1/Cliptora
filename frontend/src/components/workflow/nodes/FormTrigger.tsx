@@ -1,4 +1,3 @@
-import { FormTriggerSettings } from '../editor/form/FormTriggerSettings'
 import { useContext } from 'react'
 import { Check, Clock3, LoaderCircle, LockKeyhole, Plus, Zap } from 'lucide-react'
 import { Handle, Position, type NodeProps } from '@xyflow/react'
@@ -138,6 +137,5 @@ function FormTriggerCard({ id, data, selected }: NodeProps<StudioFlowNode>) {
 const node: WorkflowNodeUI = {
   type: 'core.form_trigger',
   Card: FormTriggerCard,
-  Parameters: FormTriggerSettings,
 }
 export default node

@@ -46,6 +46,25 @@ export type FieldSchema = {
   items?: FieldSchema
   properties?: Record<string, FieldSchema>
   additionalProperties?: boolean
+  widget?: string
+  allow_expression?: boolean
+  visible_if?: Record<string, unknown>
+  disabled_if?: Record<string, unknown>
+  placeholder?: string
+  readOnly?: boolean
+  minItems?: number
+  maxItems?: number
+  options_from?: string
+  item_title?: string
+  item_subtitle?: string
+  add_label?: string
+  sortable?: boolean
+  duplicable?: boolean
+  collapsible?: boolean
+  dynamic_schema?: {
+    depends_on: string
+    cases: Record<string, FieldSchema>
+  }
 
 }
 
@@ -462,63 +481,585 @@ function useFieldMode(
 
 }
 
+export function matchesCondition(
+  condition: Record<string, unknown> | undefined,
+  scope: Record<string, unknown>,
+): boolean {
+  if (!condition) return true
+
+  return Object.entries(condition).every(
+    ([key, expected]) => {
+      const actual = scope[key]
+
+      if (Array.isArray(expected)) {
+        return expected.includes(actual)
+      }
+
+      return actual === expected
+    },
+  )
+}
+
+export function resolveFieldSchema(
+  schema: FieldSchema | undefined,
+  scope: Record<string, unknown>,
+): FieldSchema | undefined {
+  if (!schema) return undefined
+
+  let resolved: FieldSchema = { ...schema }
+
+  if (schema.dynamic_schema) {
+    const dependency = scope[
+      schema.dynamic_schema.depends_on
+    ]
+
+    const variant =
+      schema.dynamic_schema.cases[
+        String(dependency ?? '')
+      ]
+
+    if (variant) {
+      resolved = {
+        ...resolved,
+        ...variant,
+      }
+    }
+  }
+
+  if (resolved.options_from) {
+    const options = scope[resolved.options_from]
+
+    if (Array.isArray(options)) {
+      resolved.enum = options.map(option => {
+        if (
+          option &&
+          typeof option === 'object'
+        ) {
+          return getObject(option).value
+        }
+
+        return option
+      }).filter(option => option !== undefined)
+    }
+  }
+
+  return resolved
+}
+
 function visualInitial(schema?: FieldSchema): unknown {
   if (schema?.default !== undefined) return structuredClone(schema.default)
   if (schema?.type === 'array') return []
   if (schema?.type === 'object') return Object.fromEntries(
     Object.entries(schema.properties || {}).map(([name, field]) => [name, visualInitial(field)])
   )
+  if (schema?.enum?.length) {
+    return schema.enum[0]
+  }
+
   if (schema?.type === 'boolean') return false
-  if (schema?.type === 'integer' || schema?.type === 'number') return 0
+  if (schema?.type === 'integer' || schema?.type === 'number') return null
   return ''
 }
 
-function VisualValueEditor({ value, onChange, schema, depth = 0 }: {
+
+function VisualValueEditor({
+  value,
+  onChange,
+  schema,
+  depth = 0,
+}: {
   value: unknown
   onChange: (value: unknown) => void
   schema?: FieldSchema
   depth?: number
 }) {
-  const isList = Array.isArray(value) || schema?.type === 'array'
-  const isObject = !isList && (schema?.type === 'object' || (value !== null && typeof value === 'object'))
-  if (depth > 7) return <span className="text-xs text-amber-700">Maximum nesting depth reached.</span>
-  if (isList) {
+  const [collapsed, setCollapsed] =
+    useState<Record<number, boolean>>({})
+
+  const type = schema?.type ?? (
+    Array.isArray(value)
+      ? 'array'
+      : value !== null && typeof value === 'object'
+        ? 'object'
+        : typeof value === 'boolean'
+          ? 'boolean'
+          : typeof value === 'number'
+            ? 'number'
+            : 'string'
+  )
+
+  if (depth > 32) {
+    return (
+      <span className="text-xs text-amber-600">
+        Maximum safe nesting depth reached.
+      </span>
+    )
+  }
+
+  if (type === 'array') {
     const items = Array.isArray(value) ? value : []
-    return <div className="space-y-2">
-      {items.map((item, index) => <div key={index} className="rounded-lg border border-[#e5e7eb] dark:border-[#374151] p-2">
-        <div className="mb-2 flex items-center justify-between text-xs text-[#666] dark:text-[#b8bec7]">
-          <span>Item {index + 1}</span>
-          <button type="button" className={lightButton} onClick={() => onChange(items.filter((_, i) => i !== index))}>Remove</button>
-        </div>
-        <VisualValueEditor depth={depth + 1} schema={schema?.items} value={item} onChange={next => onChange(items.map((v, i) => i === index ? next : v))} />
-      </div>)}
-      <button type="button" className={lightButton} onClick={() => onChange([...items, visualInitial(schema?.items)])}>+ Add item</button>
-    </div>
+
+    const move = (
+      index: number,
+      offset: number,
+    ) => {
+      const destination = index + offset
+
+      if (
+        destination < 0 ||
+        destination >= items.length
+      ) return
+
+      const next = [...items]
+
+      const [item] = next.splice(index, 1)
+      next.splice(destination, 0, item)
+
+      setCollapsed({})
+      onChange(next)
+    }
+
+    const canAdd =
+      schema?.maxItems === undefined ||
+      items.length < schema.maxItems
+
+    return (
+      <div className="space-y-2">
+        {items.map((item, index) => {
+          const object = getObject(item)
+
+          const itemTitle =
+            schema?.item_title
+              ? object[schema.item_title]
+              : undefined
+
+          const subtitle =
+            schema?.item_subtitle
+              ? object[schema.item_subtitle]
+              : undefined
+
+          const title =
+            typeof itemTitle === 'string' && itemTitle
+              ? itemTitle
+              : `Item ${index + 1}`
+
+          const closed =
+            schema?.collapsible === true &&
+            collapsed[index] === true
+
+          return (
+            <div
+              key={index}
+              className="
+                min-w-0 overflow-hidden
+                rounded-xl border border-[#e5e7eb]
+                dark:border-[#374151]
+              "
+            >
+              <div className="
+                flex min-w-0 items-center
+                gap-2 p-3
+              ">
+                <button
+                  type="button"
+                  disabled={!schema?.collapsible}
+                  aria-expanded={!closed}
+                  className="
+                    min-w-0 flex-1 text-left
+                  "
+                  onClick={() =>
+                    setCollapsed(previous => ({
+                      ...previous,
+                      [index]: !closed,
+                    }))
+                  }
+                >
+                  <span className="
+                    block truncate text-xs
+                    font-semibold
+                  ">
+                    {title}
+                  </span>
+
+                  {subtitle !== undefined && (
+                    <span className="
+                      block truncate text-[10px]
+                      text-[#888]
+                    ">
+                      {String(subtitle)}
+                    </span>
+                  )}
+                </button>
+
+                {schema?.sortable && (
+                  <>
+                    <button
+                      type="button"
+                      title="Move up"
+                      aria-label="Move up"
+                      className={lightButton}
+                      disabled={index === 0}
+                      onClick={() => move(index, -1)}
+                    >
+                      ?
+                    </button>
+
+                    <button
+                      type="button"
+                      title="Move down"
+                      aria-label="Move down"
+                      className={lightButton}
+                      disabled={index === items.length - 1}
+                      onClick={() => move(index, 1)}
+                    >
+                      ?
+                    </button>
+                  </>
+                )}
+
+                <button
+                  type="button"
+                  className="
+                    px-2 text-xs text-red-500
+                    hover:text-red-600
+                    disabled:opacity-40
+                  "
+                  disabled={
+                    items.length <=
+                    (schema?.minItems ?? 0)
+                  }
+                  onClick={() => {
+                    setCollapsed({})
+                    onChange(
+                      items.filter(
+                        (_, i) => i !== index,
+                      ),
+                    )
+                  }}
+                >
+                  Remove
+                </button>
+              </div>
+
+              {!closed && (
+                <div className="
+                  space-y-2 border-t
+                  border-[#e5e7eb] p-3
+                  dark:border-[#374151]
+                ">
+                  <VisualValueEditor
+                    depth={depth + 1}
+                    schema={schema?.items}
+                    value={item}
+                    onChange={next =>
+                      onChange(
+                        items.map(
+                          (current, i) =>
+                            i === index
+                              ? next
+                              : current,
+                        ),
+                      )
+                    }
+                  />
+
+                  {schema?.duplicable && (
+                    <button
+                      type="button"
+                      disabled={!canAdd}
+                      className={lightButton}
+                      onClick={() => {
+                        const next = [...items]
+
+                        next.splice(
+                          index + 1,
+                          0,
+                          structuredClone(item),
+                        )
+
+                        setCollapsed({})
+                        onChange(next)
+                      }}
+                    >
+                      Duplicate
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
+          )
+        })}
+
+        <button
+          type="button"
+          disabled={!canAdd}
+          className={`
+            ${lightButton}
+            w-full border-dashed
+          `}
+          onClick={() =>
+            onChange([
+              ...items,
+              visualInitial(schema?.items),
+            ])
+          }
+        >
+          + {schema?.add_label ?? 'Add item'}
+        </button>
+      </div>
+    )
   }
-  if (isObject) {
-    const entries = value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {}
-    const fixed = schema?.properties || {}
-    const names = [...new Set([...Object.keys(fixed), ...Object.keys(entries)])]
-    return <div className="space-y-2">
-      {names.map(key => <div key={key} className="rounded-lg border border-[#e5e7eb] dark:border-[#374151] p-2">
-        <div className="mb-2 flex items-center justify-between gap-2">
-          <span className="break-all text-xs font-medium">{fixed[key]?.title || titleize(key)}</span>
-          {!fixed[key] && <button type="button" className={lightButton} onClick={() => { const next = {...entries}; delete next[key]; onChange(next) }}>Remove</button>}
-        </div>
-        <VisualValueEditor depth={depth+1} schema={fixed[key]} value={entries[key] ?? visualInitial(fixed[key])} onChange={next => onChange({...entries,[key]:next})}/>
-      </div>)}
-      {schema?.additionalProperties !== false && <button type="button" className={lightButton} onClick={() => {
-        const name = window.prompt('Field name (letters, numbers, underscore):')?.trim()
-        if (name && /^[a-zA-Z_][a-zA-Z0-9_-]{0,63}$/.test(name) && !(name in entries)) onChange({...entries,[name]:''})
-      }}>+ Add field</button>}
-    </div>
+
+  if (type === 'object') {
+    const entries = getObject(value)
+
+    const fixed = schema?.properties ?? {}
+
+    const scope = {
+      ...Object.fromEntries(
+        Object.entries(fixed).map(
+          ([name, field]) => [
+            name,
+            visualInitial(field),
+          ],
+        ),
+      ),
+      ...entries,
+    }
+
+    const names =
+      schema?.additionalProperties === false
+        ? Object.keys(fixed)
+        : [...new Set([
+            ...Object.keys(fixed),
+            ...Object.keys(entries),
+          ])]
+
+    return (
+      <div className="min-w-0 space-y-3">
+        {names.map(key => {
+          const field = resolveFieldSchema(
+            fixed[key],
+            scope,
+          )
+
+          if (
+            !matchesCondition(
+              field?.visible_if,
+              scope,
+            )
+          ) return null
+
+          const disabled =
+            field?.readOnly === true ||
+            (
+              !!field?.disabled_if &&
+              matchesCondition(
+                field.disabled_if,
+                scope,
+              )
+            )
+
+          return (
+            <fieldset
+              key={key}
+              disabled={disabled}
+              className="
+                min-w-0 space-y-1.5
+                disabled:opacity-60
+              "
+            >
+              <div className="
+                flex items-center
+                justify-between gap-2
+              ">
+                <span className="
+                  break-all text-xs font-medium
+                ">
+                  {field?.title ?? titleize(key)}
+                </span>
+
+                {!fixed[key] && (
+                  <button
+                    type="button"
+                    className="
+                      text-xs text-red-500
+                    "
+                    onClick={() => {
+                      const next = {...entries}
+                      delete next[key]
+                      onChange(next)
+                    }}
+                  >
+                    Remove
+                  </button>
+                )}
+              </div>
+
+              <VisualValueEditor
+                depth={depth + 1}
+                schema={field}
+                value={
+                  entries[key] ??
+                  visualInitial(field)
+                }
+                onChange={next =>
+                  onChange({
+                    ...entries,
+                    [key]: next,
+                  })
+                }
+              />
+
+              {field?.description && (
+                <p className="
+                  text-[11px] text-[#888]
+                ">
+                  {field.description}
+                </p>
+              )}
+            </fieldset>
+          )
+        })}
+
+        {schema?.additionalProperties !== false && (
+          <button
+            type="button"
+            className={lightButton}
+            onClick={() => {
+              const name = window.prompt(
+                'Field name:',
+              )?.trim()
+
+              if (
+                name &&
+                /^[a-zA-Z_][a-zA-Z0-9_-]{0,63}$/.test(name) &&
+                !['__proto__', 'constructor', 'prototype'].includes(name) &&
+                !(name in entries) &&
+                !(name in fixed)
+              ) {
+                onChange({
+                  ...entries,
+                  [name]: '',
+                })
+              }
+            }}
+          >
+            + {schema?.add_label ?? 'Add field'}
+          </button>
+        )}
+      </div>
+    )
   }
-  if (schema?.enum?.length) return <select className={inputClass} value={String(value ?? '')} onChange={e => onChange(e.target.value)}>
-    {schema.enum.map(option => <option key={String(option)} value={String(option)}>{String(option)}</option>)}
-  </select>
-  if (typeof value === 'boolean' || schema?.type === 'boolean') return <label className="inline-flex items-center gap-2 text-sm"><input type="checkbox" checked={value === true} onChange={e => onChange(e.target.checked)}/> Enabled</label>
-  if (typeof value === 'number' || schema?.type === 'integer' || schema?.type === 'number') return <input className={inputClass} type="number" value={typeof value === 'number' ? value : 0} min={schema?.minimum} max={schema?.maximum} step={schema?.type === 'integer' ? 1 : 'any'} onChange={e => onChange(e.target.value === '' ? null : Number(e.target.value))}/>
-  return <input className={inputClass} value={typeof value === 'string' ? value : ''} onChange={e => onChange(e.target.value)} placeholder="Value"/>
+
+  if (
+    schema?.enum ||
+    schema?.options_from
+  ) {
+    return (
+      <select
+        className={inputClass}
+        value={String(value ?? '')}
+        onChange={event =>
+          onChange(
+            schema?.enum?.find(
+              option =>
+                String(option) === event.target.value,
+            ) ?? event.target.value,
+          )
+        }
+      >
+        <option value="">Choose...</option>
+
+        {(schema?.enum ?? []).map(
+          (option, index) => (
+            <option
+              key={index}
+              value={String(option)}
+            >
+              {String(option)}
+            </option>
+          ),
+        )}
+      </select>
+    )
+  }
+
+  if (type === 'boolean') {
+    return (
+      <button
+        type="button"
+        role="switch"
+        aria-label={schema?.title ?? 'Toggle'}
+        aria-checked={value === true}
+        onClick={() => onChange(value !== true)}
+        className={`
+          relative h-6 w-11 shrink-0
+          rounded-full transition-colors
+          ${
+            value === true
+              ? 'bg-[#9461fc]'
+              : 'bg-[#e9edf2] dark:bg-[#555f6e]'
+          }
+        `}
+      >
+        <span className={`
+          absolute left-[3px] top-[3px]
+          size-[18px] rounded-full
+          bg-white shadow-sm
+          transition-transform
+          ${value === true ? 'translate-x-5' : ''}
+        `} />
+      </button>
+    )
+  }
+
+  if (schema?.widget === 'textarea') {
+    return (
+      <textarea
+        rows={4}
+        className={`${inputClass} resize-y`}
+        value={String(value ?? '')}
+        placeholder={schema.placeholder}
+        onChange={event =>
+          onChange(event.target.value)
+        }
+      />
+    )
+  }
+
+  const numeric =
+    type === 'integer' || type === 'number'
+
+  const htmlType = numeric
+    ? 'number'
+    : ['date', 'email', 'url', 'color', 'time']
+        .includes(schema?.format ?? '')
+      ? schema?.format
+      : 'text'
+
+  return (
+    <input
+      type={htmlType}
+      className={inputClass}
+      value={String(value ?? '')}
+      placeholder={schema?.placeholder}
+      min={schema?.minimum}
+      max={schema?.maximum}
+      step={type === 'integer' ? 1 : 'any'}
+      onChange={event => {
+        const raw = event.target.value
+
+        onChange(
+          numeric
+            ? raw === ''
+              ? null
+              : Number(raw)
+            : raw,
+        )
+      }}
+    />
+  )
 }
 
 export function JsonField({label, value, onChange, schema}: {
@@ -557,6 +1098,54 @@ export function DynamicField({
 
 }) {
 
+  const label = schema?.title ?? titleize(name)
+
+  if (schema?.allow_expression === false) {
+    return (
+      <div className="min-w-0 space-y-2">
+        <SectionLabel>{label}</SectionLabel>
+
+        <fieldset disabled={schema.readOnly === true}>
+          <VisualValueEditor
+            schema={schema}
+            value={
+              value ??
+              visualInitial(schema)
+            }
+            onChange={onChange}
+          />
+        </fieldset>
+
+        {schema.description && (
+          <p className="text-[11px] text-[#888]">
+            {schema.description}
+          </p>
+        )}
+      </div>
+    )
+  }
+
+  return (
+    <ExpressionEnabledDynamicField
+      name={name}
+      schema={schema}
+      value={value}
+      onChange={onChange}
+    />
+  )
+}
+
+function ExpressionEnabledDynamicField({
+  name,
+  schema,
+  value,
+  onChange,
+}: {
+  name: string
+  schema?: FieldSchema
+  value: unknown
+  onChange: (value: unknown) => void
+}) {
   const label = schema?.title ?? titleize(name)
 
   const type = schema?.type ?? (

@@ -28,6 +28,7 @@ import { modelsForOpenAIAction } from '../openAIModels'
 import type { WorkflowNodeParametersProps } from '../nodeTypes'
 import {
   DynamicField,
+  matchesCondition,
   JsonField,
   getObject,
   titleize,
@@ -897,6 +898,21 @@ function FieldWidget({
 }) {
   const title = field.title ?? titleize(name)
 
+  if (
+    field.allow_expression === false &&
+    field.widget !== 'upstream' &&
+    field.widget !== 'messages'
+  ) {
+    return (
+      <DynamicField
+        name={name}
+        schema={field}
+        value={value}
+        onChange={onChange}
+      />
+    )
+  }
+
   if (field.widget === 'upstream') {
     return (
       <WorkflowInputSelector
@@ -1403,15 +1419,18 @@ export function WorkflowSchemaParameters({
       : modelOptions
 
   const visible = (field: SchemaField) =>
-    !field.visible_if ||
-    Object.entries(field.visible_if).every(
-      ([name, expected]) => {
-        const actual =
-          settings[name] ?? fields[name]?.default
-
-        return Array.isArray(expected)
-          ? expected.includes(actual)
-          : actual === expected
+    matchesCondition(
+      field.visible_if,
+      {
+        ...Object.fromEntries(
+          Object.entries(fields).map(
+            ([name, schema]) => [
+              name,
+              schema.default,
+            ],
+          ),
+        ),
+        ...settings,
       },
     )
 

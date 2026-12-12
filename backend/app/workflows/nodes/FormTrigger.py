@@ -288,72 +288,150 @@ class FormTriggerNode(Node):
     }
 
     parameter_fields = {
-
         FORM_TYPE: {
-
             "form_title": {
                 "type": "string",
                 "title": "Form Title",
+                "allow_expression": False,
             },
-
             "form_description": {
                 "type": "string",
                 "title": "Description",
                 "widget": "textarea",
+                "allow_expression": False,
             },
-
             "submit_label": {
                 "type": "string",
                 "title": "Submit Button",
+                "allow_expression": False,
             },
-
             "success_message": {
                 "type": "string",
                 "title": "Success Message",
                 "widget": "textarea",
+                "allow_expression": False,
             },
-
             "enabled": {
                 "type": "boolean",
                 "title": "Enabled",
+                "default": True,
+                "allow_expression": False,
             },
-
             "fields": {
                 "type": "array",
                 "title": "Form Fields",
+                "allow_expression": False,
+                "item_title": "label",
+                "item_subtitle": "name",
+                "add_label": "Add Form Field",
+                "sortable": True,
+                "duplicable": False,
+                "collapsible": True,
+                "maxItems": 100,
                 "items": {
                     "type": "object",
+                    "additionalProperties": False,
                     "properties": {
                         "name": {
                             "type": "string",
+                            "title": "Field Name",
+                            "description": "Unique workflow field identifier.",
+                            "default": "field",
                         },
                         "label": {
                             "type": "string",
+                            "title": "Label",
+                            "default": "New Field",
                         },
                         "type": {
                             "type": "string",
+                            "title": "Field Type",
                             "enum": sorted(FIELD_TYPES),
+                            "default": "text",
                         },
                         "required": {
                             "type": "boolean",
+                            "default": False,
                         },
                         "placeholder": {
                             "type": "string",
+                            "visible_if": {
+                                "type": [
+                                    "text",
+                                    "textarea",
+                                    "number",
+                                    "email",
+                                    "url",
+                                ]
+                            },
+                        },
+                        "options": {
+                            "type": "array",
+                            "visible_if": {
+                                "type": "select"
+                            },
+                            "items": {
+                                "type": "string"
+                            },
+                            "add_label": "Add Option",
+                            "sortable": True,
+                        },
+                        "default": {
+                            "title": "Default Value",
+                            "type": "string",
+                            "dynamic_schema": {
+                                "depends_on": "type",
+                                "cases": {
+                                    "text": {
+                                        "type": "string"
+                                    },
+                                    "textarea": {
+                                        "type": "string",
+                                        "widget": "textarea",
+                                    },
+                                    "number": {
+                                        "type": "number"
+                                    },
+                                    "email": {
+                                        "type": "string",
+                                        "format": "email",
+                                    },
+                                    "url": {
+                                        "type": "string",
+                                        "format": "url",
+                                    },
+                                    "date": {
+                                        "type": "string",
+                                        "format": "date",
+                                    },
+                                    "checkbox": {
+                                        "type": "boolean"
+                                    },
+                                    "select": {
+                                        "type": "string",
+                                        "options_from": "options",
+                                    },
+                                },
+                            },
                         },
                     },
                 },
             },
-
             "test_mode": {
                 "type": "boolean",
                 "title": "Test Mode",
+                "default": False,
                 "group": "Testing",
+                "allow_expression": False,
             },
-
             "test_values": {
                 "type": "object",
                 "title": "Test Values",
                 "group": "Testing",
+                "allow_expression": False,
+                "visible_if": {
+                    "test_mode": True
+                },
             },
         }
     }
