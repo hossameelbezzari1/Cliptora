@@ -15,7 +15,6 @@ import {
 } from 'lucide-react'
 
 import { api } from '../../lib/api'
-import { FormSubmissionDialog } from './FormSubmissionDialog'
 import type { WorkflowStudioState } from './useWorkflowStudio'
 import type { WorkflowRun } from './workflowTypes'
 
@@ -43,14 +42,6 @@ export function WorkflowExecutionLauncher({
   const [submitting, setSubmitting] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
 
-  const [formOpen, setFormOpen] = useState(false)
-
-  const formNodes = studio.nodes.filter(
-    node => node.type === 'core.form_trigger',
-  )
-
-  const formNode = formNodes[0]
-
   const [dialogMode, setDialogMode] =
     useState<WorkflowExecutionMode | null>(null)
 
@@ -59,7 +50,8 @@ export function WorkflowExecutionLauncher({
   const executionLock = useRef(false)
 
   const blocked =
-    disabled || submitting || studio.working
+    disabled || submitting || studio.working ||
+    Boolean(studio.pendingForm)
 
   useEffect(() => {
     if (!menuOpen) return
@@ -266,39 +258,7 @@ export function WorkflowExecutionLauncher({
     setMenuOpen(false)
 
     if (mode === 'fresh') {
-
-      if (formNodes.length > 1) {
-        studio.setError(
-          'Only one Form Trigger is supported per execution.',
-        )
-        return
-      }
-
-      if (formNode) {
-        if (formNode.settings.enabled === false) {
-          studio.setError('Form Trigger is disabled.')
-          return
-        }
-
-        if (formNode.depends_on.length > 0) {
-          studio.setError(
-            'Form Trigger must be a root node.',
-          )
-          return
-        }
-
-        if (formNode.settings.test_mode !== true) {
-          setFormOpen(true)
-          return
-        }
-      }
-
-      void execute({
-        execution_mode: 'fresh',
-      }).catch(() => {
-        // Error reported through studio.setError.
-      })
-
+      void studio.start()
       return
     }
 
@@ -472,23 +432,6 @@ export function WorkflowExecutionLauncher({
         )}
       </div>
 
-      {formOpen && formNode && (
-        <FormSubmissionDialog
-          key={formNode.id}
-          settings={formNode.settings}
-          working={blocked}
-          onClose={() => {
-            setFormOpen(false)
-            triggerRef.current?.focus()
-          }}
-          onSubmit={async values => {
-            await execute({
-              execution_mode: 'fresh',
-              form_values: values,
-            })
-          }}
-        />
-      )}
 
       {/* Recovery configuration */}
       {dialogMode !== null && (

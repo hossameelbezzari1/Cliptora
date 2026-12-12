@@ -365,7 +365,25 @@ export function WorkflowNodeEditor({ studio, onClose, onExecuteStep, onManageCre
     }
   }, [dependencies, projectId, result?.state, result?.artifact, inspectedRun?.id, inspectedRun?.state, inspectedRun?.current_node, inspectedRun?.error, selectedId, selected?.type, isManualTrigger])
   useEffect(() => { void loadData(); return () => { dataRequestRef.current += 1 } }, [loadData])
-  useEffect(() => { const onKey = (e: KeyboardEvent) => { if (e.key !== 'Escape') return; if (agentMoreOpen) setAgentMoreOpen(null); else onClose() }; document.addEventListener('keydown', onKey); return () => document.removeEventListener('keydown', onKey) }, [onClose, agentMoreOpen])
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return
+
+      // The form owns Escape while it is open.
+      if (studio.pendingForm) return
+
+      if (agentMoreOpen) {
+        setAgentMoreOpen(null)
+      } else {
+        onClose()
+      }
+    }
+
+    document.addEventListener('keydown', onKey)
+
+    return () =>
+      document.removeEventListener('keydown', onKey)
+  }, [onClose, agentMoreOpen, studio.pendingForm])
   const execute = async () => {
     if (!selected || !onExecuteStep) return
     setLocalError(''); setTesting(true)

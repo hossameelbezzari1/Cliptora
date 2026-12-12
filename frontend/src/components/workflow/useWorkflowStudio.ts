@@ -42,6 +42,15 @@ export type WorkflowStudioProps = {
 
 type Mode = 'nodes' | 'runs'
 
+type PendingFormExecution = {
+  nodeId: string
+  targetNodeId?: string
+  settings: Record<string, unknown>
+}
+
+type FormValues = Record<string, unknown>
+
+
 type StepDisplayBaseline = {
   stepRunId: number
   targetNodeId: string
@@ -315,6 +324,22 @@ export function useWorkflowStudio({
   const failedAutoSaveSnapshot = useRef('')
   const saveInProgress = useRef(false)
   const startInProgress = useRef(false)
+
+  const [pendingForm, setPendingForm] =
+    useState<PendingFormExecution | null>(null)
+
+  const pendingFormRef =
+    useRef<PendingFormExecution | null>(null)
+
+  const formSubmittingRef = useRef(false)
+
+  const closeForm = () => {
+    if (formSubmittingRef.current) return
+
+    pendingFormRef.current = null
+    setPendingForm(null)
+  }
+
   const activeIdRef = useRef<number | null>(null)
 
   const setNodes: Dispatch<SetStateAction<WorkflowNode[]>> =
@@ -1623,17 +1648,119 @@ export function useWorkflowStudio({
     }
   }, [currentSnapshot])
 
-  const start = async () => {
-    if (startInProgress.current) return
+  const requestForm = (
+    targetNodeId?: string,
+  ): boolean => {
+    if (pendingFormRef.current) {
+      return true
+    }
+
+    const currentNodes = nodesRef.current
+
+    const byId = new Map(
+      currentNodes.map(node => [node.id, node]),
+    )
+
+    const required = new Set<string>()
+
+    if (targetNodeId) {
+      const visit = (id: string) => {
+        if (required.has(id)) return
+
+        required.add(id)
+
+        for (const dependency of
+          byId.get(id)?.depends_on ?? []) {
+          visit(dependency)
+        }
+      }
+
+      visit(targetNodeId)
+    }
+
+    const forms = currentNodes.filter(node =>
+      node.type === 'core.form_trigger' &&
+      (
+        !targetNodeId ||
+        required.has(node.id)
+      ),
+    )
+
+    if (!forms.length) {
+      return false
+    }
+
+    if (forms.length !== 1) {
+      setError(
+        'Only one Form Trigger is supported per execution.',
+      )
+      return true
+    }
+
+    const form = forms[0]
+
+    if (form.settings.enabled === false) {
+      setError('Form Trigger is disabled.')
+      return true
+    }
+
+    if (form.depends_on.length) {
+      setError(
+        'Form Trigger must be a root node.',
+      )
+      return true
+    }
+
+    if (form.settings.test_mode === true) {
+      return false
+    }
+
+    const pending: PendingFormExecution = {
+      nodeId: form.id,
+      targetNodeId,
+      settings: clone(form.settings),
+    }
+
+    setError(null)
+    pendingFormRef.current = pending
+    setPendingForm(pending)
+
+    return true
+  }
+
+  const startExecution = async (
+    formValues?: FormValues,
+  ) => {
+    if (startInProgress.current) {
+      if (formValues !== undefined) {
+        throw new Error('An execution is already starting.')
+      }
+
+      return
+    }
 
     startInProgress.current = true
 
     try {
       const definition = await save()
-      if (!definition) return
+      if (!definition) {
+        if (formValues !== undefined) {
+          throw new Error('Unable to save workflow.')
+        }
+
+        return
+      }
 
       if (hasVideoSource && !sourceId) {
-        setError('Upload/select a video in Sources first.')
+        const message =
+          'Upload/select a video in Sources first.'
+
+        setError(message)
+
+        if (formValues !== undefined) {
+          throw new Error(message)
+        }
+
         return
       }
 
@@ -1647,6 +1774,10 @@ export function useWorkflowStudio({
           body: JSON.stringify({
             workflow_id: definition.id,
             source_id: sourceId,
+            execution_mode: 'fresh',
+            ...(formValues !== undefined
+              ? { form_values: formValues }
+              : {}),
           }),
         },
       )
@@ -1663,20 +1794,40 @@ export function useWorkflowStudio({
       )
     } catch (err) {
       setError(errorMessage(err))
+
+      if (formValues !== undefined) {
+        throw err
+      }
     } finally {
       startInProgress.current = false
       setWorking(false)
     }
   }
 
-  const testStep = async (nodeId: string) => {
+  const executeStepInternal = async (
+    nodeId: string,
+    formValues?: FormValues,
+  ) => {
     if (!nodes.some(node => node.id === nodeId)) {
-      setError('The selected node no longer exists.')
+      const message = 'The selected node no longer exists.'
+
+      setError(message)
+
+      if (formValues !== undefined) {
+        throw new Error(message)
+      }
+
       return
     }
 
     const definition = await save()
-    if (!definition) return
+    if (!definition) {
+      if (formValues !== undefined) {
+        throw new Error('Unable to save workflow.')
+      }
+
+      return
+    }
 
     const required = new Set<string>()
     const byId = new Map(nodes.map(node => [node.id, node]))
@@ -1699,7 +1850,15 @@ export function useWorkflowStudio({
     )
 
     if (stepNeedsVideo && !sourceId) {
-      setError('Upload/select a video before testing this step.')
+      const message =
+        'Upload/select a video before testing this step.'
+
+      setError(message)
+
+      if (formValues !== undefined) {
+        throw new Error(message)
+      }
+
       return
     }
 
@@ -1730,12 +1889,16 @@ export function useWorkflowStudio({
             workflow_id: definition.id,
             source_id: sourceId,
             target_node_id: nodeId,
+            execution_mode: 'step',
+            ...(formValues !== undefined
+              ? { form_values: formValues }
+              : {}),
           }),
         },
       )
 
       setStepDisplayBaseline(
-        baseline
+        baseline && formValues === undefined
           ? {
               stepRunId: next.id,
               targetNodeId: nodeId,
@@ -1816,8 +1979,98 @@ export function useWorkflowStudio({
       )
     } catch (err) {
       setError(errorMessage(err))
+
+      if (formValues !== undefined) {
+        throw err
+      }
     } finally {
       setWorking(false)
+    }
+  }
+
+  const start = async () => {
+    if (
+      working ||
+      startInProgress.current ||
+      formSubmittingRef.current
+    ) {
+      return
+    }
+
+    if (requestForm()) {
+      return
+    }
+
+    await startExecution()
+  }
+
+  const testStep = async (nodeId: string) => {
+    if (
+      working ||
+      startInProgress.current ||
+      formSubmittingRef.current
+    ) {
+      return
+    }
+
+    if (requestForm(nodeId)) {
+      return
+    }
+
+    await executeStepInternal(nodeId)
+  }
+
+  const submitForm = async (
+    values: FormValues,
+  ): Promise<void> => {
+    const pending = pendingFormRef.current
+
+    if (!pending) {
+      throw new Error('No pending form submission.')
+    }
+
+    if (
+      formSubmittingRef.current ||
+      startInProgress.current ||
+      working
+    ) {
+      throw new Error(
+        'Another workflow operation is running.',
+      )
+    }
+
+    const current = nodesRef.current.find(
+      node => node.id === pending.nodeId &&
+        node.type === 'core.form_trigger',
+    )
+
+    if (
+      !current ||
+      current.settings.enabled === false ||
+      JSON.stringify(current.settings) !==
+        JSON.stringify(pending.settings)
+    ) {
+      throw new Error(
+        'Form settings changed. Close the form and run again.',
+      )
+    }
+
+    formSubmittingRef.current = true
+
+    try {
+      if (pending.targetNodeId) {
+        await executeStepInternal(
+          pending.targetNodeId,
+          values,
+        )
+      } else {
+        await startExecution(values)
+      }
+
+      pendingFormRef.current = null
+      setPendingForm(null)
+    } finally {
+      formSubmittingRef.current = false
     }
   }
 
@@ -2448,6 +2701,9 @@ export function useWorkflowStudio({
     save,
     start,
     testStep,
+    pendingForm,
+    closeForm,
+    submitForm,
     upload,
     useMediaSource,
     fetchArtifact,

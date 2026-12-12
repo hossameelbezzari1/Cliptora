@@ -6,6 +6,7 @@ import { ToolLibrary } from '../components/workflow/ToolLibrary'
 import { WorkflowCanvas } from '../components/workflow/WorkflowCanvas'
 import { WorkflowRuns } from '../components/workflow/WorkflowRuns'
 import { WorkflowNodeEditor } from '../components/workflow/WorkflowNodeEditor'
+import { FormSubmissionDialog } from '../components/workflow/FormSubmissionDialog'
 import type { WorkflowStudioState } from '../components/workflow/useWorkflowStudio'
 import { Toast, ToastViewport, type ToastVariant } from '../components/ui/Toast'
 
@@ -73,6 +74,20 @@ export function WorkflowLayout({
           )}
         </div>
       </div>
+
+      {studio.pendingForm && (
+        <FormSubmissionDialog
+          key={
+            studio.pendingForm.nodeId +
+            ':' +
+            (studio.pendingForm.targetNodeId ?? 'fresh')
+          }
+          settings={studio.pendingForm.settings}
+          working={studio.working}
+          onClose={studio.closeForm}
+          onSubmit={studio.submitForm}
+        />
+      )}
 
       {/* Full-screen Node Editor instead of right-side Inspector */}
       {nodeEditorOpen && selected && (
