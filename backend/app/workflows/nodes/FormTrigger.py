@@ -1,0 +1,412 @@
+from __future__ import annotations
+
+import math
+import re
+from datetime import date
+from typing import Any
+
+from app.workflows.engine.Node import Node
+
+
+FORM_TYPE = "core.form_trigger"
+
+FIELD_TYPES = {
+    "text",
+    "textarea",
+    "number",
+    "email",
+    "url",
+    "date",
+    "select",
+    "checkbox",
+}
+
+
+def validate_submission(
+    fields: list,
+    values: dict,
+) -> dict[str, Any]:
+
+    if not isinstance(fields, list):
+        raise ValueError("Form fields must be an array.")
+
+    if not isinstance(values, dict):
+        raise ValueError("Form values must be an object.")
+
+    if len(fields) > 100:
+        raise ValueError("Maximum 100 form fields.")
+
+    result = {}
+    names = set()
+
+    for field in fields:
+
+        if not isinstance(field, dict):
+            raise ValueError("Invalid form field.")
+
+        name = str(field.get("name") or "").strip()
+        label = str(field.get("label") or name)
+        kind = str(field.get("type") or "text")
+
+        if not re.fullmatch(
+            r"[A-Za-z][A-Za-z0-9_]{0,63}",
+            name,
+        ):
+            raise ValueError(
+                f"Invalid field name: {name}"
+            )
+
+        if name in names:
+            raise ValueError(
+                f"Duplicate field: {name}"
+            )
+
+        names.add(name)
+
+        if kind not in FIELD_TYPES:
+            raise ValueError(
+                f"Unsupported field type: {kind}"
+            )
+
+        value = values.get(
+            name,
+            field.get("default"),
+        )
+
+        required = field.get("required") is True
+
+        missing = (
+            value is None
+            or (
+                isinstance(value, str)
+                and not value.strip()
+            )
+        )
+
+        if missing:
+
+            if required:
+                raise ValueError(
+                    f"{label} is required."
+                )
+
+            result[name] = None
+            continue
+
+        if kind == "number":
+
+            if isinstance(value, bool):
+                raise ValueError(
+                    f"{label} must be a number."
+                )
+
+            try:
+                value = float(value)
+            except (ValueError, TypeError, OverflowError):
+                raise ValueError(
+                    f"{label} must be a number."
+                ) from None
+
+            if not math.isfinite(value):
+                raise ValueError(
+                    f"{label} must be finite."
+                )
+
+            if value.is_integer():
+                value = int(value)
+
+        elif kind == "checkbox":
+
+            if not isinstance(value, bool):
+                raise ValueError(
+                    f"{label} must be boolean."
+                )
+
+            if required and not value:
+                raise ValueError(
+                    f"{label} must be checked."
+                )
+
+        else:
+
+            if not isinstance(value, str):
+                raise ValueError(
+                    f"{label} must be text."
+                )
+
+            value = value.strip()
+
+            if len(value) > 20000:
+                raise ValueError(
+                    f"{label} is too long."
+                )
+
+            if kind == "email":
+                if not re.fullmatch(
+                    r"[^@\s]+@[^@\s]+\.[^@\s]+",
+                    value,
+                ):
+                    raise ValueError(
+                        f"{label}: invalid email."
+                    )
+
+            elif kind == "url":
+
+                from urllib.parse import urlsplit
+
+                parsed = urlsplit(value)
+
+                if (
+                    parsed.scheme not in {"http", "https"}
+                    or not parsed.hostname
+                    or parsed.username is not None
+                    or parsed.password is not None
+                ):
+                    raise ValueError(
+                        f"{label}: invalid URL."
+                    )
+
+            elif kind == "date":
+
+                try:
+                    value = date.fromisoformat(
+                        value
+                    ).isoformat()
+                except ValueError:
+                    raise ValueError(
+                        f"{label}: invalid date."
+                    ) from None
+
+            elif kind == "select":
+
+                options = field.get("options", [])
+
+                if not isinstance(options, list):
+                    raise ValueError(
+                        f"{label}: invalid options."
+                    )
+
+                allowed = [
+                    item.get("value")
+                    if isinstance(item, dict)
+                    else item
+                    for item in options
+                ]
+
+                if value not in allowed:
+                    raise ValueError(
+                        f"{label}: invalid selection."
+                    )
+
+        result[name] = value
+
+    unknown = set(values) - names
+
+    if unknown:
+        raise ValueError(
+            "Unknown form fields: "
+            + ", ".join(sorted(unknown))
+        )
+
+    return result
+
+
+class FormTriggerNode(Node):
+
+    family = "form_trigger"
+
+    group = "Triggers"
+
+    icon = "lucide:clipboard-list"
+
+    operations = {
+
+        FORM_TYPE: {
+
+            "label": "Form Trigger",
+
+            "icon": "lucide:clipboard-list",
+
+            "settings": {
+
+                "form_title": "New Form",
+
+                "form_description": "",
+
+                "submit_label": "Submit",
+
+                "success_message": (
+                    "Form submitted successfully."
+                ),
+
+                "enabled": True,
+
+                "fields": [
+                    {
+                        "name": "title",
+                        "label": "Title",
+                        "type": "text",
+                        "required": True,
+                        "placeholder": "Enter title",
+                        "default": "",
+                    }
+                ],
+
+                "test_mode": False,
+
+                "test_values": {},
+            },
+
+            "input_types": [],
+
+            "output_types": ["json"],
+
+            "output_contract": {
+                "type": "object",
+                "properties": {
+                    "trigger": {
+                        "type": "string",
+                    },
+                    "submitted": {
+                        "type": "boolean",
+                    },
+                    "test": {
+                        "type": "boolean",
+                    },
+                    "data": {
+                        "type": "object",
+                    },
+                },
+                "required": [
+                    "trigger",
+                    "submitted",
+                    "test",
+                    "data",
+                ],
+            },
+        }
+    }
+
+    parameter_fields = {
+
+        FORM_TYPE: {
+
+            "form_title": {
+                "type": "string",
+                "title": "Form Title",
+            },
+
+            "form_description": {
+                "type": "string",
+                "title": "Description",
+                "widget": "textarea",
+            },
+
+            "submit_label": {
+                "type": "string",
+                "title": "Submit Button",
+            },
+
+            "success_message": {
+                "type": "string",
+                "title": "Success Message",
+                "widget": "textarea",
+            },
+
+            "enabled": {
+                "type": "boolean",
+                "title": "Enabled",
+            },
+
+            "fields": {
+                "type": "array",
+                "title": "Form Fields",
+                "items": {
+                    "type": "object",
+                    "properties": {
+                        "name": {
+                            "type": "string",
+                        },
+                        "label": {
+                            "type": "string",
+                        },
+                        "type": {
+                            "type": "string",
+                            "enum": sorted(FIELD_TYPES),
+                        },
+                        "required": {
+                            "type": "boolean",
+                        },
+                        "placeholder": {
+                            "type": "string",
+                        },
+                    },
+                },
+            },
+
+            "test_mode": {
+                "type": "boolean",
+                "title": "Test Mode",
+                "group": "Testing",
+            },
+
+            "test_values": {
+                "type": "object",
+                "title": "Test Values",
+                "group": "Testing",
+            },
+        }
+    }
+
+    def execute_operation(
+        self,
+        operation,
+        node,
+        outputs,
+        source,
+        workdir,
+    ):
+
+        if operation != FORM_TYPE:
+            raise ValueError(
+                f"Unsupported operation: {operation}"
+            )
+
+        if node.get("depends_on"):
+            raise ValueError(
+                "Form Trigger cannot have incoming dependencies."
+            )
+
+        settings = node.get("settings") or {}
+
+        if settings.get("enabled") is False:
+            raise ValueError(
+                "Form Trigger is disabled."
+            )
+
+        fields = settings.get("fields", [])
+
+        event = settings.get("__cliptora_form_submission")
+
+        if isinstance(event, dict):
+            values = event.get("values")
+            is_test = False
+
+        elif settings.get("test_mode") is True:
+            values = settings.get("test_values", {})
+            is_test = True
+
+        else:
+            raise ValueError(
+                "Form submission required. "
+                "Start a new execution and complete the form."
+            )
+
+        data = validate_submission(fields, values)
+
+        return {
+            "trigger": "form",
+            "submitted": True,
+            "test": is_test,
+            "data": data,
+        }

@@ -31,6 +31,11 @@ class StartRun(BaseModel):
     # Backward-compatible default: a normal Run starts fresh.
     execution_mode: ExecutionMode = "fresh"
 
+    form_values: dict[str, Any] | None = Field(
+        default=None,
+        max_length=100,
+    )
+
     # A specific, authorized previous execution.
     resume_run_id: int | None = Field(default=None, ge=1)
 

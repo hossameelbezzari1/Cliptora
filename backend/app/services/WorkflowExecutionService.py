@@ -4,6 +4,9 @@
 from __future__ import annotations
 
 import json
+import hashlib
+import sqlite3
+import time
 from typing import Any
 
 from fastapi import BackgroundTasks, Depends, HTTPException
@@ -24,13 +27,15 @@ from app.services.WorkflowService import (
     source_location,
     view_run,
     wf_db,
+    process_run,
+    root_dir,
 )
 from app.workflows.storage.Reuse import STEP_TARGET_KEY, without_step_markers
 from app.workflows.utils.SourceSelection import select_workflow_source_id
 from app.workflows.engine.Validation import execution_nodes, validate_workflow
 
 
-_ACTIVE = ("queued", "running", "cancelling")
+_ACTIVE = ("queued", "running", "waiting_input", "cancelling")
 _FINAL = ("completed", "failed", "cancelled")
 _RECOVERY = ("resume", "retry_failed", "from_node")
 
@@ -313,6 +318,91 @@ class WorkflowExecutionService(WorkflowService):
             source_id = body.source_id
 
         try:
+            from app.workflows.nodes.FormTrigger import (
+                validate_submission,
+            )
+
+            if mode not in _RECOVERY:
+
+                # Never trust a submission stored in the
+                # editable workflow definition.
+                for node in nodes:
+                    cfg = node.get("settings") or {}
+                    cfg.pop("__cliptora_form_submission", None)
+
+                if mode == "step":
+                    nodes = execution_nodes(nodes, target_id)
+
+                form_nodes = [
+                    node for node in nodes
+                    if node.get("type") == "core.form_trigger"
+                ]
+
+                if len(form_nodes) > 1:
+                    raise ValueError(
+                        "Only one Form Trigger is supported per execution."
+                    )
+
+                if body.form_values is not None and not form_nodes:
+                    raise ValueError(
+                        "This execution has no Form Trigger."
+                    )
+
+                if form_nodes:
+                    form = form_nodes[0]
+                    cfg = form.get("settings") or {}
+
+                    if form.get("depends_on"):
+                        raise ValueError(
+                            "Form Trigger must be a root node."
+                        )
+
+                    if cfg.get("enabled") is False:
+                        raise ValueError(
+                            "Form Trigger is disabled."
+                        )
+
+                    if body.form_values is not None:
+                        encoded = json.dumps(
+                            body.form_values,
+                            ensure_ascii=False,
+                            allow_nan=False,
+                        )
+
+                        if len(encoded.encode("utf-8")) > 100000:
+                            raise ValueError(
+                                "Form submission is too large."
+                            )
+
+                        values = validate_submission(
+                            cfg.get("fields", []),
+                            body.form_values,
+                        )
+
+                        cfg["__cliptora_form_submission"] = {
+                            "values": values,
+                        }
+
+                    elif cfg.get("test_mode") is True:
+                        validate_submission(
+                            cfg.get("fields", []),
+                            cfg.get("test_values", {}),
+                        )
+
+                    else:
+                        raise ValueError(
+                            "Complete the form before starting the workflow."
+                        )
+
+                    form["settings"] = cfg
+                    form["cache"] = False
+                    form["retry_limit"] = 0
+
+            elif body.form_values is not None:
+                raise ValueError(
+                    "Recovery cannot replace the original form submission."
+                )
+
             return self._queue(
                 project_id=project_id,
                 workflow_id=definition.id,
@@ -368,6 +458,71 @@ class WorkflowExecutionService(WorkflowService):
             db=db,
             user=user,
         )
+
+    def skip_waiting_input(
+        self,
+        project_id: int,
+        run_id: int,
+        background: BackgroundTasks,
+        db: Session = Depends(wf_db),
+        user: User = Depends(current_user),
+    ):
+        authorize(db, project_id, user.id)
+        run = owner(db, WorkflowRun, run_id, user.id, project_id)
+        if run.state != "waiting_input":
+            raise HTTPException(409, "Run is not waiting for Telegram input")
+
+        try:
+            nodes = json.loads(run.workflow_json or "[]")
+        except (TypeError, ValueError, json.JSONDecodeError) as exc:
+            raise HTTPException(422, "Run workflow snapshot is invalid") from exc
+        credential_id = next((
+            (node.get("settings") or {}).get("credential_id")
+            for node in nodes
+            if isinstance(node, dict)
+            and str(node.get("type") or "").startswith(("core.telegram", "telegram."))
+            and type((node.get("settings") or {}).get("credential_id")) is int
+        ), None)
+        if credential_id is None:
+            raise HTTPException(422, "Run has no Telegram credential")
+
+        from app.services.CredentialService import CredentialService
+        secret = CredentialService().resolve(db, user.id, credential_id, "telegram")
+        token = str(secret.get("bot_token") or "")
+        key = hashlib.sha256(token.encode("utf-8")).hexdigest()[:24]
+        queue_path = root_dir() / "telegram" / f"trigger_queue_{key}.sqlite3"
+        if not queue_path.is_file():
+            raise HTTPException(409, "Telegram conversation queue is unavailable")
+
+        response = json.dumps({"text": "skip", "value": "skip", "source": "web"})
+        with sqlite3.connect(queue_path, timeout=30) as queue:
+            pending = queue.execute(
+                "SELECT id FROM conversations WHERE run_id=? AND response_json IS NULL "
+                "ORDER BY created_at DESC LIMIT 1",
+                (run.id,),
+            ).fetchone()
+            if pending is None:
+                raise HTTPException(409, "Run has no skippable pending question")
+            changed = queue.execute(
+                "UPDATE conversations SET response_json=? "
+                "WHERE id=? AND response_json IS NULL",
+                (response, pending[0]),
+            )
+            if changed.rowcount != 1:
+                raise HTTPException(409, "Pending question was already answered")
+            queue.execute(
+                "INSERT INTO conversation_messages "
+                "(conversation_id,direction,payload_json,created_at) VALUES (?,?,?,?)",
+                (pending[0], "incoming", response, time.time()),
+            )
+            queue.commit()
+
+        run.state = "queued"
+        run.error = None
+        db.commit()
+        db.refresh(run)
+        background.add_task(process_run, run.id)
+        return _view(run)
 
     def runs(
         self,

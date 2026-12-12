@@ -165,6 +165,7 @@ def validate_workflow(
         has_side_effectful_orchestration = kind.startswith("telegraph.") or kind.startswith("telethon.") or kind.startswith("telegram.") or kind == "core.telegram_trigger" or kind in {
             "core.project_context",
             "core.workflow",
+            "core.form_trigger",
             "publish.youtube_upload",
         }
 
