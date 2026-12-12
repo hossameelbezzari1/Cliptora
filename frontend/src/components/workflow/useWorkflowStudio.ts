@@ -1718,7 +1718,7 @@ export function useWorkflowStudio({
     const pending: PendingFormExecution = {
       nodeId: form.id,
       targetNodeId,
-      settings: clone(form.settings),
+      settings: structuredClone(form.settings),
     }
 
     setError(null)
