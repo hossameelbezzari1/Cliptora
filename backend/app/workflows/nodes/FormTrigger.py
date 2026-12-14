@@ -241,6 +241,8 @@ class FormTriggerNode(Node):
 
                 "enabled": True,
 
+                "or_trigger": False,
+
                 "fields": [
                     {
                         "name": "title",
@@ -315,6 +317,12 @@ class FormTriggerNode(Node):
                 "type": "boolean",
                 "title": "Enabled",
                 "default": True,
+                "allow_expression": False,
+            },
+            "or_trigger": {
+                "type": "boolean",
+                "title": "Independent OR Trigger",
+                "default": False,
                 "allow_expression": False,
             },
             "fields": {
@@ -473,6 +481,12 @@ class FormTriggerNode(Node):
         elif settings.get("test_mode") is True:
             values = settings.get("test_values", {})
             is_test = True
+
+        elif settings.get("or_trigger") is True:
+            return {
+                "trigger": "form", "submitted": False,
+                "test": False, "data": {}, "inactive": True,
+            }
 
         else:
             raise ValueError(

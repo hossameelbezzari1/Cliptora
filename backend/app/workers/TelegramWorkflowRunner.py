@@ -568,6 +568,16 @@ def _candidate(event, bot):
 
             payload["bot_username"] = username
 
+            try:
+                definition_nodes = json.loads(definition.nodes_json)
+            except (TypeError, ValueError):
+                definition_nodes = []
+            if any(
+                isinstance(candidate, dict) and candidate.get("type") == "ai.agent"
+                for candidate in definition_nodes
+            ):
+                payload["assistant_message"] = True
+
             matches.append((
 
                 TriggerRouter.priority(node),

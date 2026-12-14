@@ -239,6 +239,9 @@ def _condition_satisfied(
     if condition == "condition_false":
         return get_input(deps, "condition") is False
 
+    if condition == "input_ready":
+        return get_input(deps, "ready") is True
+
     if condition.startswith("route_"):
         route = get_input(deps, "route")
 

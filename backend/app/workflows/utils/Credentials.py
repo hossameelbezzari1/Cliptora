@@ -24,6 +24,8 @@ def provider_for_node(node:dict)->str|None:
     if node_type.startswith('telethon.'):return 'telethon'
     if node_type in ('ai.gemini', 'video.clip_voiceover_sync'):return 'gemini'
     if node_type=='ai.ollama':return 'ollama'
+    if node_type == 'ai.agent_tools':return 'telegram'
+    if node_type == 'ai.window_memory':return 'telegram' if settings.get('credential_id') else None
     if node_type in ('ai.openai','ai.agent'):return 'openai'
     if node_type=='core.telegram_trigger' or node_type.startswith('telegram.'):return 'telegram'
     if node_type.startswith('publish.youtube_'):return 'youtube'

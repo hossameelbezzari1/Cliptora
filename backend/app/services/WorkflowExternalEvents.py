@@ -75,7 +75,8 @@ def launch_external_event(
             WorkflowRun.state.in_(ACTIVE),
         ).limit(1)
     )
-    if active is not None:
+    assistant_turn = origin == "telegram" and event.get("assistant_message") is True
+    if active is not None and not assistant_turn:
         raise HTTPException(409, f"Workflow already has active run #{active}")
 
     try:

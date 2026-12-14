@@ -18,6 +18,71 @@ _workflow_stack: ContextVar[tuple[int, ...]] = ContextVar(
 )
 
 
+def telegram_inputs(outputs: dict[str, Any]) -> dict[str, Any]:
+    telegram: dict[str, Any] | None = None
+    collected: dict[str, Any] = {}
+    unified: dict[str, Any] | None = None
+    for output in outputs.values():
+        if not isinstance(output, dict):
+            continue
+        if output.get("active_trigger") in {"telegram", "form"} and isinstance(output.get("values"), dict):
+            unified = output
+            collected.update(output["values"])
+            continue
+        trigger = output.get("trigger")
+        if isinstance(trigger, dict) and trigger.get("type") == "telegram":
+            telegram = output
+            continue
+        if isinstance(output.get("values"), dict) and (
+            output.get("fields_completed") is not None or output.get("variable") is not None
+        ):
+            collected.update(output["values"])
+    if telegram is None:
+        context = unified.get("telegram") if isinstance(unified, dict) else None
+        context = context if isinstance(context, dict) else {}
+        return {
+            "values": collected, "attachments": [],
+            "chat_id": context.get("chat_id"),
+            "message_id": context.get("message_id"),
+        }
+    parameters = telegram.get("parameters") if isinstance(telegram.get("parameters"), dict) else {}
+    values = telegram.get("values") if isinstance(telegram.get("values"), dict) else {}
+    merged = {**parameters, **values, **collected}
+    if "movie_title" not in merged and telegram.get("film_name"):
+        merged["movie_title"] = telegram["film_name"]
+    attachments = telegram.get("attachments") if isinstance(telegram.get("attachments"), list) else []
+    for attachment in attachments:
+        if not isinstance(attachment, dict):
+            continue
+        kind = attachment.get("type")
+        value = attachment.get("path") or attachment.get("local_path") or attachment
+        if kind == "photo" and "thumbnail" not in merged:
+            merged["thumbnail"] = value
+        elif kind == "video" and "source_video" not in merged:
+            merged["source_video"] = value
+        elif kind in {"audio", "voice"} and "narration" not in merged:
+            merged["narration"] = value
+    return {
+        "values": merged,
+        "attachments": attachments,
+        "original_message": telegram.get("original_message"),
+        "chat_id": telegram.get("chat_id"),
+        "message_id": telegram.get("message_id"),
+    }
+
+
+def normalize_metadata_values(values: dict[str, Any]) -> dict[str, Any]:
+    result = dict(values)
+    if isinstance(result.get("project_id"), str) and result["project_id"].strip().isdigit():
+        result["project_id"] = int(result["project_id"].strip())
+    for key in ("tags", "hashtags"):
+        value = result.get(key)
+        if isinstance(value, str):
+            separator = "," if "," in value else " "
+            result[key] = [item.strip() for item in value.split(separator) if item.strip()]
+    return result
+
+
 def workspace_identity(workdir: Path) -> tuple[int, int]:
     """Return the authenticated owner/project encoded by a workflow workspace."""
     try:
@@ -97,9 +162,19 @@ class ProjectNode(Node):
     ) -> dict[str, Any]:
         owner_id, current_project_id = workspace_identity(workdir)
         settings = node.get("settings") or {}
+        telegram = telegram_inputs(outputs)
+        has_unified_input = any(
+            isinstance(value, dict)
+            and value.get("active_trigger") in {"telegram", "form"}
+            for value in outputs.values()
+        )
+        supplied = normalize_metadata_values(telegram["values"])
         configured_project_id = settings.get("project_id")
+        supplied_project_id = supplied.get("project_id")
         project_id = (
-            configured_project_id
+            supplied_project_id
+            if type(supplied_project_id) is int and supplied_project_id > 0
+            else configured_project_id
             if type(configured_project_id) is int and configured_project_id > 0
             else current_project_id
         )
@@ -148,13 +223,42 @@ class ProjectNode(Node):
                 "updated_at": project.updated_at.isoformat(),
             }
 
+            base_result = {
+                "project": project_data,
+                "element": element,
+                "telegram": telegram,
+                "attachments": telegram["attachments"],
+                "runtime_inputs": supplied,
+            }
+
+            # Downstream publishing nodes consume one provider-neutral metadata
+            # contract regardless of whether Telegram or Form was active.
+            research_text = next((
+                value.get("text") for value in outputs.values()
+                if isinstance(value, dict) and isinstance(value.get("text"), str)
+                and value.get("text").strip()
+            ), "")
+            if has_unified_input:
+                metadata = dict(supplied)
+                metadata.setdefault("title", metadata.get("movie_title") or project.name)
+                metadata.setdefault("description", research_text)
+                metadata.setdefault("language", "Arabic")
+                metadata.setdefault("platform", "youtube")
+                metadata["visibility"] = str(metadata.get("visibility") or "PRIVATE").upper()
+                hashtags = metadata.get("hashtags") or []
+                metadata["hashtags_text"] = (
+                    " ".join(str(item) for item in hashtags)
+                    if isinstance(hashtags, list) else str(hashtags)
+                )
+                base_result["metadata"] = metadata
+
             if clip is None:
-                return {"project": project_data, "element": element}
+                return base_result
 
             properties = element["properties"] if element else {}
             linked_workflow_id = properties.get("workflow_id")
             if type(linked_workflow_id) is not int or linked_workflow_id < 1:
-                return {"project": project_data, "element": element}
+                return base_result
 
             parent_run = db.get(WorkflowRun, int(Path(workdir).name))
             if parent_run is not None and parent_run.workflow_id == linked_workflow_id:
@@ -230,8 +334,7 @@ class ProjectNode(Node):
                 raise ValueError("Rendered editor media was not found")
 
             result = {
-                "project": project_data,
-                "element": element,
+                **base_result,
                 "linked_workflow": {
                     "workflow_id": linked_workflow_id,
                     "run_id": child_run.id,
@@ -248,6 +351,5 @@ class ProjectNode(Node):
                 "media_id": media.id,
                 "video_path": media.disk_path,
             }
-
 
         return result

@@ -86,6 +86,8 @@ class TelegramTriggerNode(Node):
                 "start_message": "Workflow started. Choose an option:",
                 "menu_items": [],
                 "credential_id": None,
+                "download_attachments": False,
+                "or_trigger": False,
             },
             "credentials": ["telegram"],
             "input_types": [],
@@ -95,6 +97,7 @@ class TelegramTriggerNode(Node):
     parameter_fields = {
         "core.telegram_trigger": {
             "enabled": {"type": "boolean", "title": "Enabled", "default": False},
+            "or_trigger": {"type": "boolean", "title": "Independent OR Trigger", "default": False},
             "allowed_chat_ids": {
                 "type": "array", "title": "Allowed Telegram Chat IDs",
                 "items": {"type": "integer"},
@@ -157,6 +160,10 @@ class TelegramTriggerNode(Node):
                 "description": "Used only when you execute this trigger manually in the editor.",
             },
             "start_message": {"type": "string", "title": "Reply when workflow starts", "default": "Workflow started. Choose an option:"},
+            "download_attachments": {
+                "type": "boolean", "title": "Download Authorized Attachments", "default": False,
+                "description": "Store validated Telegram files in the selected CLIPTORA project before execution.",
+            },
             "menu_items": {
                 "type": "array", "title": "Dynamic Menu",
                 "items": {
@@ -184,6 +191,18 @@ class TelegramTriggerNode(Node):
         if not re.fullmatch(r"/[A-Za-z][A-Za-z0-9_]{0,31}", command):
             raise ValueError("Telegram command must look like /recap")
         payload = settings.get("__cliptora_trigger_event")
+        if (
+            settings.get("or_trigger") is True
+            and (
+                not isinstance(payload, dict)
+                or payload.get("origin") != "telegram"
+            )
+        ):
+            return {
+                "inactive": True,
+                "trigger": {"type": "telegram", "status": "inactive"},
+                "values": {}, "attachments": [],
+            }
         simulated = not isinstance(payload, dict) or payload.get("origin") != "telegram"
         if simulated:
             test_chat_id = settings.get("test_chat_id")
@@ -244,6 +263,10 @@ class TelegramTriggerNode(Node):
             "arguments": parsed["arguments"],
             "args": parsed["args"],
             "values": values,
+            "parameters": payload.get("parameters", {}),
+            "attachments": payload.get("attachments", []),
+            "attachments_count": payload.get("attachments_count", 0),
+            "caption": payload.get("caption"),
             "sender": payload.get("sender", {}),
             "chat_type": payload.get("chat_type"),
             "is_manual": simulated,

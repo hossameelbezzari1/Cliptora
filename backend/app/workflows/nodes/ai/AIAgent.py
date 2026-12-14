@@ -6,6 +6,7 @@ Discovered under its own family. Existing workflows retain the operation ID
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 from typing import Any
 
@@ -39,6 +40,12 @@ class AIAgentNode(Node):
             "voice_preference": {"type": "string", "title": "Voice Preference", "enum": ["male", "female", "any"], "default": "male"},
             "browser_snapshot_chars": {"type": "integer", "title": "Browser Snapshot Characters", "minimum": 1000, "maximum": 16000, "default": 6500, "group": "Advanced", "optional": True},
             "allow_sensitive_actions": {"type": "boolean", "title": "Allow External/Destructive Actions", "default": False, "group": "Advanced", "optional": True},
+            "interaction_mode": {"type": "string", "title": "Interaction Mode",
+                                 "enum": ["standard", "telegram_workflow"], "default": "standard"},
+            "required_fields": {"type": "array", "title": "Required Workflow Inputs",
+                                "items": {"type": "string"}, "default": []},
+            "confirmation_required": {"type": "boolean", "title": "Confirm Before Execution",
+                                      "default": True},
         }
     }
 
@@ -77,6 +84,51 @@ class AIAgentNode(Node):
                 found = AIAgentNode._find_named_value(nested, name, depth + 1)
                 if found is not None:
                     return found
+        return None
+
+    @staticmethod
+    def _json_object(value: Any) -> dict[str, Any]:
+        if isinstance(value, dict):
+            return value
+        text = str(value or "").strip()
+        text = re.sub(r"^```(?:json)?\s*|\s*```$", "", text, flags=re.I)
+        parsed = json.loads(text)
+        if not isinstance(parsed, dict):
+            raise ValueError("AI Agent returned a non-object control response")
+        return parsed
+
+    @staticmethod
+    def _explicit_confirmation(text: str) -> bool:
+        normalized = re.sub(r"[^\w\u0600-\u06ff]+", " ", text.casefold()).strip()
+        phrases = {
+            "confirm", "confirmed", "yes start", "start now", "go ahead",
+            "oui lance", "confirmer", "نعم ابدأ", "ابدأ الآن", "تأكيد",
+            "أكد", "واخا بدا", "بدا دابا", "يلا بدا",
+        }
+        return any(phrase in normalized for phrase in phrases)
+
+    @staticmethod
+    def _active_telegram(outputs: dict[str, Any]) -> dict[str, Any] | None:
+        return next((value for value in outputs.values() if isinstance(value, dict)
+                     and isinstance(value.get("trigger"), dict)
+                     and value["trigger"].get("type") == "telegram"
+                     and value.get("inactive") is not True), None)
+
+    @staticmethod
+    def _memory_config(memory: dict[str, Any]) -> dict[str, Any] | None:
+        for value in memory.values():
+            if not isinstance(value, dict):
+                continue
+            item = value.get("agent_memory")
+            if isinstance(item, dict) and item.get("scope") == "telegram_conversation":
+                return item
+        return None
+
+    @staticmethod
+    def _tools_config(tools: dict[str, Any]) -> dict[str, Any] | None:
+        for value in tools.values():
+            if isinstance(value, dict) and isinstance(value.get("agent_tools"), dict):
+                return value["agent_tools"]
         return None
 
     @staticmethod
@@ -138,6 +190,128 @@ class AIAgentNode(Node):
                     'action': 'message_model', 'model': selected_cfg['model'],
                     'prompt': selected_cfg['prompt'],
                     'system_prompt': selected_cfg['system_prompt']}, {})
+
+        if str(cfg.get("interaction_mode") or "standard") == "telegram_workflow":
+            trigger = AIAgentNode._active_telegram(outputs)
+            if trigger is None:
+                return {"inactive": True, "agent": {
+                    "chat_model_node": model_ids[0], "memory_inputs": list(memory),
+                    "tool_inputs": list(tools),
+                }}
+            chat_id = trigger.get("chat_id")
+            if type(chat_id) is not int:
+                raise ValueError("Telegram AI Agent requires a private chat ID")
+            memory_cfg = AIAgentNode._memory_config(memory)
+            tools_cfg = AIAgentNode._tools_config(tools)
+            if memory_cfg is None:
+                raise ValueError("Telegram AI Agent requires persistent Memory")
+            if tools_cfg is None:
+                raise ValueError("Telegram AI Agent requires Workflow Agent Tools")
+
+            stored = memory_cfg.get("values") if isinstance(memory_cfg.get("values"), dict) else {}
+            draft = stored.get("draft") if isinstance(stored.get("draft"), dict) else {}
+            supplied = trigger.get("values") if isinstance(trigger.get("values"), dict) else {}
+            required = cfg.get("required_fields") or []
+            if not isinstance(required, list) or any(not isinstance(item, str) for item in required):
+                raise ValueError("AI Agent required fields must be a string list")
+            user_text = str(trigger.get("original_message") or trigger.get("text") or "").strip()
+            protocol = {
+                "existing_values": {**draft, **supplied},
+                "required_fields": required,
+                "enabled_tools": tools_cfg.get("enabled") or [],
+                "recent_messages": (stored.get("messages") or [])[-int(memory_cfg.get("max_messages") or 8):],
+                "user_message": user_text,
+            }
+            request_cfg["prompt"] = (
+                "Analyze this CLIPTORA Telegram turn. Understand Darija, Arabic, French, and English. "
+                "Collect only missing workflow information with one natural question at a time. "
+                "Answer ordinary questions directly. Never claim progress or results without calling a tool. "
+                "Return JSON only with keys: reply (string), intent (collect|confirm|execute|tool|answer), "
+                "values (object containing only facts supplied by the user), and tool_call "
+                "(null or {name,arguments}). Do not mark execute unless every required field is available "
+                "and the user explicitly confirms. Context:\n" +
+                json.dumps(protocol, ensure_ascii=False, separators=(",", ":"))
+            )
+            request_cfg["system_prompt"] = (
+                str(cfg.get("system_message") or "") +
+                "\nYou are the multilingual CLIPTORA workflow assistant. Be concise, factual, and safe. "
+                "Consequential actions require explicit confirmation."
+            ).strip()
+            response = invoke(request_cfg)
+            control = AIAgentNode._json_object(response.get("json") or response.get("text"))
+            values = control.get("values") if isinstance(control.get("values"), dict) else {}
+            merged = {**draft, **supplied, **values}
+            missing = [name for name in required if merged.get(name) in (None, "", [])]
+            explicit = AIAgentNode._explicit_confirmation(user_text)
+            intent = str(control.get("intent") or "answer").lower()
+            tool_result = None
+            call = control.get("tool_call")
+            if isinstance(call, dict):
+                tool_name = str(call.get("name") or "")
+                arguments = call.get("arguments") if isinstance(call.get("arguments"), dict) else {}
+                from app.services.telegram.AgentWorkflowTools import AgentWorkflowTools
+                tool_result = AgentWorkflowTools.execute(
+                    tool_name, arguments, cfg=tools_cfg, chat_id=chat_id,
+                    workdir=Path(cfg["_workdir"]), confirmed=explicit,
+                )
+                if tool_result.get("confirmation_required"):
+                    control["reply"] = "هاد العملية كتحتاج تأكيد صريح قبل التنفيذ. كتب Confirm مع رقم التنفيذ."
+                elif tool_result.get("delivered") is not True:
+                    control["reply"] = json.dumps(tool_result, ensure_ascii=False)
+
+            ready = not missing and intent == "execute" and (
+                explicit or cfg.get("confirmation_required") is False
+            )
+            if ready:
+                current_id = int(Path(cfg["_workdir"]).name) if Path(cfg["_workdir"]).name.isdecimal() else None
+                if current_id is not None:
+                    from sqlalchemy import select
+                    from app.core.Database import SessionLocal
+                    from app.models import WorkflowRun
+                    with SessionLocal() as db:
+                        current = db.get(WorkflowRun, current_id)
+                        duplicate = None if current is None else db.scalar(select(WorkflowRun.id).where(
+                            WorkflowRun.workflow_id == current.workflow_id,
+                            WorkflowRun.id != current.id,
+                            WorkflowRun.state.in_(("queued", "running", "waiting_input", "cancelling")),
+                        ).limit(1))
+                    if duplicate is not None:
+                        ready = False
+                        control["reply"] = f"كاين تنفيذ #{duplicate} خدام دابا. نقدر نوريك التقدم أو نلغيه، ولكن ما غاديش نبدأ نسخة مكررة."
+            if not missing and not ready and intent in {"collect", "confirm", "execute"}:
+                control["reply"] = str(control.get("reply") or "المعلومات كاملة. أكد ليا باش نبدأ التنفيذ.")
+            if missing and intent == "execute":
+                ready = False
+
+            messages = list(stored.get("messages") or [])[-max(0, int(memory_cfg.get("max_messages") or 8) - 2):]
+            messages.extend([
+                {"role": "user", "text": user_text[:4000]},
+                {"role": "assistant", "text": str(control.get("reply") or "")[:4000]},
+            ])
+            from app.services.telegram.SessionManager import SessionManager
+            SessionManager.execute(
+                {"settings": {"credential_id": memory_cfg["credential_id"]}},
+                chat_id, "set", memory_cfg["session_key"],
+                values={"draft": {} if ready else merged, "messages": messages},
+                ttl_seconds=int(memory_cfg.get("retention_days") or 30) * 86400,
+            )
+            reply = str(control.get("reply") or "").strip()
+            if reply and not (isinstance(tool_result, dict) and tool_result.get("delivered") is True):
+                from app.services.telegram.AgentWorkflowTools import AgentWorkflowTools
+                AgentWorkflowTools.execute(
+                    "reply_message", {"text": reply}, cfg=tools_cfg,
+                    chat_id=chat_id, workdir=Path(cfg["_workdir"]), confirmed=True,
+                )
+            return {
+                "text": reply, "tool_result": tool_result,
+                "workflow_input": {
+                    "ready": ready, "confirmed": ready, "values": merged,
+                    "missing": missing, "reply": reply,
+                    "telegram": {"chat_id": chat_id, "message_id": trigger.get("message_id")},
+                },
+                "agent": {"chat_model_node": model_ids[0], "memory_inputs": list(memory),
+                          "tool_inputs": list(tools), "intent": intent},
+            }
 
         browser_specs = {
             key: spec for key, spec in (cfg.get('_agent_tool_specs') or {}).items()
