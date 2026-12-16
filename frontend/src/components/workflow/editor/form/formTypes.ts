@@ -167,6 +167,24 @@ export function fieldError(
   return ''
 }
 
+export function validateFormValue(
+  field: FormField,
+  value: FormValue | undefined,
+): string {
+  const label = field.label || field.name
+  const empty = value == null || (typeof value === 'string' && !value.trim())
+  if (field.required && (empty || (field.type === 'checkbox' && value !== true))) return `${label} is required.`
+  if (empty) return ''
+  if (field.type === 'number' && (typeof value !== 'number' || !Number.isFinite(value))) return `${label} must be a valid number.`
+  if (field.type === 'select' && !(field.options ?? []).some(option => normalizeOption(option).value === value)) return `${label} must be a valid option.`
+  if (field.type === 'email' && !/^[^\s@]+@[^\s@]+$/.test(String(value))) return `${label} must be a valid email.`
+  if (field.type === 'url') {
+    try { new URL(String(value)) } catch { return `${label} must be a valid URL.` }
+  }
+  if (field.type === 'textarea' && String(value).length > 20000) return `${label} exceeds 20000 characters.`
+  return ''
+}
+
 export const inputClass = `
   min-h-9 w-full min-w-0
   rounded-lg border border-slate-200

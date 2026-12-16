@@ -10,7 +10,6 @@ import { DynamicField, type FieldSchema } from './editor/WorkflowNodeFields'
 
 import {
   ClipboardList,
-  ChevronDown,
   LoaderCircle,
   AlertCircle,
   Play,
@@ -20,36 +19,7 @@ import {
 
 import { api } from '../../lib/api'
 import type { MediaAsset } from '../../types'
-
-type FormValue =
-  | string
-  | number
-  | boolean
-  | null
-  | UploadedFormMedia
-
-type UploadedFormMedia = {
-  media_id: number
-  name: string
-  kind: 'video' | 'image'
-  mime: string
-  size_bytes: number
-}
-
-type FormField = {
-  name: string
-  label?: string
-  type?: string
-  required?: boolean
-  placeholder?: string
-  default?: FormValue
-  options?: Array<
-    string | {
-      label: string
-      value: string
-    }
-  >
-}
+import { readFields, validateFormValue, type FormField, type FormValue } from './editor/form/formTypes'
 
 type Props = {
   projectId: number
@@ -60,38 +30,6 @@ type Props = {
   onSubmit: (
     values: Record<string, unknown>,
   ) => Promise<void>
-}
-
-const inputClass = `
-  min-h-10 w-full
-  rounded-lg border border-slate-200
-  bg-white px-3 py-2
-  text-sm text-slate-800
-  outline-none transition
-  placeholder:text-slate-400
-  focus:border-violet-500
-  focus:ring-2 focus:ring-violet-500/10
-  disabled:opacity-50
-  dark:border-slate-700
-  dark:bg-slate-800
-  dark:text-slate-100
-`
-
-function getFields(
-  settings: Record<string, unknown>,
-): FormField[] {
-  if (!Array.isArray(settings.fields)) {
-    return []
-  }
-
-  return settings.fields.filter(
-    (field): field is FormField =>
-      Boolean(
-        field &&
-        typeof field === 'object' &&
-        typeof field.name === 'string',
-      ),
-  )
 }
 
 /** Adapt runtime form fields to the existing WorkflowNodeEditor renderer. */
@@ -139,21 +77,6 @@ function formFieldPresentation(field: FormField, value: FormValue | undefined) {
   }
 }
 
-function validateEmbeddedField(field: FormField, value: FormValue | undefined): string {
-  const label = field.label || field.name
-  const empty = value == null || (typeof value === 'string' && !value.trim())
-  if (field.required && (empty || (field.type === 'checkbox' && value !== true))) return `${label} is required.`
-  if (empty) return ''
-  if (field.type === 'number' && (typeof value !== 'number' || !Number.isFinite(value))) return `${label} must be a valid number.`
-  if (field.type === 'select' && !(field.options ?? []).some(option => (typeof option === 'string' ? option : option.value) === value)) return `${label} must be a valid option.`
-  if (field.type === 'email' && !/^[^\s@]+@[^\s@]+$/.test(String(value))) return `${label} must be a valid email.`
-  if (field.type === 'url') {
-    try { new URL(String(value)) } catch { return `${label} must be a valid URL.` }
-  }
-  if (field.type === 'textarea' && String(value).length > 20000) return `${label} exceeds 20000 characters.`
-  return ''
-}
-
 export function FormSubmissionDialog({
   projectId,
   settings,
@@ -162,14 +85,14 @@ export function FormSubmissionDialog({
   onClose,
   onSubmit,
 }: Props) {
-  const fields = getFields(settings)
+  const fields = readFields(settings.fields)
   const formId = useId()
 
   const [values, setValues] = useState<
     Record<string, FormValue>
   >(() =>
     Object.fromEntries(
-      getFields(settings).map(field => [
+      readFields(settings.fields).map(field => [
         field.name,
         field.default ??
           (
@@ -333,10 +256,8 @@ export function FormSubmissionDialog({
 
   async function submit() {
     if (busy || lock.current) return
-    if (embedded) {
-      const invalid = fields.map(field => validateEmbeddedField(field, values[field.name])).find(Boolean)
-      if (invalid) { setError(invalid); return }
-    }
+    const invalid = fields.map(field => validateFormValue(field, values[field.name])).find(Boolean)
+    if (invalid) { setError(invalid); return }
 
     lock.current = true
     setSubmitting(true)
@@ -447,64 +368,23 @@ export function FormSubmissionDialog({
               const value = values[field.name]
               const kind = field.type || 'text'
 
-              if (embedded) {
-                const presentation = formFieldPresentation(field, value)
-                return <fieldset key={id} disabled={busy} className="min-w-0 disabled:opacity-50">
-                  <DynamicField name={field.name} schema={presentation.schema} value={presentation.value}
-                    onChange={next => update(field.name, presentation.decode(next))} />
-                </fieldset>
-              }
-
-              return (
-                <div
-                  key={id}
-                  className="space-y-1.5"
-                >
-                  <label
-                    htmlFor={id}
-                    className="
-                      text-xs font-medium
-                      text-slate-700
-                      dark:text-slate-200
-                    "
-                  >
-                    {field.label || field.name}
-
-                    {field.required && (
-                      <span className="ml-1 text-red-500">
-                        *
-                      </span>
-                    )}
-                  </label>
-
-                  {kind === 'video' || kind === 'image' ? (
-                    <label
-                      htmlFor={id}
-                      className={`
-                        flex min-h-11 cursor-pointer items-center gap-2
-                        rounded-lg border border-dashed border-slate-300
-                        px-3 text-xs text-slate-600 transition
-                        hover:border-violet-400 hover:text-violet-600
-                        dark:border-slate-600 dark:text-slate-300
-                        ${busy ? 'pointer-events-none opacity-50' : ''}
-                      `}
-                    >
+              if (kind === 'video' || kind === 'image') {
+                return (
+                  <div key={id} className="space-y-1.5">
+                    <span className="text-xs font-medium text-slate-700 dark:text-slate-200">
+                      {field.label || field.name}{field.required && <span className="ml-1 text-red-500">*</span>}
+                    </span>
+                    <label htmlFor={id} className={`flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border border-dashed border-slate-300 px-3 text-xs text-slate-600 transition hover:border-violet-400 hover:text-violet-600 dark:border-slate-600 dark:text-slate-300 ${busy ? 'pointer-events-none opacity-50' : ''}`}>
                       <Upload size={16} />
                       <span className="min-w-0 flex-1 truncate">
-                        {uploadingField === field.name
-                          ? 'Uploading...'
-                          : value && typeof value === 'object'
-                            ? value.name
-                            : `Choose ${kind} file`}
+                        {uploadingField === field.name ? 'Uploading...' : value && typeof value === 'object' ? value.name : `Choose ${kind} file`}
                       </span>
                       <input
                         id={id}
                         type="file"
                         required={field.required && !(value && typeof value === 'object')}
                         disabled={busy}
-                        accept={kind === 'video'
-                          ? '.mp4,.mov,.mkv,.webm,.m4v,video/*'
-                          : '.jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp'}
+                        accept={kind === 'video' ? '.mp4,.mov,.mkv,.webm,.m4v,video/*' : '.jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp'}
                         className="sr-only"
                         onChange={event => {
                           void uploadField(field, event.target.files?.[0])
@@ -512,153 +392,20 @@ export function FormSubmissionDialog({
                         }}
                       />
                     </label>
-                  ) : kind === 'textarea' ? (
-                    <textarea
-                      id={id}
-                      rows={4}
-                      required={field.required}
-                      disabled={busy}
-                      maxLength={20000}
-                      placeholder={field.placeholder}
-                      value={String(value ?? '')}
-                      onChange={event =>
-                        update(
-                          field.name,
-                          event.target.value,
-                        )
-                      }
-                      className={`
-                        ${inputClass}
-                        resize-y
-                      `}
-                    />
-                  ) : kind === 'select' ? (
-                    <div className="relative">
-                      <select
-                        id={id}
-                        required={field.required}
-                        disabled={busy}
-                        value={String(value ?? '')}
-                        onChange={event =>
-                          update(
-                            field.name,
-                            event.target.value,
-                          )
-                        }
-                        className={`
-                          ${inputClass}
-                          appearance-none pr-9
-                        `}
-                      >
-                        <option value="">
-                          Select an option
-                        </option>
+                  </div>
+                )
+              }
 
-                        {(field.options || []).map(
-                          (option, optionIndex) => {
-                            const label =
-                              typeof option === 'string'
-                                ? option
-                                : option.label
-
-                            const optionValue =
-                              typeof option === 'string'
-                                ? option
-                                : option.value
-
-                            return (
-                              <option
-                                key={optionIndex}
-                                value={optionValue}
-                              >
-                                {label}
-                              </option>
-                            )
-                          },
-                        )}
-                      </select>
-
-                      <ChevronDown
-                        size={15}
-                        className="
-                          pointer-events-none
-                          absolute right-3 top-1/2
-                          -translate-y-1/2
-                          text-slate-400
-                        "
-                      />
-                    </div>
-                  ) : kind === 'checkbox' ? (
-                    <div
-                      className="
-                        flex items-center gap-3
-                        rounded-lg border
-                        border-slate-200 p-3
-                        dark:border-slate-700
-                      "
-                    >
-                      <input
-                        id={id}
-                        type="checkbox"
-                        required={field.required}
-                        disabled={busy}
-                        checked={value === true}
-                        onChange={event =>
-                          update(
-                            field.name,
-                            event.target.checked,
-                          )
-                        }
-                        className="
-                          size-4 accent-violet-600
-                        "
-                      />
-
-                      <label
-                        htmlFor={id}
-                        className="
-                          text-xs text-slate-600
-                          dark:text-slate-300
-                        "
-                      >
-                        {field.placeholder || 'Yes'}
-                      </label>
-                    </div>
-                  ) : (
-                    <input
-                      id={id}
-                      type={
-                        [
-                          'number',
-                          'email',
-                          'url',
-                          'date',
-                        ].includes(kind)
-                          ? kind
-                          : 'text'
-                      }
-                      step={
-                        kind === 'number'
-                          ? 'any'
-                          : undefined
-                      }
-                      required={field.required}
-                      disabled={busy}
-                      placeholder={field.placeholder}
-                      value={String(value ?? '')}
-                      onChange={event =>
-                        update(
-                          field.name,
-                          kind === 'number' &&
-                          event.target.value !== ''
-                            ? Number(event.target.value)
-                            : event.target.value,
-                        )
-                      }
-                      className={inputClass}
-                    />
-                  )}
-                </div>
+              const presentation = formFieldPresentation(field, value)
+              return (
+                <fieldset key={id} disabled={busy} className="min-w-0 disabled:opacity-50">
+                  <DynamicField
+                    name={field.name}
+                    schema={presentation.schema}
+                    value={presentation.value}
+                    onChange={next => update(field.name, presentation.decode(next))}
+                  />
+                </fieldset>
               )
             })}
 
