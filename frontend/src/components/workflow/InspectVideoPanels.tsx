@@ -1,11 +1,12 @@
-import { useCallback, useEffect, useRef, useState, type ChangeEvent, type RefObject } from 'react'
+import { useState, type ChangeEvent, type RefObject } from 'react'
 import {
-  AlertTriangle, AudioLines, Bookmark, CheckCircle2, ChevronLeft, ChevronRight, Clock3, Clapperboard,
+  AlertTriangle, AudioLines, Bookmark, CheckCircle2, Clock3, Clapperboard,
   FileJson, FileVideo, Film, FolderOpen, Gauge, Info, Layers3,
   ListChecks, SlidersHorizontal, Upload, Video, Zap,
 } from 'lucide-react'
 import { Button } from '../ui/Button'
 import { Field, SelectField, SwitchField } from '../ui/Field'
+import { Tabs } from '../ui/Tabs'
 import type { WorkflowSource } from './workflowTypes'
 
 type Json = Record<string, unknown>
@@ -247,10 +248,6 @@ export function InspectVideoOutput({ value }: { value: unknown }) {
   const probe = object(object(value).probe)
   const hasProbe = Object.keys(probe).length > 0
   const [tab, setTab] = useState<'overview' | 'video' | 'audio' | 'subtitles' | 'chapters'>('overview')
-  const tabScrollRef = useRef<HTMLDivElement>(null)
-  const tabContentRef = useRef<HTMLDivElement>(null)
-  const [canScrollBack, setCanScrollBack] = useState(false)
-  const [canScrollNext, setCanScrollNext] = useState(false)
 
   const videos = array(probe.videos)
   const audio = array(probe.audio)
@@ -260,47 +257,11 @@ export function InspectVideoOutput({ value }: { value: unknown }) {
   const format = object(probe.format)
   const warnings = Array.isArray(probe.warnings) ? probe.warnings.map(String) : []
   const tabs = [
-    { id: 'overview', label: 'Overview' }, { id: 'video', label: `Video (${videos.length})` },
-    { id: 'audio', label: `Audio (${audio.length})` }, { id: 'subtitles', label: `Subtitles (${subtitles.length})` },
-    { id: 'chapters', label: `Chapters (${chapters.length})` },
+    { value: 'overview', label: 'Overview' }, { value: 'video', label: `Video (${videos.length})` },
+    { value: 'audio', label: `Audio (${audio.length})` }, { value: 'subtitles', label: `Subtitles (${subtitles.length})` },
+    { value: 'chapters', label: `Chapters (${chapters.length})` },
   ] as const
   const collection = tab === 'video' ? videos : tab === 'audio' ? audio : tab === 'subtitles' ? subtitles : chapters
-
-  const updateScrollButtons = useCallback(() => {
-    const container = tabScrollRef.current
-    if (!container) return
-    const maxScrollLeft = Math.max(0, container.scrollWidth - container.clientWidth)
-    setCanScrollBack(container.scrollLeft > 1)
-    setCanScrollNext(container.scrollLeft < maxScrollLeft - 1)
-  }, [])
-
-  useEffect(() => {
-    if (!hasProbe) return
-    const container = tabScrollRef.current
-    if (!container) return
-
-    updateScrollButtons()
-    const observer = typeof ResizeObserver !== 'undefined'
-      ? new ResizeObserver(updateScrollButtons)
-      : null
-    observer?.observe(container)
-    if (tabContentRef.current) observer?.observe(tabContentRef.current)
-    window.addEventListener('resize', updateScrollButtons)
-
-    return () => {
-      observer?.disconnect()
-      window.removeEventListener('resize', updateScrollButtons)
-    }
-  }, [hasProbe, videos.length, audio.length, subtitles.length, chapters.length, updateScrollButtons])
-
-  const scrollTabs = (direction: -1 | 1) => {
-    const container = tabScrollRef.current
-    if (!container) return
-    container.scrollBy({
-      left: direction * Math.max(120, Math.round(container.clientWidth * 0.7)),
-      behavior: 'smooth',
-    })
-  }
 
   if (!hasProbe) return <p className="p-4 text-xs text-[#888] dark:text-[#b8bec7]">No Inspect Video output found. Run the workflow to inspect the source.</p>
 
@@ -310,48 +271,7 @@ export function InspectVideoOutput({ value }: { value: unknown }) {
       <div className="min-w-0"><p className="text-[13px] font-semibold text-[#303030] dark:text-[#f3f4f6]">Video inspection</p><p className="text-[11px] text-[#888] dark:text-[#b8bec7]">{show(probe.inspection_mode ?? 'legacy')} · Non-destructive FFprobe</p></div>
     </div>
 
-    <div className="flex min-w-0 items-center gap-1 border-b border-[#ededed] dark:border-[#374151]" data-inspect-tabs-navigation>
-      <button
-        type="button"
-        onClick={() => scrollTabs(-1)}
-        disabled={!canScrollBack}
-        aria-label="Scroll tabs back"
-        title="Back"
-        className="mb-1 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-[#e6e6e6] dark:border-[#374151] bg-white dark:bg-cl-dark-panel text-[#555] dark:text-[#b8bec7] transition-colors hover:border-violet-200 dark:hover:border-violet-900/70 hover:bg-violet-50 dark:hover:bg-violet-950/40 hover:text-violet-700 dark:hover:text-violet-300 disabled:cursor-not-allowed disabled:opacity-30 disabled:hover:border-[#e6e6e6] dark:disabled:hover:border-[#374151] disabled:hover:bg-white dark:disabled:hover:bg-cl-dark-panel disabled:hover:text-[#555] dark:disabled:hover:text-[#f3f4f6]"
-      >
-        <ChevronLeft size={15} aria-hidden="true" />
-      </button>
-
-      <div
-        ref={tabScrollRef}
-        role="tablist"
-        aria-label="Video metadata sections"
-        onScroll={updateScrollButtons}
-        className="min-w-0 flex-1 overflow-x-auto overscroll-x-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-      >
-        <div ref={tabContentRef} className="flex w-max gap-4">
-          {tabs.map(item => <button
-            role="tab"
-            aria-selected={tab === item.id}
-            key={item.id}
-            type="button"
-            onClick={() => setTab(item.id)}
-            className={`shrink-0 whitespace-nowrap border-b-2 px-1 pb-2 pt-1 text-[11px] font-medium ${tab === item.id ? 'border-[#d1d5db] dark:border-[#303030] text-[#252525] dark:text-[#f3f4f6]' : 'border-transparent text-[#888] dark:text-[#b8bec7] hover:text-[#333] dark:hover:text-[#f3f4f6]'}`}
-          >{item.label}</button>)}
-        </div>
-      </div>
-
-      <button
-        type="button"
-        onClick={() => scrollTabs(1)}
-        disabled={!canScrollNext}
-        aria-label="Scroll tabs next"
-        title="Next"
-        className="mb-1 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-[#e6e6e6] dark:border-[#374151] bg-white dark:bg-cl-dark-panel text-[#555] dark:text-[#b8bec7] transition-colors hover:border-violet-200 dark:hover:border-violet-900/70 hover:bg-violet-50 dark:hover:bg-violet-950/40 hover:text-violet-700 dark:hover:text-violet-300 disabled:cursor-not-allowed disabled:opacity-30 disabled:hover:border-[#e6e6e6] dark:disabled:hover:border-[#374151] disabled:hover:bg-white dark:disabled:hover:bg-cl-dark-panel disabled:hover:text-[#555] dark:disabled:hover:text-[#f3f4f6]"
-      >
-        <ChevronRight size={15} aria-hidden="true" />
-      </button>
-    </div>
+    <Tabs items={tabs} value={tab} onChange={setTab} label="Video metadata sections" variant="underline" size="sm" navigation="scroll" className="min-w-0 items-center gap-1 border-b border-[#ededed] dark:border-[#374151]" />
 
     {tab === 'overview' ? <>
       <div className="divide-y divide-[#eaeaea]">
