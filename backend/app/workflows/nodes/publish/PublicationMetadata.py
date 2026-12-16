@@ -12,6 +12,7 @@ from app.core.Database import SessionLocal
 from app.models import WorkflowRun
 from app.workflows.engine.InputResolver import resolve_input_path
 from app.workflows.engine.Node import Node
+from app.services.telegram.MetadataResolver import MetadataResolver
 
 
 ROOT = Path(__file__).resolve().parents[4]
@@ -33,6 +34,9 @@ class PublicationMetadataNode(Node):
             "settings": {
                 "language": "Arabic",
                 "run_id_path": "",
+                "metadata_mode": "smart_merge",
+                "required_metadata_fields": ["title", "description", "tags", "hashtags"],
+                "metadata_defaults": {},
             },
             "input_types": ["json"],
             "output_types": ["json"],
@@ -71,6 +75,17 @@ class PublicationMetadataNode(Node):
                     "Optional workflow run ID. Connect a Project node to use "
                     "its linked workflow automatically."
                 ),
+            },
+            "metadata_mode": {
+                "type": "string", "title": "Metadata Mode",
+                "enum": ["manual", "ai_generate", "smart_merge", "ai_improve", "ask_if_missing"],
+                "default": "smart_merge",
+            },
+            "required_metadata_fields": {
+                "type": "array", "title": "Required Fields", "items": {"type": "string"},
+            },
+            "metadata_defaults": {
+                "type": "object", "title": "Workflow Metadata Defaults",
             },
         }
     }
@@ -146,14 +161,73 @@ class PublicationMetadataNode(Node):
         if not isinstance(nodes, list):
             raise ValueError("Source workflow run has an invalid definition")
 
-        language = str((node.get("settings") or {}).get("language") or "Arabic")
+        settings = node.get("settings") or {}
+        language = str(settings.get("language") or "Arabic")
+        supplied: dict[str, Any] = {}
+        project_values: dict[str, Any] = {}
+        enhanced_input = any(
+            key in settings
+            for key in ("metadata_mode", "required_metadata_fields", "metadata_defaults")
+        )
+        for dependency_id in node.get("depends_on") or []:
+            output = outputs.get(dependency_id)
+            if not isinstance(output, dict):
+                continue
+            runtime = output.get("runtime_inputs")
+            if isinstance(runtime, dict):
+                supplied.update(runtime)
+                enhanced_input = True
+            metadata = output.get("metadata")
+            provenance = output.get("metadata_provenance")
+            if isinstance(metadata, dict):
+                enhanced_input = True
+                if isinstance(provenance, dict):
+                    for key, value in metadata.items():
+                        detail = provenance.get(key)
+                        if isinstance(detail, dict) and detail.get("source") == "telegram":
+                            supplied.setdefault(key, value)
+                        else:
+                            project_values.setdefault(key, value)
+                else:
+                    project_values.update(metadata)
+        if not enhanced_input:
+            return {
+                "source_run_id": run_id,
+                "metadata": generate_metadata(
+                    run_id=run_id,
+                    nodes=nodes,
+                    language=language,
+                ),
+            }
+
+        defaults = settings.get("metadata_defaults") if isinstance(settings.get("metadata_defaults"), dict) else {}
+        effective_language = str(supplied.get("language") or language).strip() or "Arabic"
+        defaults = {"language": effective_language, **defaults}
+        required = settings.get("required_metadata_fields") or ["title", "description", "tags", "hashtags"]
+        if not isinstance(required, list) or any(not isinstance(item, str) for item in required):
+            raise ValueError("Required metadata fields must be a string list")
+
+        def generate(fields, _context):
+            generated = generate_metadata(run_id=run_id, nodes=nodes, language=effective_language)
+            return {field: generated[field] for field in fields if field in generated}
+
+        resolution = MetadataResolver.resolve(
+            mode=str(settings.get("metadata_mode") or "smart_merge"),
+            user_values=supplied,
+            project_values=project_values,
+            workflow_defaults=defaults,
+            required_fields=required,
+            ai_generate=generate,
+        )
         return {
             "source_run_id": run_id,
-            "metadata": generate_metadata(
-                run_id=run_id,
-                nodes=nodes,
-                language=language,
-            ),
+            "metadata": resolution["values"],
+            "metadata_provenance": resolution["fields"],
+            "metadata_resolution": {
+                "mode": resolution["mode"], "missing": resolution["missing"],
+                "complete": resolution["complete"],
+                "needs_user_input": resolution["needs_user_input"],
+            },
         }
 
 

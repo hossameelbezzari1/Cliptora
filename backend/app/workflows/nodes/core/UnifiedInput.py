@@ -55,19 +55,47 @@ class UnifiedInputNode(Node):
                 raise ValueError("Form Trigger returned invalid data")
             return {
                 "active_trigger": "form", "ready": True, "confirmed": True,
-                "values": data, "telegram": None,
+                "values": data, "telegram": None, "attachments": [],
             }
         if agent is not None:
             item = agent["workflow_input"]
             values = item.get("values")
             if not isinstance(values, dict):
                 raise ValueError("AI Agent workflow input values must be an object")
+            attachments = []
+            raw_attachments = item.get("attachments")
+            if isinstance(raw_attachments, list):
+                for raw in raw_attachments[:10]:
+                    if not isinstance(raw, dict) or type(raw.get("media_id")) is not int:
+                        continue
+                    telegram_type = str(raw.get("type") or "")
+                    kind = (
+                        "video" if telegram_type in {"video", "video_note"}
+                        else "image" if telegram_type in {"photo", "image"}
+                        else raw.get("kind")
+                    )
+                    if kind not in {"video", "image", "audio"}:
+                        continue
+                    attachments.append({
+                        "media_id": raw["media_id"], "kind": kind,
+                        "name": str(raw.get("filename") or raw.get("name") or "attachment")[:255],
+                        "mime": str(raw.get("mime_type") or raw.get("mime") or "application/octet-stream")[:100],
+                        "size_bytes": int(raw.get("size_bytes") or 0),
+                    })
+            normalized_values = dict(values)
+            video = next((entry for entry in attachments if entry["kind"] == "video"), None)
+            image = next((entry for entry in attachments if entry["kind"] == "image"), None)
+            if video is not None:
+                normalized_values.setdefault("video_upload", video)
+            if image is not None:
+                normalized_values.setdefault("thumbnail_upload", image)
             return {
                 "active_trigger": "telegram",
                 "ready": item.get("ready") is True,
                 "confirmed": item.get("confirmed") is True,
-                "values": values,
+                "values": normalized_values,
                 "telegram": item.get("telegram"),
                 "reply": item.get("reply"),
+                "attachments": attachments,
             }
         raise ValueError("Unified Input requires one active Telegram Agent or Form Trigger branch")

@@ -2,19 +2,19 @@ import { useState } from 'react'
 
 import {
   AlertCircle,
-  ClipboardList,
+  ChevronLeft,
+  ChevronRight,
   Eye,
   FlaskConical,
   List,
-  Play,
   Plus,
-  Settings2,
 } from 'lucide-react'
 
 import type {
   WorkflowNodeParametersProps,
 } from '../../nodeTypes'
 
+import { FormSubmissionDialog } from '../../FormSubmissionDialog'
 import { FormFieldEditor } from './FormFieldEditor'
 import { FormValueInput } from './FormValueInput'
 
@@ -28,42 +28,22 @@ import {
   readValues,
   uniqueName,
   type FormField,
-  type FormValue,
 } from './formTypes'
 
-type Tab =
-  | 'general'
-  | 'fields'
-  | 'testing'
-  | 'preview'
-
+type Tab = 'form' | 'preview' | 'testing'
 const tabs = [
-  {
-    id: 'general',
-    label: 'General',
-    Icon: Settings2,
-  },
-  {
-    id: 'fields',
-    label: 'Fields',
-    Icon: List,
-  },
-  {
-    id: 'testing',
-    label: 'Testing',
-    Icon: FlaskConical,
-  },
-  {
-    id: 'preview',
-    label: 'Preview',
-    Icon: Eye,
-  },
+  { id: 'form', label: 'Form', Icon: List },
+  { id: 'preview', label: 'Preview', Icon: Eye },
+  { id: 'testing', label: 'Test Mode', Icon: FlaskConical },
 ] as const
 
 export function FormTriggerSettings({
   node,
   onChange,
-}: WorkflowNodeParametersProps) {
+  studio,
+  activeTab,
+  onTabChange,
+}: WorkflowNodeParametersProps & { activeTab?: Tab; onTabChange?: (tab: Tab) => void }) {
 
   const settings = node.settings
 
@@ -73,14 +53,13 @@ export function FormTriggerSettings({
     settings.test_values,
   )
 
-  const [tab, setTab] =
-    useState<Tab>('fields')
+  const [localTab, setTab] =
+    useState<Tab>('form')
 
   const [expanded, setExpanded] =
     useState<number | null>(0)
 
-  const [previewValues, setPreviewValues] =
-    useState<Record<string, FormValue>>({})
+  const tab = activeTab ?? localTab
 
   const errors = fields.map(
     field => fieldError(field, fields),
@@ -141,7 +120,7 @@ export function FormTriggerSettings({
 
       onChange('test_values', values)
 
-      setPreviewValues({})
+
     }
   }
 
@@ -164,7 +143,7 @@ export function FormTriggerSettings({
     }
 
     setExpanded(null)
-    setPreviewValues({})
+
   }
 
   function addField() {
@@ -223,24 +202,10 @@ export function FormTriggerSettings({
   }
 
   const switchTab = (next: Tab) => {
-    if (next === 'preview') {
-      setPreviewValues(
-        Object.fromEntries(
-          fields.map(field => [
-            field.name,
-            field.default ??
-              (
-                field.type === 'checkbox'
-                  ? false
-                  : null
-              ),
-          ]),
-        ),
-      )
-    }
-
     setTab(next)
+    onTabChange?.(next)
   }
+  const index = tabs.findIndex(item => item.id === tab)
 
   return (
     <div className="
@@ -249,99 +214,18 @@ export function FormTriggerSettings({
       dark:text-slate-100
     ">
 
-      {/* Header */}
-
-      <div className="
-        flex min-w-0 items-center gap-3
-      ">
-
-        <div className="
-          grid size-10 shrink-0
-          place-items-center rounded-xl
-          bg-amber-100 text-amber-600
-          dark:bg-amber-500/10
-          dark:text-amber-400
-        ">
-          <ClipboardList size={21} />
+      <nav aria-label="Form sections" className="flex h-[44px] min-w-0 items-stretch gap-3 border-b border-[#e5e5e5] dark:border-[#374151]">
+        <button type="button" aria-label="Previous tab" disabled={index === 0} onClick={() => switchTab(tabs[Math.max(0, index - 1)].id)} className="flex shrink-0 items-center justify-center text-[#666] dark:text-[#b8bec7] disabled:opacity-30"><ChevronLeft size={16} /></button>
+        <div className="flex min-w-0 flex-1 items-stretch gap-4 overflow-x-auto">
+          {tabs.map(({ id, label, Icon }) => (
+            <button key={id} type="button" aria-pressed={tab === id} onClick={() => switchTab(id)}
+              className={`relative inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap text-[13px] font-medium transition-colors ${tab === id ? 'text-[#202020] dark:text-[#f3f4f6] after:absolute after:bottom-0 after:left-0 after:h-[2px] after:w-full after:bg-[#202020] dark:after:bg-white' : 'text-[#666] dark:text-[#b8bec7]'}`}>
+              <Icon size={15} />{label}
+            </button>
+          ))}
         </div>
-
-        <div className="min-w-0 flex-1">
-          <h3 className="
-            text-sm font-semibold
-          ">
-            Form Trigger
-          </h3>
-
-          <p className="
-            text-[11px] text-slate-400
-          ">
-            Configure your workflow form
-          </p>
-        </div>
-
-        <button
-          type="button"
-          role="switch"
-          aria-label="Enable form trigger"
-          aria-checked={enabled}
-          onClick={() =>
-            onChange('enabled', !enabled)
-          }
-          className={`
-            relative h-5 w-9 shrink-0
-            rounded-full transition-colors
-            ${
-              enabled
-                ? 'bg-violet-600'
-                : 'bg-slate-300 dark:bg-slate-700'
-            }
-          `}
-        >
-          <span className={`
-            absolute top-0.5 size-4
-            rounded-full bg-white shadow-sm
-            transition-transform
-            ${
-              enabled
-                ? 'translate-x-[18px]'
-                : 'translate-x-0.5'
-            }
-            left-0
-          `} />
-        </button>
-      </div>
-
-      {/* Navigation */}
-
-      <div className="
-        grid grid-cols-4 gap-1 rounded-xl
-        bg-slate-100 p-1
-        dark:bg-slate-800/60
-      ">
-        {tabs.map(({ id, label, Icon }) => (
-          <button
-            key={id}
-            type="button"
-            onClick={() => switchTab(id)}
-            aria-pressed={tab === id}
-            className={`
-              flex min-w-0 flex-col
-              items-center justify-center
-              gap-1 rounded-lg px-1 py-2
-              text-[11px] font-medium
-              transition
-              ${
-                tab === id
-                  ? 'bg-white text-violet-600 shadow-sm dark:bg-slate-700 dark:text-violet-300'
-                  : 'text-slate-500 hover:text-slate-800 dark:text-slate-400'
-              }
-            `}
-          >
-            <Icon size={15} />
-            {label}
-          </button>
-        ))}
-      </div>
+        <button type="button" aria-label="Next tab" disabled={index === tabs.length - 1} onClick={() => switchTab(tabs[Math.min(tabs.length - 1, index + 1)].id)} className="flex shrink-0 items-center justify-center text-[#666] dark:text-[#b8bec7] disabled:opacity-30"><ChevronRight size={16} /></button>
+      </nav>
 
       {errorCount > 0 && (
         <div className="
@@ -358,13 +242,13 @@ export function FormTriggerSettings({
           />
 
           {errorCount} field configuration
-          error(s). Review the Fields tab.
+          error(s). Review the Form tab.
         </div>
       )}
 
       {/* General */}
 
-      {tab === 'general' && (
+      {tab === 'form' && (
         <div className="space-y-4">
 
           <label className="block space-y-1.5">
@@ -447,7 +331,7 @@ export function FormTriggerSettings({
 
       {/* Fields */}
 
-      {tab === 'fields' && (
+      {tab === 'form' && (
         <div className="space-y-3">
 
           <div className="
@@ -634,98 +518,16 @@ export function FormTriggerSettings({
         </div>
       )}
 
-      {/* Preview */}
-
-      {tab === 'preview' && (
-        <div className="
-          space-y-4 rounded-xl border
-          border-slate-200 bg-white p-4
-          dark:border-slate-700
-          dark:bg-[#20242c]
-        ">
-
-          <div className="
-            flex items-center gap-2
-            text-[10px] font-medium
-            uppercase tracking-wider
-            text-slate-400
-          ">
-            <Eye size={13} />
-            Form Preview
-          </div>
-
-          <div className="
-            space-y-1 border-b
-            border-slate-100 pb-3
-            dark:border-slate-700
-          ">
-            <h3 className="
-              break-words text-base font-semibold
-            ">
-              {title || 'New Form'}
-            </h3>
-
-            <p className="
-              whitespace-pre-wrap
-              break-words text-xs
-              leading-relaxed text-slate-500
-              dark:text-slate-400
-            ">
-              {description}
-            </p>
-          </div>
-
-          {fields.map((field, index) => (
-            <div
-              key={index}
-              className="space-y-1.5"
-            >
-              <span className={labelClass}>
-                {field.label || field.name}
-
-                {field.required && (
-                  <span className="ml-1 text-red-500">
-                    *
-                  </span>
-                )}
-              </span>
-
-              <FormValueInput
-                field={field}
-                value={previewValues[field.name]}
-                onChange={value =>
-                  setPreviewValues(previous => ({
-                    ...previous,
-                    [field.name]: value,
-                  }))
-                }
-              />
-            </div>
-          ))}
-
-          <button
-            type="button"
-            disabled
-            className="
-              flex h-10 w-full items-center
-              justify-center gap-2 rounded-lg
-              bg-violet-600 text-xs
-              font-semibold text-white
-              opacity-80
-            "
-          >
-            <Play size={14} />
-            {submitLabel || 'Submit'}
-          </button>
-
-          <p className="
-            text-center text-[11px]
-            text-slate-400
-          ">
-            Preview only. No workflow is executed.
-          </p>
-        </div>
-      )}
+      {tab === 'form' && <label className="flex items-center justify-between text-xs font-medium">
+        Enabled
+        <button type="button" role="switch" aria-checked={enabled} aria-label="Enable form trigger" onClick={() => onChange('enabled', !enabled)} className={`relative h-6 w-11 rounded-full ${enabled ? 'bg-violet-600' : 'bg-slate-300 dark:bg-slate-700'}`}><span className={`absolute left-1 top-1 size-4 rounded-full bg-white transition-transform ${enabled ? 'translate-x-5' : ''}`} /></button>
+      </label>}
+      <div hidden={tab !== 'preview'}>
+        <FormSubmissionDialog key={node.id + JSON.stringify(fields)} embedded projectId={studio?.projectId ?? 0} settings={settings} working={studio?.working || !enabled || errorCount > 0 || !studio} onClose={() => switchTab('form')} onSubmit={async values => {
+          if (!studio) throw new Error('Workflow editor is unavailable.')
+          await studio.executeFormStep(node.id, values)
+        }} />
+      </div>
     </div>
   )
 }

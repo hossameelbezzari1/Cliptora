@@ -7,13 +7,23 @@ export const FIELD_TYPES = [
   'date',
   'select',
   'checkbox',
+  'video',
+  'image',
 ] as const
 
 export type FormFieldType =
   typeof FIELD_TYPES[number]
 
 export type FormValue =
-  string | number | boolean | null
+  string | number | boolean | null | UploadedFormMedia
+
+export type UploadedFormMedia = {
+  media_id: number
+  name: string
+  kind: 'video' | 'image'
+  mime: string
+  size_bytes: number
+}
 
 export type FormOption =
   string | {

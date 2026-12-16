@@ -83,6 +83,7 @@ export function WorkflowLayout({
             (studio.pendingForm.targetNodeId ?? 'fresh')
           }
           settings={studio.pendingForm.settings}
+          projectId={studio.projectId}
           working={studio.working}
           onClose={studio.closeForm}
           onSubmit={studio.submitForm}

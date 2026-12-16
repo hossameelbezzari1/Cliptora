@@ -23,6 +23,14 @@ export function FormValueInput({
   placeholder,
 }: Props) {
 
+  if (field.type === 'video' || field.type === 'image') {
+    return (
+      <div className={`${inputClass} text-slate-400`}>
+        Files are uploaded when the workflow form is submitted.
+      </div>
+    )
+  }
+
   if (field.type === 'checkbox') {
     return (
       <label className="

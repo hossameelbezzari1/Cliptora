@@ -339,7 +339,7 @@ export function FormFieldEditor({
             </div>
           )}
 
-          <div className="space-y-1.5">
+          {!['video', 'image'].includes(field.type) && <div className="space-y-1.5">
             <span className={labelClass}>
               Default Value
             </span>
@@ -354,7 +354,7 @@ export function FormFieldEditor({
                 })
               }
             />
-          </div>
+          </div>}
 
           <label className="
             flex cursor-pointer

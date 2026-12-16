@@ -30,6 +30,8 @@ ALLOWED = {
     "video/mp4": ("video", ".mp4"),
     "video/webm": ("video", ".webm"),
     "video/quicktime": ("video", ".mov"),
+    "video/x-matroska": ("video", ".mkv"),
+    "video/x-m4v": ("video", ".m4v"),
     "image/jpeg": ("image", ".jpg"),
     "image/png": ("image", ".png"),
     "image/webp": ("image", ".webp"),

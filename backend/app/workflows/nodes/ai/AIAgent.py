@@ -211,6 +211,7 @@ class AIAgentNode(Node):
             stored = memory_cfg.get("values") if isinstance(memory_cfg.get("values"), dict) else {}
             draft = stored.get("draft") if isinstance(stored.get("draft"), dict) else {}
             supplied = trigger.get("values") if isinstance(trigger.get("values"), dict) else {}
+            attachments = trigger.get("attachments") if isinstance(trigger.get("attachments"), list) else []
             required = cfg.get("required_fields") or []
             if not isinstance(required, list) or any(not isinstance(item, str) for item in required):
                 raise ValueError("AI Agent required fields must be a string list")
@@ -308,6 +309,7 @@ class AIAgentNode(Node):
                     "ready": ready, "confirmed": ready, "values": merged,
                     "missing": missing, "reply": reply,
                     "telegram": {"chat_id": chat_id, "message_id": trigger.get("message_id")},
+                    "attachments": attachments,
                 },
                 "agent": {"chat_model_node": model_ids[0], "memory_inputs": list(memory),
                           "tool_inputs": list(tools), "intent": intent},

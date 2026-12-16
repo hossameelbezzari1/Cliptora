@@ -392,8 +392,22 @@ def run_graph(
             )
             continue
 
+        missing_dependencies = len(deps) != len(node["depends_on"])
+        # A Merge node is the workflow OR-join. Conditional siblings are
+        # intentionally skipped, so requiring every dependency to emit an
+        # output would also skip the join. At least one completed branch is
+        # still required; all other node types retain strict AND semantics.
+        partial_merge = (
+            (
+                node_type == "flow.merge"
+                or settings.get("dependency_mode") == "any"
+            )
+            and bool(deps)
+            and missing_dependencies
+        )
+
         if (
-            len(deps) != len(node["depends_on"])
+            (missing_dependencies and not partial_merge)
             or not _condition_satisfied(
                 node.get("when", "always"),
                 deps,

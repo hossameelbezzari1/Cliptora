@@ -11,13 +11,14 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "backend"))
 
-from app.workflows.engine.Engine import _condition_satisfied
+from app.workflows.engine.Engine import _condition_satisfied, run_graph
 from app.workflows.engine.Registry import discovered
 from app.workflows.nodes.FormTrigger import FormTriggerNode
 from app.workflows.nodes.ai.AIAgent import AIAgentNode
 from app.workflows.nodes.core.ExternalTriggers import TelegramTriggerNode
 from app.workflows.nodes.core.Project import telegram_inputs
 from app.workflows.nodes.core.UnifiedInput import UnifiedInputNode
+from app.workflows.nodes.telegram.Interactions import TelegramInteractionsNode
 from scripts.upgrade_conclution_film_agent import REMOVED, prepare_nodes
 
 
@@ -66,13 +67,43 @@ def test_upgrade_builds_independent_agent_and_form_architecture():
         "agent_memory": "memory", "agent_tools": "tool",
     }
     assert by_id["unified_input"]["depends_on"] == ["telegram_ai_agent", "core_form_trigger"]
-    assert by_id["gemini_movie_research"]["depends_on"] == ["unified_input"]
-    assert by_id["gemini_movie_research"]["when"] == "input_ready"
+    assert by_id["gemini_movie_research"]["depends_on"] == ["unified_input", "import_media"]
+    assert by_id["gemini_movie_research"]["when"] == "always"
     assert "telegram_collect_inputs" not in str(upgraded)
     assert by_id["browser_playwright"]["depends_on"] == [
-        "pickle_load", "browser_commands", "core_project_context",
+        "pickle_load", "browser_commands", "validate_publication_assets",
     ]
-    assert by_id["workflow_result"]["depends_on"][0] == "browser_playwright"
+    assert "workflow_result" not in by_id
+    assert by_id["core_telegram_trigger"]["settings"]["match_mode"] == "any"
+    assert by_id["core_telegram_trigger"]["settings"]["command"] == ""
+    assert by_id["browser_commands"]["settings"]["__cliptora_ui_label"] == "YouTube Upload Commands"
+    assert by_id["telegram_send_result"]["type"] == "telegram.send_message"
+    assert by_id["telegram_send_result"]["depends_on"] == [
+        "publication_report", "notification_destination", "should_notify",
+    ]
+    assert by_id["telegram_send_result"]["when"] == "condition_true"
+
+    expected_conditions = {"if_local_video", "if_download_url", "should_notify"}
+    assert all(by_id[node_id]["type"] == "flow.if" for node_id in expected_conditions)
+    assert by_id["select_uploaded_media"]["type"] == "media.select_input"
+    assert by_id["select_uploaded_media"]["when"] == "condition_true"
+    assert by_id["if_download_url"]["when"] == "condition_false"
+    assert by_id["download_media"]["type"] == "media.download_input"
+    assert by_id["import_media"]["type"] == "media.import_input"
+    assert by_id["resolve_thumbnail"]["type"] == "media.resolve_thumbnail"
+    assert by_id["validate_publication_assets"]["type"] == "publish.validate_assets"
+    assert by_id["verify_publication"]["type"] == "publish.verify_browser"
+    assert by_id["publication_report"]["type"] == "publish.build_report"
+    assert by_id["telegram_ai_agent"]["settings"]["required_fields"] == [
+        "movie_title", "language", "account_name", "visibility",
+    ]
+    assert not any(node["type"] == "flow.merge" for node in upgraded)
+    fields = {field["name"]: field for field in by_id["core_form_trigger"]["settings"]["fields"]}
+    assert fields["video_upload"]["type"] == "video"
+    assert fields["thumbnail_upload"]["type"] == "image"
+    actions = by_id["browser_commands"]["settings"]["actions"]
+    assert any(action.get("value") == "{{ validate_publication_assets.thumbnail_path }}" for action in actions)
+    assert any(action.get("value") == "{{ validate_publication_assets.metadata.tags_text }}" for action in actions)
 
 
 def test_upgrade_is_idempotent():
@@ -98,6 +129,43 @@ def test_or_triggers_return_inactive_instead_of_failing(tmp_path):
     assert form["inactive"] is True
 
 
+def test_chat_trigger_accepts_plain_text_without_a_slash_command(tmp_path):
+    result = TelegramTriggerNode().execute_operation(
+        "core.telegram_trigger",
+        {"settings": {
+            "enabled": True, "or_trigger": True, "allowed_chat_ids": [42],
+            "command": "", "match_mode": "any", "input_format": "text",
+            "__cliptora_trigger_event": {
+                "origin": "telegram", "chat_id": 42, "text": "بغيت فيلم جديد",
+            },
+        }},
+        {}, None, tmp_path,
+    )
+    assert result["original_message"] == "بغيت فيلم جديد"
+    assert result["command"] == ""
+    assert result["values"]["message"] == "بغيت فيلم جديد"
+
+
+def test_final_telegram_node_sends_a_message_without_browser_commands(monkeypatch, tmp_path):
+    calls = []
+
+    class Client:
+        def call(self, method, payload):
+            calls.append((method, payload))
+            return {"message_id": 9, "chat": {"id": payload["chat_id"]}, "text": payload["text"]}
+
+    monkeypatch.setattr(TelegramInteractionsNode, "client", staticmethod(lambda _config: Client()))
+    result = TelegramInteractionsNode().execute_operation(
+        "telegram.send_message",
+        {"settings": {"chat_id": 42, "message": "Published", "disable_notification": False}},
+        {}, None, tmp_path,
+    )
+    assert calls == [("sendMessage", {
+        "chat_id": 42, "text": "Published", "disable_notification": False,
+    })]
+    assert result["message_id"] == 9
+
+
 def test_unified_input_normalizes_form_and_telegram_agent(tmp_path):
     node = UnifiedInputNode()
     form = node.execute_operation(
@@ -107,7 +175,7 @@ def test_unified_input_normalizes_form_and_telegram_agent(tmp_path):
     )
     assert form == {
         "active_trigger": "form", "ready": True, "confirmed": True,
-        "values": {"movie_title": "Arrival"}, "telegram": None,
+        "values": {"movie_title": "Arrival"}, "telegram": None, "attachments": [],
     }
     telegram = node.execute_operation(
         "core.unified_input", {},
@@ -133,6 +201,44 @@ def test_unified_input_rejects_two_active_branches(tmp_path):
 def test_input_ready_condition_gates_downstream_execution():
     assert _condition_satisfied("input_ready", {"unified": {"ready": True}}, False, {}) is True
     assert _condition_satisfied("input_ready", {"unified": {"ready": False}}, False, {}) is False
+    assert _condition_satisfied(
+        "telegram_active", {"unified": {"active_trigger": "telegram"}}, False, {},
+    ) is True
+    assert _condition_satisfied(
+        "telegram_active", {"unified": {"active_trigger": "form"}}, False, {},
+    ) is False
+
+
+def test_conditional_or_merge_runs_with_only_the_active_branch(tmp_path):
+    nodes = [
+        {
+            "id": "decision", "type": "flow.if", "depends_on": [],
+            "settings": {"conditions": [{
+                "type": "boolean", "operator": "is_true",
+                "left": {"mode": "fixed", "value": True},
+                "right": {"mode": "fixed", "value": True},
+            }]}, "when": "always", "retry_limit": 0, "cache": False, "position": {},
+        },
+        {
+            "id": "yes", "type": "flow.merge", "depends_on": ["decision"],
+            "settings": {"mode": "combine"}, "when": "condition_true",
+            "retry_limit": 0, "cache": False, "position": {},
+        },
+        {
+            "id": "no", "type": "flow.merge", "depends_on": ["decision"],
+            "settings": {"mode": "combine"}, "when": "condition_false",
+            "retry_limit": 0, "cache": False, "position": {},
+        },
+        {
+            "id": "joined", "type": "flow.merge", "depends_on": ["yes", "no"],
+            "settings": {"mode": "combine"}, "when": "always",
+            "retry_limit": 0, "cache": False, "position": {},
+        },
+    ]
+    result = run_graph(nodes, None, tmp_path, lambda *_args: None)
+    assert result["nodes"]["yes"]["state"] == "completed"
+    assert result["nodes"]["no"]["state"] == "skipped"
+    assert result["nodes"]["joined"]["state"] == "completed"
 
 
 def test_confirmation_is_explicit_and_multilingual():
@@ -216,3 +322,10 @@ def test_new_nodes_are_registered():
     assert "core.unified_input" in types
     assert "core.workflow_result" in types
     assert "ai.agent_tools" in types
+    assert "telegram.send_message" in types
+    assert "media.select_input" in types
+    assert "media.download_input" in types
+    assert "media.import_input" in types
+    assert "media.resolve_thumbnail" in types
+    assert "publish.validate_assets" in types
+    assert "publish.verify_browser" in types

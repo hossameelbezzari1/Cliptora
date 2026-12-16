@@ -19,6 +19,8 @@ FIELD_TYPES = {
     "date",
     "select",
     "checkbox",
+    "video",
+    "image",
 }
 
 
@@ -126,6 +128,41 @@ def validate_submission(
                 raise ValueError(
                     f"{label} must be checked."
                 )
+
+        elif kind in {"video", "image"}:
+
+            if not isinstance(value, dict):
+                raise ValueError(
+                    f"{label} must be uploaded before submission."
+                )
+
+            allowed_keys = {
+                "media_id", "name", "kind", "mime", "size_bytes"
+            }
+
+            if set(value) - allowed_keys:
+                raise ValueError(
+                    f"{label} contains unsupported upload metadata."
+                )
+
+            if (
+                type(value.get("media_id")) is not int
+                or value["media_id"] < 1
+                or value.get("kind") != kind
+                or not isinstance(value.get("name"), str)
+                or not isinstance(value.get("mime"), str)
+                or type(value.get("size_bytes")) is not int
+                or value["size_bytes"] < 1
+            ):
+                raise ValueError(
+                    f"{label} upload metadata is invalid."
+                )
+
+            value = {
+                key: value[key]
+                for key in allowed_keys
+                if key in value
+            }
 
         else:
 
@@ -414,6 +451,12 @@ class FormTriggerNode(Node):
                                     },
                                     "checkbox": {
                                         "type": "boolean"
+                                    },
+                                    "video": {
+                                        "type": "object"
+                                    },
+                                    "image": {
+                                        "type": "object"
                                     },
                                     "select": {
                                         "type": "string",

@@ -264,10 +264,29 @@ class ProjectNode(Node):
             if parent_run is not None and parent_run.workflow_id == linked_workflow_id:
                 raise ValueError("Project element cannot execute the current workflow recursively")
 
+            # A connected media import node can supply the source for the
+            # linked montage without mutating the configured timeline element.
+            selected_media_ids = {
+                value.get("media_id")
+                for value in outputs.values()
+                if isinstance(value, dict)
+                and value.get("selected_media") is True
+                and type(value.get("media_id")) is int
+            }
+            if len(selected_media_ids) > 1:
+                raise ValueError("Project node received multiple selected input videos")
             source_asset = None
+            if selected_media_ids:
+                selected_id = next(iter(selected_media_ids))
+                candidate = db.get(MediaAsset, selected_id)
+                if candidate is None or candidate.project_id != project_id or not (
+                    candidate.kind == "video" or str(candidate.mime).startswith("video/")
+                ):
+                    raise ValueError("Selected input video is unavailable for this project")
+                source_asset = candidate
             if type(clip.media_id) is int:
                 candidate = db.get(MediaAsset, clip.media_id)
-                if candidate is not None and (
+                if source_asset is None and candidate is not None and (
                     candidate.kind == "video" or str(candidate.mime).startswith("video/")
                 ):
                     source_asset = candidate
