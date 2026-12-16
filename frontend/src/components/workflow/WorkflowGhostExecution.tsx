@@ -5,6 +5,7 @@ import { CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, Clock3, Eye, Load
 import { api } from '../../lib/api'
 import type { WorkflowNode } from './workflowTypes'
 import { WorkflowQuickAddContext, flowNodeTypes, type StudioFlowNode } from './WorkflowNodeCard'
+import { Tabs } from '../ui/Tabs'
 
 export const GHOST_PREFIX = '__cliptora-ghost:'
 
@@ -626,12 +627,12 @@ export function GhostExecutionDetails({ selection, projectId, runId, onClose }: 
   const savedInput = readField(record, ['input', 'input_data', 'inputs', 'request'])
   const savedOutput = readField(record, ['output', 'output_data', 'result', 'response']) ?? record
   const savedError = selection.task.error ?? readField(record, ['error', 'error_message'])
-  const tabs: { id: DetailsTab; title: string }[] = [
-    { id: 'overview', title: 'Overview' },
-    { id: 'input', title: 'Input' },
-    { id: 'output', title: 'Output' },
-    { id: 'json', title: 'JSON' },
-  ]
+  const tabs = [
+    { value: 'overview', label: 'Overview' },
+    { value: 'input', label: 'Input' },
+    { value: 'output', label: 'Output' },
+    { value: 'json', label: 'JSON', icon: FileJson2 },
+  ] as const
   const displayed = tab === 'input' ? savedInput : tab === 'output' ? savedOutput : record
   return (
     <aside className="nodrag nopan absolute bottom-4 left-4 z-[120] flex w-[min(440px,calc(100%-2rem))] max-h-[75%] flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white/95 text-slate-800 shadow-2xl backdrop-blur-md dark:border-slate-700 dark:bg-slate-900/95 dark:text-slate-100" aria-label="Ghost execution details">
@@ -639,12 +640,7 @@ export function GhostExecutionDetails({ selection, projectId, runId, onClose }: 
         <div className="min-w-0 flex-1"><p className="truncate text-[13px] font-bold">{selection.originLabel} · {selection.task.label}</p><p className="mt-0.5 truncate text-[10px] text-slate-500 dark:text-slate-400">{selection.mode} · Task #{selection.task.index + 1} of {selection.total}</p></div>
         <button type="button" title="Close task details" aria-label="Close task details" onClick={onClose} className="grid size-7 shrink-0 place-items-center rounded-lg hover:bg-slate-100 dark:hover:bg-slate-700"><X size={17}/></button>
       </div>
-      <div role="tablist" aria-label="Ghost task details tabs" className="flex shrink-0 gap-1 border-b border-slate-100 px-3 py-2 dark:border-slate-700">
-        {tabs.map(item => <button type="button" key={item.id} role="tab" aria-selected={tab === item.id} onClick={() => setTab(item.id)}
-          className={`rounded-md px-2.5 py-1.5 text-[11px] font-semibold ${tab === item.id ? 'bg-violet-100 text-violet-700 dark:bg-violet-900/60 dark:text-violet-200' : 'text-slate-500 hover:bg-slate-50 dark:text-slate-300 dark:hover:bg-slate-800'}`}>
-          {item.id === 'json' && <FileJson2 size={12} className="mr-1 inline"/>}{item.title}
-        </button>)}
-      </div>
+      <Tabs items={tabs} value={tab} onChange={setTab} label="Ghost task details tabs" variant="pill" size="sm" className="shrink-0 border-b border-slate-100 px-3 py-2 dark:border-slate-700" />
       <div className="min-h-0 flex-1 overflow-y-auto p-4 text-[11px] leading-5">
         {tab === 'overview' ? <div className="space-y-2">
           <div className="grid grid-cols-2 gap-2">

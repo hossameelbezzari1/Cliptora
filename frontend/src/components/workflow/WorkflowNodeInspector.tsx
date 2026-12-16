@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Braces, Check, ChevronRight, ClipboardPaste, Copy, Download, ExternalLink, Pencil, Play, RotateCcw, Search, Workflow as WorkflowIcon } from 'lucide-react'
 import type { WorkflowNode } from './workflowTypes'
 import { WorkflowToolIcon } from './WorkflowToolIcon'
+import { Tabs } from '../ui/Tabs'
 
 type Section = 'overview' | 'json' | 'execution'
 type Draft = { text: string; base: string; editing: boolean; feedback: string }
@@ -154,11 +155,19 @@ export function WorkflowNodeInspector({ node, nodes, label, status, result, work
       <WorkflowToolIcon type={node.type} size={30}/>
       <div className="min-w-0 flex-1"><div className="truncate text-sm font-semibold text-gray-900 dark:text-white">{label ?? node.type}</div><div className="truncate text-[11px] text-gray-500 dark:text-gray-400">{status ?? 'Not executed'} · {node.type}</div></div>
     </div>
-    <div role="tablist" aria-label="Node inspector sections" className="flex gap-1 border-b border-gray-200 p-2 dark:border-gray-700">
-      {([['overview','Overview',WorkflowIcon],['json','JSON Editor',Braces],['execution','Execution',Play]] as const).map(([key, text, Icon]) =>
-        <button key={key} role="tab" aria-selected={section === key} onClick={() => setSection(key)} className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-2 text-[11px] font-semibold ${section === key ? 'bg-violet-50 text-violet-700 dark:bg-violet-950/40 dark:text-violet-300' : 'text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-800'}`}><Icon size={14}/>{text}{key === 'json' && editing && <span className="size-1.5 rounded-full bg-amber-500"/>}</button>
-      )}
-    </div>
+    <Tabs
+      items={[
+        { value: 'overview', label: 'Overview', icon: WorkflowIcon },
+        { value: 'json', label: 'JSON Editor', icon: Braces, badge: editing && <span className="size-1.5 rounded-full bg-amber-500" /> },
+        { value: 'execution', label: 'Execution', icon: Play },
+      ]}
+      value={section}
+      onChange={setSection}
+      label="Node inspector sections"
+      variant="pill"
+      size="sm"
+      className="border-b border-gray-200 p-2 dark:border-gray-700"
+    />
     {section === 'overview' && <div className="min-h-0 flex-1 space-y-3 overflow-auto p-4 text-xs dark:text-gray-200">
       <div className="grid grid-cols-2 gap-2">{([['Node ID',node.id],['Type',node.type],['Dependencies',String(node.depends_on.length)],['Downstream',String(nodes.filter(n => n.depends_on.includes(node.id)).length)],['Condition',node.when ?? 'always'],['Position',`${Math.round(node.position?.x ?? 0)}, ${Math.round(node.position?.y ?? 0)}`]] as const).map(([name,v]) => <div key={name} className="min-w-0 rounded-lg border border-gray-200 p-3 dark:border-gray-700"><div className="text-[10px] text-gray-500">{name}</div><div title={v} className="mt-1 truncate font-mono font-semibold">{v}</div></div>)}</div>
       <div className="flex gap-2"><button disabled={working} onClick={() => onExecute(node.id)} className="flex items-center gap-2 rounded-lg border border-gray-200 px-3 py-2 font-semibold disabled:opacity-40 dark:border-gray-700"><Play size={14}/>Execute step</button><button disabled={!onOpen} onClick={() => onOpen?.(node.id)} className="flex items-center gap-2 rounded-lg border border-gray-200 px-3 py-2 font-semibold disabled:opacity-40 dark:border-gray-700"><ExternalLink size={14}/>Open editor</button></div>

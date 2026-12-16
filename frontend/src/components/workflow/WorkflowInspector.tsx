@@ -4,6 +4,7 @@ import { ArrowRight, CheckCircle2, CircleHelp, FolderOpen, GitBranch, Settings2,
 import { mediaName } from '../editor/library/mediaLibraryUtils'
 import { btn, CONDS, iconFor, toneFor } from './workflowUI'
 import { InspectVideoParameters } from './InspectVideoPanels'
+import { Tabs } from '../ui/Tabs'
 
 const field = 'mt-1.5 min-h-10 w-full rounded-lg border border-[#dedede] dark:border-[#374151] bg-white dark:bg-cl-dark-panel px-3 py-2 text-xs text-[#292929] dark:text-[#f3f4f6] outline-none transition-colors focus:border-violet-400 focus:ring-2 focus:ring-violet-100 dark:focus:ring-violet-900/70 disabled:cursor-not-allowed disabled:opacity-50'
 const label = 'block text-xs font-semibold text-[#52525b] dark:text-[#b8bec7]'
@@ -39,20 +40,14 @@ export function WorkflowInspector({ studio }: { studio: WorkflowStudioState }) {
         <button type="button" onClick={() => setSelectedId(null)} className="grid size-8 shrink-0 place-items-center rounded-md text-[#888] dark:text-[#b8bec7] hover:bg-[#f4f4f5] dark:hover:bg-[#1f2937] hover:text-[#333] dark:hover:text-[#f3f4f6]" aria-label="Close node details"><X size={17} /></button>
       </div>
 
-      <div role="tablist" aria-label="Node details" className="flex h-[49px] shrink-0 items-stretch gap-5 border-b border-[#e8e8e8] dark:border-[#374151] px-4">
-        {(['settings', 'wiring'] as const).map(tab => (
-          <button
-            key={tab}
-            type="button"
-            role="tab"
-            aria-selected={inspectorTab === tab}
-            onClick={() => setInspectorTab(tab)}
-            className={`border-b-2 px-1 text-xs font-semibold capitalize transition-colors ${inspectorTab === tab ? 'border-[#d1d5db] dark:border-[#252525] text-[#252525] dark:text-[#f3f4f6]' : 'border-transparent text-[#4b5563] dark:text-[#929292] hover:text-[#444] dark:hover:text-[#f3f4f6]'}`}
-          >
-            {tab === 'settings' ? 'Parameters' : 'Input / Output'}
-          </button>
-        ))}
-      </div>
+      <Tabs
+        items={[{ value: 'settings', label: 'Parameters' }, { value: 'wiring', label: 'Input / Output' }]}
+        value={inspectorTab}
+        onChange={setInspectorTab}
+        label="Node details"
+        variant="underline"
+        className="h-[49px] shrink-0 gap-4 border-b border-[#e8e8e8] px-4 dark:border-[#374151]"
+      />
 
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain [scrollbar-width:thin]">
         {inspectorTab === 'settings' && (

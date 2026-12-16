@@ -1,20 +1,26 @@
-import { AlertCircle, Plus, RefreshCw } from 'lucide-react'
+import { AlertCircle, FolderKanban, LayoutDashboard, Plus, RefreshCw, Workflow } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { DashboardTab } from '../components/home/dashboard/DashboardTab'
 import { HomeLayout } from '../components/home/HomeLayout'
-import { HomeTabs } from '../components/home/HomeTabs'
 import { ProjectModal } from '../components/home/projects/ProjectModal'
 import { ProjectsTab } from '../components/home/projects/ProjectsTab'
 import { WorkflowModal } from '../components/home/workflows/WorkflowModal'
 import { WorkflowsTab } from '../components/home/workflows/WorkflowsTab'
 import { Button } from '../components/ui/Button'
+import { Tabs } from '../components/ui/Tabs'
 import { Modal } from '../components/ui/Modal'
 import { Toast, ToastViewport } from '../components/ui/Toast'
 import { useHomeData } from '../hooks/useHomeData'
 import type { HomeTab, Notice, ProjectSummary, WorkflowSummary } from '../types/home'
 
 type Dialog = { type: 'project'; item?: ProjectSummary } | { type: 'workflow'; item?: WorkflowSummary } | { type: 'delete-project'; item: ProjectSummary } | { type: 'delete-workflow'; item: WorkflowSummary } | null
+
+const homeTabs = [
+  { value: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
+  { value: 'projects', label: 'Projects', icon: FolderKanban },
+  { value: 'workflows', label: 'Workflows', icon: Workflow },
+] as const
 
 export function HomePage() {
   const [params, setParams] = useSearchParams()
@@ -43,7 +49,7 @@ export function HomePage() {
   return <HomeLayout active={tab} onTab={changeTab} query={query} onQuery={setQuery}>
     <main className="mx-auto w-full max-w-[1500px] px-4 py-6 sm:px-6 lg:px-8">
       <header className="mb-5 flex flex-wrap items-end justify-between gap-4"><div><h1 className="font-display text-3xl font-extrabold tracking-tight sm:text-4xl">Workspace</h1><p className="mt-1 text-sm text-slate-600 dark:text-slate-300">Manage video projects and automation workflows in one place.</p></div><div className="flex flex-wrap gap-2"><button onClick={() => setDialog({ type: 'project' })} className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-violet-500 bg-white px-4 text-sm font-bold text-violet-700 hover:bg-violet-50 dark:bg-transparent dark:text-violet-200 dark:hover:bg-violet-500/10"><Plus size={18} />New project</button><button onClick={() => setDialog({ type: 'workflow' })} className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-violet-600 px-4 text-sm font-bold text-white hover:bg-violet-700"><Plus size={18} />New workflow</button></div></header>
-      <HomeTabs active={tab} onChange={changeTab} />
+      <Tabs items={homeTabs} value={tab} onChange={changeTab} label="Home views" variant="underline" tone="violet" size="lg" className="border-b border-slate-200 dark:border-white/10" />
       {home.error && <div role="alert" className="my-4 flex flex-wrap items-center gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-500/20 dark:bg-red-500/10 dark:text-red-300"><AlertCircle size={18} /><span className="min-w-0 flex-1">{home.error}</span><button onClick={() => void home.refresh()} className="inline-flex items-center gap-1 font-bold"><RefreshCw size={15} />Retry</button></div>}
       <div className="pt-6">
         {tab === 'dashboard' && <DashboardTab stats={home.stats} projects={home.projects.filter(item => item.name.toLowerCase().includes(query.toLowerCase()))} workflows={home.workflows.filter(item => `${item.name} ${item.projectName}`.toLowerCase().includes(query.toLowerCase()))} executions={visibleExecutions} loading={home.loading} onTab={changeTab} onNewProject={() => setDialog({ type: 'project' })} onNewWorkflow={() => setDialog({ type: 'workflow' })} />}

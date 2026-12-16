@@ -2,8 +2,6 @@ import { useState } from 'react'
 
 import {
   AlertCircle,
-  ChevronLeft,
-  ChevronRight,
   Eye,
   FlaskConical,
   List,
@@ -17,6 +15,7 @@ import type {
 import { FormSubmissionDialog } from '../../FormSubmissionDialog'
 import { FormFieldEditor } from './FormFieldEditor'
 import { FormValueInput } from './FormValueInput'
+import { Tabs } from '../../../ui/Tabs'
 
 import {
   buttonClass,
@@ -32,9 +31,9 @@ import {
 
 type Tab = 'form' | 'preview' | 'testing'
 const tabs = [
-  { id: 'form', label: 'Form', Icon: List },
-  { id: 'preview', label: 'Preview', Icon: Eye },
-  { id: 'testing', label: 'Test Mode', Icon: FlaskConical },
+  { value: 'form', label: 'Form', icon: List },
+  { value: 'preview', label: 'Preview', icon: Eye },
+  { value: 'testing', label: 'Test Mode', icon: FlaskConical },
 ] as const
 
 export function FormTriggerSettings({
@@ -205,8 +204,6 @@ export function FormTriggerSettings({
     setTab(next)
     onTabChange?.(next)
   }
-  const index = tabs.findIndex(item => item.id === tab)
-
   return (
     <div className="
       min-w-0 space-y-4
@@ -214,18 +211,7 @@ export function FormTriggerSettings({
       dark:text-slate-100
     ">
 
-      <nav aria-label="Form sections" className="flex h-[44px] min-w-0 items-stretch gap-3 border-b border-[#e5e5e5] dark:border-[#374151]">
-        <button type="button" aria-label="Previous tab" disabled={index === 0} onClick={() => switchTab(tabs[Math.max(0, index - 1)].id)} className="flex shrink-0 items-center justify-center text-[#666] dark:text-[#b8bec7] disabled:opacity-30"><ChevronLeft size={16} /></button>
-        <div className="flex min-w-0 flex-1 items-stretch gap-4 overflow-x-auto">
-          {tabs.map(({ id, label, Icon }) => (
-            <button key={id} type="button" aria-pressed={tab === id} onClick={() => switchTab(id)}
-              className={`relative inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap text-[13px] font-medium transition-colors ${tab === id ? 'text-[#202020] dark:text-[#f3f4f6] after:absolute after:bottom-0 after:left-0 after:h-[2px] after:w-full after:bg-[#202020] dark:after:bg-white' : 'text-[#666] dark:text-[#b8bec7]'}`}>
-              <Icon size={15} />{label}
-            </button>
-          ))}
-        </div>
-        <button type="button" aria-label="Next tab" disabled={index === tabs.length - 1} onClick={() => switchTab(tabs[Math.min(tabs.length - 1, index + 1)].id)} className="flex shrink-0 items-center justify-center text-[#666] dark:text-[#b8bec7] disabled:opacity-30"><ChevronRight size={16} /></button>
-      </nav>
+      <Tabs items={tabs} value={tab} onChange={switchTab} label="Form sections" variant="underline" navigation className="h-[44px] gap-3 border-b border-[#e5e5e5] dark:border-[#374151]" />
 
       {errorCount > 0 && (
         <div className="
