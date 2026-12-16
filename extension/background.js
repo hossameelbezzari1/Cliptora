@@ -57,7 +57,6 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
     return true
   }
   if (sender.tab || sender.id !== chrome.runtime.id || !String(sender.url || '').startsWith(chrome.runtime.getURL('popup/'))) { respond({ok:false,error:'Untrusted popup sender'}); return false }
-  if (sender.tab || sender.id !== chrome.runtime.id || !String(sender.url || '').startsWith(chrome.runtime.getURL(''))) { respond({ok:false,error:'Untrusted popup sender'}); return false }
   bridge.handlePopupMessage(message).then(respond).catch(error => {
     respond({ ok: false, error: String(error?.message || error) })
   })
