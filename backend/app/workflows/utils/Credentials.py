@@ -8,7 +8,62 @@ from app.services.CredentialService import CredentialService
 _owner: ContextVar[int|None] = ContextVar('cliptora_workflow_owner',default=None)
 _active: ContextVar[tuple[str,dict]|None] = ContextVar('cliptora_workflow_credentials',default=None)
 
-def provider_for_node(node:dict)->str|None:
+def provider_for_node(node: dict) -> str | None:
+    """Resolve credentials from registered Python node metadata."""
+
+    from app.workflows.engine.Registry import discovered
+
+    node_type = str(node.get("type") or "")
+    settings = node.get("settings") or {}
+
+    definition = discovered().get(node_type)
+
+    if definition is None:
+        return None
+
+    metadata = definition.metadata()
+
+    # Preserve legacy behavior only when metadata is undeclared.
+    if "credentials" not in metadata:
+        return _legacy_provider_for_node(node)
+
+    providers = tuple(dict.fromkeys(
+        item.strip().lower()
+        for item in (metadata.get("credentials") or [])
+        if isinstance(item, str) and item.strip()
+    ))
+
+    if not providers:
+        return None
+
+    # A single declared provider is authoritative.
+    if len(providers) == 1:
+        return providers[0]
+
+    # Multi-provider nodes use their configured provider.
+    defaults = metadata.get("settings") or {}
+
+    configured = str(
+        settings.get("provider")
+        or settings.get("mode")
+        or defaults.get("provider")
+        or defaults.get("mode")
+        or ""
+    ).strip().lower()
+
+    if configured:
+        return configured if configured in providers else None
+
+    # Preserve existing provider selection for legacy nodes.
+    legacy = _legacy_provider_for_node(node)
+
+    if legacy in providers:
+        return legacy
+
+    return None
+
+
+def _legacy_provider_for_node(node:dict)->str|None:
     settings=node.get('settings') or {}
     node_type=str(node.get('type') or '')
     # TELEGRAPH_PHASE9_RUNTIME
