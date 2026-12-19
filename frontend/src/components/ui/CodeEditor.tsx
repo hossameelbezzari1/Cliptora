@@ -4442,9 +4442,20 @@ export function CodeEditor({
                                 : 'overflow-x-auto'
                             }
 
-                            [scrollbar-width:thin]
-
-                            [scrollbar-color:var(--cl-scrollbar-thumb,#a3a3a3)_transparent]
+                            [scrollbar-width:auto]
+[scrollbar-color:auto]
+[&::-webkit-scrollbar]:!w-[6px]
+[&::-webkit-scrollbar]:!h-[6px]
+[&::-webkit-scrollbar-track]:!bg-transparent
+[&::-webkit-scrollbar-thumb]:!rounded-full
+[&::-webkit-scrollbar-thumb]:!bg-black/20
+[&::-webkit-scrollbar-thumb:hover]:!bg-black/35
+dark:[&::-webkit-scrollbar-thumb]:!bg-white/20
+dark:[&::-webkit-scrollbar-thumb:hover]:!bg-white/35
+[&::-webkit-scrollbar-button]:!hidden
+[&::-webkit-scrollbar-button]:!w-0
+[&::-webkit-scrollbar-button]:!h-0
+[&::-webkit-scrollbar-corner]:!bg-transparent
 
                             [&::-webkit-scrollbar]:w-[7px]
                             [&::-webkit-scrollbar]:h-[7px]
