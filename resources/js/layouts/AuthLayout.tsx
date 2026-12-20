@@ -1,10 +1,12 @@
 import type { ReactNode } from 'react'
 import { Logo } from '../components/common/Logo'
 import { ThemeToggle } from '../components/common/ThemeToggle'
+import { useAppConfig } from '../lib/appConfig'
 
 type Props = { title: string; subtitle: string; children: ReactNode }
 
 export function AuthLayout({ title, subtitle, children }: Props) {
+  const app = useAppConfig()
   return (
     <div className="flex min-h-dvh flex-col bg-[radial-gradient(ellipse_at_top_left,var(--color-violet-100),transparent_50%)] bg-cl-bg dark:bg-cl-dark-bg dark:bg-[radial-gradient(ellipse_at_top_left,#281d40,transparent_50%)]">
       <header className="flex items-center justify-between px-4 py-4 sm:px-8 sm:py-5">
@@ -21,7 +23,7 @@ export function AuthLayout({ title, subtitle, children }: Props) {
         </section>
       </main>
       <footer className="px-4 py-5 text-center text-xs text-slate-600 dark:text-slate-400">
-        Cliptora · AI Video Editor
+        {app.name} · {app.tagline}
       </footer>
     </div>
   )

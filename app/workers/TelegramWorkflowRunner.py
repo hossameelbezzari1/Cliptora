@@ -123,7 +123,8 @@ def _trigger_settings(definition: WorkflowDefinition) -> dict[str, Any]:
 def _configured_bots() -> dict[str, BotConfig]:
     """Group enabled workflows by their credential's bot token (never by chat ID)."""
     fallback = str(
-        os.environ.get("CLIPTORA_TELEGRAM_BOT_TOKEN")
+        os.environ.get("TELEGRAM_BOT_TOKEN")
+        or os.environ.get("CLIPTORA_TELEGRAM_BOT_TOKEN")
         or app_settings().cliptora_telegram_bot_token
         or ""
     ).strip()
@@ -1526,7 +1527,12 @@ def _dispatch_pending(
                 (run.id, update_id),
             )
             queue.commit()  # Save run ID before scheduling the worker.
-            if os.environ.get("WORKFLOW_QUEUE", "local").lower() == "celery":
+            queue_driver = (
+                os.environ.get("QUEUE_CONNECTION")
+                or os.environ.get("WORKFLOW_QUEUE")
+                or app_settings().queue_connection
+            ).strip().lower()
+            if queue_driver == "celery":
                 from app.jobs.WorkflowTask import run_workflow
                 run_workflow.delay(run.id)
             else:

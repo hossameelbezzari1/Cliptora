@@ -21,10 +21,12 @@ import {
 } from 'lucide-react'
 
 import { AuthLayout } from '../../layouts/AuthLayout'
+import { useAppConfig } from '../../lib/appConfig'
 import { api } from '../../lib/api'
 import { useAuth } from '../../app/AuthProvider'
 
 export function LoginPage() {
+  const app = useAppConfig()
   const navigate = useNavigate()
   const location = useLocation()
 
@@ -127,7 +129,7 @@ export function LoginPage() {
   return (
     <AuthLayout
       title="Welcome back"
-      subtitle="Sign in to your Cliptora workspace."
+      subtitle={`Sign in to your ${app.name} workspace.`}
     >
       <div className="w-full">
         {(location.state?.passwordReset || location.state?.registered) && (
@@ -282,7 +284,7 @@ export function LoginPage() {
         {/* Footer */}
         <div className="mt-5 border-t border-cl-line pt-5 dark:border-[#343b49]">
           <p className="text-center text-sm text-slate-600 dark:text-[#a4adbd]">
-            New to Cliptora?{' '}
+            New to {app.name}?{' '}
             <Link
               to="/register"
               className="font-bold text-violet-700 transition-colors hover:text-violet-800 hover:underline dark:text-violet-300 dark:hover:text-violet-300"

@@ -2,6 +2,7 @@
 import { lazy, Suspense, useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../app/AuthProvider'
+import { useAppConfig } from '../lib/appConfig'
 import { formDraftPath } from '../components/workflow/editor/form/formDraft'
 import { WorkflowTopbar } from '../components/workflow/WorkflowTopbar'
 import { ToolLibrary } from '../components/workflow/ToolLibrary'
@@ -55,6 +56,7 @@ export function WorkflowLayout({
     selected,
   } = studio
 
+  const app = useAppConfig()
   const draftPath = user && studio.pendingForm
     ? formDraftPath(studio.projectId, studio.activeId, studio.pendingForm.nodeId)
     : undefined
@@ -67,7 +69,7 @@ export function WorkflowLayout({
   return (
     <main
       className="fixed inset-0 z-[100] flex min-h-0 min-w-0 flex-col overflow-hidden bg-[#fafafa] dark:bg-[#1f2937] text-[#171717] dark:text-[#f3f4f6]"
-      aria-label="CLIPTORA Workflow Studio"
+      aria-label={`${app.name} Workflow Studio`}
     >
       <WorkflowTopbar studio={studio} />
 

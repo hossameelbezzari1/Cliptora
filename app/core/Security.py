@@ -23,8 +23,8 @@ class password_hash:
             return _hasher.verify(encoded, password)
         except (VerificationError, InvalidHashError):
             return False
-SESSION_COOKIE = 'cliptora_session'
-CSRF_COOKIE = 'cliptora_csrf'
+SESSION_COOKIE = settings().session_cookie
+CSRF_COOKIE = settings().csrf_cookie
 
 def digest(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
@@ -74,4 +74,13 @@ def valid_csrf(token: str | None) -> bool:
     return hmac.compare_digest(sig,expected)
 
 def set_cookie(response, name: str, token: str, max_age: int) -> None:
-    response.set_cookie(name,token,httponly=True,samesite='lax',secure=settings().production,path='/',max_age=max_age)
+    cfg = settings()
+    response.set_cookie(
+        name,
+        token,
+        httponly=True,
+        samesite=cfg.session_same_site,
+        secure=cfg.effective_session_secure,
+        path='/',
+        max_age=max_age,
+    )

@@ -41,12 +41,27 @@ _lock = threading.RLock()
 # LOG PATH
 # ==================================================
 
-def log_path() -> Path:
+def _configured_level() -> int:
+    from app.core.Config import settings
 
-    override = os.getenv(
-        "CLIPTORA_LOG_FILE",
-        "",
-    ).strip()
+    raw = os.getenv("LOG_LEVEL", "").strip().lower() or settings().log_level
+    return {
+        "debug": logging.DEBUG,
+        "info": logging.INFO,
+        "warning": logging.WARNING,
+        "error": logging.ERROR,
+        "critical": logging.CRITICAL,
+    }.get(raw, logging.DEBUG)
+
+
+def log_path() -> Path:
+    from app.core.Config import settings
+
+    override = (
+        os.getenv("LOG_FILE", "").strip()
+        or os.getenv("CLIPTORA_LOG_FILE", "").strip()
+        or settings().log_file.strip()
+    )
 
     if override:
         return Path(
@@ -94,11 +109,14 @@ def configure_logging() -> Path:
     with _lock:
 
         path = log_path()
+        level = _configured_level()
+        logger.setLevel(level)
 
         if (
             _handler is not None
             and _handler_path == path
         ):
+            _handler.setLevel(level)
             return path
 
         if _handler is not None:
@@ -121,7 +139,7 @@ def configure_logging() -> Path:
             delay=True,
         )
 
-        handler.setLevel(logging.DEBUG)
+        handler.setLevel(level)
 
         handler.setFormatter(
             _formatter()

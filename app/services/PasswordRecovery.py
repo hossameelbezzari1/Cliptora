@@ -38,7 +38,7 @@ def recovery_mode(config: Settings) -> str | None:
         if (not origin.hostname or origin.username is not None or origin.path not in ('', '/')
                 or origin.query or origin.fragment or origin.port == 0):
             return None
-        local = (config.environment.strip().lower() == 'development'
+        local = (config.is_local
                  and origin.hostname in {'localhost', '127.0.0.1', '::1'})
         if origin.scheme != 'https' and not (local and origin.scheme == 'http'):
             return None
@@ -80,12 +80,17 @@ def _send(config: Settings, recipient: str, token: str) -> None:
     # A URL fragment stays out of the web server's request logs.
     link = f"{config.frontend_origin.rstrip('/')}/reset-password#{urlencode({'token': token})}"
     message = EmailMessage()
-    message['From'] = _mailbox(config.smtp_from)
+    from_addr = _mailbox(config.smtp_from)
+    from_name = config.mail_from_name.strip()
+    message['From'] = (
+        Address(display_name=from_name, addr_spec=from_addr.addr_spec)
+        if from_name else from_addr
+    )
     message['To'] = _mailbox(recipient)
-    message['Subject'] = 'Reset your Cliptora password'
+    message['Subject'] = f'Reset your {config.app_name} password'
     minutes = int(LINK_TTL.total_seconds() // 60)
     message.set_content(
-        f"Use this link to set a new Cliptora password within {minutes} minutes.\n\n{link}\n\n"
+        f"Use this link to set a new {config.app_name} password within {minutes} minutes.\n\n{link}\n\n"
         "If you didn't request this, you can ignore this email. Your password hasn't changed."
     )
     context = ssl.create_default_context()

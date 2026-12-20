@@ -19,6 +19,7 @@ import {
   ApiError,
   resetCsrf,
 } from '../lib/api'
+import { useAppConfig } from '../lib/appConfig'
 import { usePage } from '../lib/inertia'
 import type { User } from '../types'
 
@@ -150,13 +151,14 @@ export function Protected({
   children: ReactNode
 }) {
   const { user, loading } = useAuth()
+  const app = useAppConfig()
   const location = useLocation()
 
   if (loading) {
     return (
       <div className="grid min-h-screen place-items-center bg-cl-bg dark:bg-cl-dark-bg text-cl-muted dark:text-cl-dark-muted">
         <div className="loading-pulse text-xl">
-          Loading Cliptora…
+          Loading {app.name}…
         </div>
       </div>
     )

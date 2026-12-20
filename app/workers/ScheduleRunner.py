@@ -352,13 +352,13 @@ def tick(
 
                     run_id = run.id
 
-                    if (
-                        os.environ.get(
-                            "WORKFLOW_QUEUE",
-                            "local",
-                        ).lower()
-                        == "celery"
-                    ):
+                    from app.core.Config import settings as app_settings
+                    queue_driver = (
+                        os.environ.get("QUEUE_CONNECTION")
+                        or os.environ.get("WORKFLOW_QUEUE")
+                        or app_settings().queue_connection
+                    ).strip().lower()
+                    if queue_driver == "celery":
                         try:
                             from app.jobs.WorkflowTask import run_workflow
 

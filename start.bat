@@ -355,12 +355,19 @@ function Configure-Environment {
     # Requests use Vite's relative /api proxy.
     $env:VITE_API_BASE_URL = ''
     $env:VITE_BACKEND_URL = $script:backendUrl
+    $env:APP_BACKEND_URL = $script:backendUrl
 
     $env:FRONTEND_ORIGIN = $script:frontendUrl
+    $env:APP_URL = $script:frontendUrl
 
     $existingToken = [Environment]::GetEnvironmentVariable(
-        'CLIPTORA_TELEGRAM_BOT_TOKEN'
+        'TELEGRAM_BOT_TOKEN'
     )
+    if ([string]::IsNullOrWhiteSpace($existingToken)) {
+        $existingToken = [Environment]::GetEnvironmentVariable(
+            'CLIPTORA_TELEGRAM_BOT_TOKEN'
+        )
+    }
 
     if (-not [string]::IsNullOrWhiteSpace($existingToken)) {
         $script:telegramConfigured = $true
@@ -374,7 +381,7 @@ function Configure-Environment {
     ) {
         $tokenLine = Get-Content -LiteralPath $envFile |
             Where-Object {
-                $_ -match '^\s*CLIPTORA_TELEGRAM_BOT_TOKEN\s*='
+                $_ -match '^\s*(TELEGRAM_BOT_TOKEN|CLIPTORA_TELEGRAM_BOT_TOKEN)\s*='
             } |
             Select-Object -Last 1
 
@@ -390,6 +397,7 @@ function Configure-Environment {
             }
 
             if (-not [string]::IsNullOrWhiteSpace($token)) {
+                $env:TELEGRAM_BOT_TOKEN = $token
                 $env:CLIPTORA_TELEGRAM_BOT_TOKEN = $token
                 $script:telegramConfigured = $true
             }

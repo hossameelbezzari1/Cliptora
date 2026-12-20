@@ -45,9 +45,15 @@ def safe_workflow_http_url(raw_url: str, query: Any = None) -> str:
         raise ValueError("HTTP Request requires an HTTPS URL without credentials or fragments")
     if parsed.port not in (None, 443):
         raise ValueError("HTTP Request only supports HTTPS port 443")
-    allowed = {host.strip().casefold() for host in os.environ.get("CLIPTORA_WORKFLOW_HTTP_ALLOWED_HOSTS", "").split(",") if host.strip()}
+    from app.core.Config import settings as app_settings
+    raw_allowed = (
+        os.environ.get("WORKFLOW_HTTP_ALLOWED_HOSTS")
+        or os.environ.get("CLIPTORA_WORKFLOW_HTTP_ALLOWED_HOSTS")
+        or app_settings().workflow_http_allowed_hosts
+    )
+    allowed = {host.strip().casefold() for host in raw_allowed.split(",") if host.strip()}
     if parsed.hostname.casefold() not in allowed:
-        raise ValueError("HTTP Request host is not in CLIPTORA_WORKFLOW_HTTP_ALLOWED_HOSTS")
+        raise ValueError("HTTP Request host is not in WORKFLOW_HTTP_ALLOWED_HOSTS")
     addresses = socket.getaddrinfo(parsed.hostname, 443, type=socket.SOCK_STREAM)
     if not addresses or any(not ipaddress.ip_address(address[4][0]).is_global for address in addresses):
         raise ValueError("HTTP Request blocks private, local, reserved and loopback addresses")

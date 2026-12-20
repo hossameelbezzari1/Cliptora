@@ -1,14 +1,51 @@
-import { defineConfig, loadEnv } from 'vite'
+import { defineConfig, loadEnv, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 
+function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+}
+
+function appHtmlPlugin(appName: string, appTagline: string, appLocale: string): Plugin {
+  const fullTitle = appTagline ? `${appName} — ${appTagline}` : appName
+  return {
+    name: 'cliptora-laravel-app-html',
+    transformIndexHtml(html) {
+      return html
+        .replace(/<html\s+lang="[^"]*"/i, `<html lang="${escapeHtml(appLocale)}"`)
+        .replace(/<title>.*?<\/title>/i, `<title>${escapeHtml(fullTitle)}</title>`)
+    },
+  }
+}
+
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, '.', '')
-  const backendTarget = env.BACKEND_URL || 'http://127.0.0.1:8000'
+  const appName = (env.VITE_APP_NAME || env.APP_NAME || 'Cliptora').trim() || 'Cliptora'
+  const appTagline = (env.VITE_APP_TAGLINE || env.APP_TAGLINE || 'AI Video Editor').trim() || 'AI Video Editor'
+  const appVersion = (env.VITE_APP_VERSION || env.APP_VERSION || '3.0.5').trim() || '3.0.5'
+  const appEnv = (env.VITE_APP_ENV || env.APP_ENV || env.ENVIRONMENT || mode || 'development').trim()
+  const appLocale = (env.VITE_APP_LOCALE || env.APP_LOCALE || 'en').trim() || 'en'
+  const backendTarget = env.APP_BACKEND_URL || env.BACKEND_URL || 'http://127.0.0.1:8000'
 
   return {
     publicDir: 'public',
-    plugins: [react(), tailwindcss()],
+    plugins: [
+      react(),
+      tailwindcss(),
+      appHtmlPlugin(appName, appTagline, appLocale),
+    ],
+
+    define: {
+      'import.meta.env.VITE_APP_NAME': JSON.stringify(appName),
+      'import.meta.env.VITE_APP_TAGLINE': JSON.stringify(appTagline),
+      'import.meta.env.VITE_APP_VERSION': JSON.stringify(appVersion),
+      'import.meta.env.VITE_APP_ENV': JSON.stringify(appEnv),
+      'import.meta.env.VITE_APP_LOCALE': JSON.stringify(appLocale),
+    },
 
     server: {
       host: '0.0.0.0',

@@ -2,13 +2,15 @@ import os
 
 from celery import Celery
 
+from app.core.Config import settings
+
 
 def broker_url() -> str:
-    return os.environ.get("REDIS_URL", "redis://127.0.0.1:6379/0")
+    return os.environ.get("REDIS_URL") or settings().redis_url
 
 
 celery_app = Celery(
-    "cliptora",
+    settings().app_slug,
     broker=broker_url(),
     backend=broker_url(),
     include=["app.jobs.WorkflowTask"],

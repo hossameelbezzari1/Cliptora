@@ -5,9 +5,11 @@ import { Alert, Field } from '../../components/ui/Field'
 import { Button } from '../../components/ui/Button'
 import { AuthLayout } from '../../layouts/AuthLayout'
 import { api } from '../../lib/api'
+import { useAppConfig } from '../../lib/appConfig'
 import { PasswordFields } from './PasswordFields'
 
 export function RegisterPage() {
+  const app = useAppConfig()
   const navigate = useNavigate()
   const { refresh } = useAuth()
   const [name, setName] = useState('')
@@ -47,7 +49,7 @@ export function RegisterPage() {
   }
 
   return (
-    <AuthLayout title="Create your account" subtitle="Start editing videos and building workflows in Cliptora.">
+    <AuthLayout title="Create your account" subtitle={`Start editing videos and building workflows in ${app.name}.`}>
       <form onSubmit={submit} onChange={() => setError(null)} aria-busy={busy} className="grid grid-cols-1 gap-4">
         <Field label="Display name" name="display_name" autoComplete="nickname" minLength={2} maxLength={120}
           required disabled={busy} value={name} onChange={e => setName(e.target.value)} />

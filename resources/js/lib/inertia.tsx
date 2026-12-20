@@ -307,6 +307,20 @@ export function InertiaProvider({ children }: { children: ReactNode }) {
   return <InertiaContext.Provider value={value}>{children}</InertiaContext.Provider>
 }
 
+export function useOptionalPage<TProps extends Record<string, unknown> = Record<string, unknown>>() {
+  const ctx = useContext(InertiaContext)
+  if (!ctx) return null
+  return {
+    component: ctx.page?.component ?? '',
+    props: (ctx.page?.props ?? {}) as TProps,
+    url: ctx.page?.url ?? '/',
+    version: ctx.page?.version ?? '',
+    route: ctx.page?.route ?? null,
+    params: ctx.page?.params ?? {},
+    loading: ctx.loading,
+  }
+}
+
 export function usePage<TProps extends Record<string, unknown> = Record<string, unknown>>() {
   const ctx = useContext(InertiaContext)
   if (!ctx) {
@@ -350,9 +364,14 @@ export function InertiaView() {
   }
 
   if (loading || !page || !Component) {
+    const appProp = page?.props?.app as { name?: unknown } | undefined
+    const appName =
+      (typeof appProp?.name === 'string' && appProp.name.trim()) ||
+      import.meta.env.VITE_APP_NAME ||
+      'Cliptora'
     return (
       <div role="status" className="grid min-h-dvh place-items-center bg-cl-bg text-sm text-cl-muted dark:bg-cl-dark-bg dark:text-cl-dark-muted">
-        Loading Cliptora…
+        Loading {appName}…
       </div>
     )
   }

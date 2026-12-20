@@ -483,7 +483,13 @@ def process_run(run_id: int) -> None:
         session.close()
 
 def enqueue_run(row: WorkflowRun, background: BackgroundTasks, db: Session) -> None:
-    if os.environ.get("WORKFLOW_QUEUE", "local").lower() == "celery":
+    from app.core.Config import settings as app_settings
+    queue_driver = (
+        os.environ.get("QUEUE_CONNECTION")
+        or os.environ.get("WORKFLOW_QUEUE")
+        or app_settings().queue_connection
+    ).strip().lower()
+    if queue_driver == "celery":
         try:
             from app.jobs.WorkflowTask import run_workflow
             run_workflow.delay(row.id)
@@ -560,7 +566,11 @@ class WorkflowService:
                 raise HTTPException(422, 'Select a valid Telegram credential') from exc
         else:
             from app.core.Config import settings as app_settings
-            token = (os.environ.get('CLIPTORA_TELEGRAM_BOT_TOKEN') or app_settings().cliptora_telegram_bot_token).strip()
+            token = (
+                os.environ.get('TELEGRAM_BOT_TOKEN')
+                or os.environ.get('CLIPTORA_TELEGRAM_BOT_TOKEN')
+                or app_settings().cliptora_telegram_bot_token
+            ).strip()
         if not re.fullmatch(r'[0-9]{4,15}:[A-Za-z0-9_-]{20,}', token):
             raise HTTPException(503, 'Telegram bot token is not configured')
         from app.workers.TelegramWorkflowRunner import _api, _menu
@@ -1402,7 +1412,13 @@ class WorkflowService:
         )
         location.mkdir(parents=True, exist_ok=True)
         path = location / stored
-        limit = int(os.environ.get("CLIPTORA_WORKFLOW_MAX_UPLOAD_MB", "4096")) * 1024 * 1024
+        from app.core.Config import settings as app_settings
+        raw_limit_mb = (
+            os.environ.get("WORKFLOW_MAX_UPLOAD_MB")
+            or os.environ.get("CLIPTORA_WORKFLOW_MAX_UPLOAD_MB")
+            or str(app_settings().workflow_max_upload_mb)
+        )
+        limit = int(raw_limit_mb) * 1024 * 1024
         amount = 0
         try:
             with path.open("wb") as handle:
