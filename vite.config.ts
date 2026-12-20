@@ -4,6 +4,7 @@ import tailwindcss from '@tailwindcss/vite'
 
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, '.', '')
+  const backendTarget = env.BACKEND_URL || 'http://127.0.0.1:8000'
 
   return {
     publicDir: 'public',
@@ -31,12 +32,12 @@ export default defineConfig(({ mode }) => {
 
       proxy: {
         '/api/v1': {
-          target: env.BACKEND_URL || 'http://127.0.0.1:8000',
+          target: backendTarget,
           changeOrigin: true,
         },
 
         '/storage': {
-          target: env.BACKEND_URL || 'http://127.0.0.1:8000',
+          target: backendTarget,
           changeOrigin: true,
         },
 
@@ -46,6 +47,18 @@ export default defineConfig(({ mode }) => {
           ws: true,
           rewrite: path =>
             path.replace(/^\/n8n(?=\/|$)/, '') || '/',
+        },
+
+        // Forward Inertia SPA visits (`X-Inertia: true`) to FastAPI while letting
+        // normal browser document loads and HMR modules stay on Vite.
+        '/': {
+          target: backendTarget,
+          changeOrigin: true,
+          bypass(req) {
+            if (req.headers['x-inertia'] !== 'true') {
+              return req.url
+            }
+          },
         },
       },
     },

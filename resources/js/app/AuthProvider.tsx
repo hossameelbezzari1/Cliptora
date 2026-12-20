@@ -1,4 +1,3 @@
-
 import {
   createContext,
   useCallback,
@@ -20,8 +19,14 @@ import {
   ApiError,
   resetCsrf,
 } from '../lib/api'
-
+import { usePage } from '../lib/inertia'
 import type { User } from '../types'
+
+type AuthProps = {
+  auth?: {
+    user: User | null
+  }
+}
 
 type AuthValue = {
   user: User | null
@@ -37,10 +42,22 @@ export function AuthProvider({
 }: {
   children: ReactNode
 }) {
-  const [user, setUser] = useState<User | null>(null)
-  const [loading, setLoading] = useState(true)
+  const { props, loading: pageLoading } = usePage<AuthProps>()
+  const hasSharedAuth = props.auth !== undefined
+  const sharedUser = props.auth?.user ?? null
+
+  const [user, setUser] = useState<User | null>(sharedUser)
+  const [loading, setLoading] = useState<boolean>(!hasSharedAuth)
 
   const requestId = useRef(0)
+
+  // Synchronize auth state automatically whenever Python's Inertia.render() shares `auth.user`.
+  useEffect(() => {
+    if (hasSharedAuth) {
+      setUser(sharedUser)
+      setLoading(false)
+    }
+  }, [hasSharedAuth, sharedUser])
 
   const refresh = useCallback(async (): Promise<User | null> => {
     const currentRequest = ++requestId.current
@@ -80,11 +97,13 @@ export function AuthProvider({
     }
   }, [])
 
+  // Fallback to /api/v1/auth/me only if a custom Inertia route did not share `auth`.
   useEffect(() => {
+    if (pageLoading || hasSharedAuth) return
     void refresh().catch((error: unknown) => {
       console.error('CLIPTORA authentication error:', error)
     })
-  }, [refresh])
+  }, [pageLoading, hasSharedAuth, refresh])
 
   const logout = useCallback(async (): Promise<void> => {
     await api('/auth/logout', {

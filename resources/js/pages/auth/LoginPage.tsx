@@ -36,9 +36,9 @@ export function LoginPage() {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
 
-  const previousPage = (
-    location.state as { from?: string } | null
-  )?.from
+  const queryFrom = new URLSearchParams(location.search).get('from')
+  const previousPage =
+    (location.state as { from?: string } | null)?.from ?? queryFrom
 
   const redirectTo =
     typeof previousPage === 'string' &&

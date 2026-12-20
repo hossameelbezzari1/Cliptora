@@ -489,14 +489,16 @@ export default defineConfig(async (env) => {
       .replace(/^\^/, '')
       .replace(/\\\//g, '/');
 
-    const interceptsApi =
+    const interceptsManaged =
       normalized === '/api' ||
       normalized.startsWith('/api/') ||
       normalized.startsWith('/api(') ||
       normalized.startsWith('/api?') ||
-      normalized.startsWith('/api*');
+      normalized.startsWith('/api*') ||
+      normalized === '/storage' ||
+      normalized === '/';
 
-    if (!interceptsApi) {
+    if (!interceptsManaged) {
       otherProxies[key] = value;
     }
   }
@@ -514,6 +516,16 @@ export default defineConfig(async (env) => {
       secure: false,
     },
     ...otherProxies,
+    '/': {
+      target: apiTarget,
+      changeOrigin: true,
+      secure: false,
+      bypass(req) {
+        if (req.headers['x-inertia'] !== 'true') {
+          return req.url;
+        }
+      },
+    },
   };
 
   server.host = '127.0.0.1';

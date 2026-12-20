@@ -49,6 +49,18 @@ def current_user(db: Session = Depends(get_db), token: str | None = Cookie(defau
         raise HTTPException(401, 'Please sign in.')
     return user
 
+
+def optional_user(token: str | None = Cookie(default=None, alias=SESSION_COOKIE)) -> User | None:
+    """Resolve authenticated user when a session cookie exists, without hitting DB for guests."""
+    if not token:
+        return None
+    from app.core.Database import SessionLocal
+    with SessionLocal() as db:
+        user = user_from_session(db, token)
+        if user is not None:
+            db.expunge(user)
+        return user
+
 def create_csrf() -> str:
     nonce = secrets.token_urlsafe(30)
     sig = hmac.new(settings().secret_key.encode(), nonce.encode(), hashlib.sha256).hexdigest()

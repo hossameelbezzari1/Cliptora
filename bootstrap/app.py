@@ -97,7 +97,14 @@ def create_app() -> FastAPI:
         ],
         allow_credentials=True,
         allow_methods=["GET", "POST", "PATCH", "PUT", "DELETE", "OPTIONS"],
-        allow_headers=["Content-Type", "X-CSRF-Token"],
+        allow_headers=[
+            "Content-Type",
+            "X-CSRF-Token",
+            "X-Inertia",
+            "X-Inertia-Version",
+            "X-Inertia-Partial-Component",
+            "X-Inertia-Partial-Data",
+        ],
     )
     application.add_middleware(CSRFMiddleware)
 

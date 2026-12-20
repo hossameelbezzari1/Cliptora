@@ -53,6 +53,7 @@ def test_public_storage_mount_excludes_private_files():
 
 
 def test_spa_serves_built_index_when_present(monkeypatch, tmp_path: Path):
+    from app.core import Inertia as inertia_mod
     from routes import web as web_routes
 
     build_dir = tmp_path / "build"
@@ -61,11 +62,14 @@ def test_spa_serves_built_index_when_present(monkeypatch, tmp_path: Path):
 
     monkeypatch.setattr(web_routes, "PUBLIC_DIR", tmp_path)
     monkeypatch.setattr(web_routes, "BUILD_DIR", build_dir)
+    monkeypatch.setattr(inertia_mod, "PUBLIC_DIR", tmp_path)
+    monkeypatch.setattr(inertia_mod, "BUILD_DIR", build_dir)
 
     client = TestClient(root_app)
     root_res = client.get("/")
     assert root_res.status_code == 200
     assert "CLIPTORA-SPA" in root_res.text
+    assert 'id="inertia-page"' in root_res.text
 
     deep_route = client.get("/projects/42/editor")
     assert deep_route.status_code == 200
