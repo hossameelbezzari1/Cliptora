@@ -10,6 +10,7 @@ from app.console.Registry import CommandRegistry
 
 def create_workflow_registry() -> CommandRegistry:
     """Register all trusted workflow commands via direct class references."""
+    from app.console.McpServer import McpServeCommand
     from app.console.commands.DiscoveryCommands import (
         CapabilitiesCommand,
         DescribeCommand,
@@ -27,9 +28,10 @@ def create_workflow_registry() -> CommandRegistry:
     from app.console.commands.workflow.WorkflowRunCommands import WORKFLOW_RUN_COMMANDS
 
     registry = CommandRegistry()
-    # Discovery (use `commands` alias so `python workflow list` lists workflow definitions!)
+    # Discovery & MCP adapter
     registry.register(CapabilitiesCommand)
     registry.register(DescribeCommand)
+    registry.register(McpServeCommand)
 
     for group in (
         WORKFLOW_DEFINITION_COMMANDS,

@@ -26,6 +26,9 @@ class SideEffect(str, Enum):
     WRITE_LOCAL = "write_local"
     WRITE_DATABASE = "write_database"
     WRITE_EXTERNAL = "write_external"
+    EXTERNAL_COMMUNICATION = "external_communication"
+    EXTERNAL_PUBLICATION = "external_publication"
+    CREDENTIAL_SENSITIVE = "credential_sensitive"
     DESTRUCTIVE = "destructive"
 
 
@@ -289,6 +292,7 @@ class GlobalFlags:
     verbose: bool = False
     debug: bool = False
     json_mode: bool = False
+    events_mode: str | None = None
     quiet: bool = False
     dry_run: bool = False
     no_interaction: bool = False
@@ -316,16 +320,19 @@ class ConsoleIO:
         self.stdin = stdin or sys.stdin
         self.flags = flags or GlobalFlags()
 
+    def _machine_stdout(self) -> bool:
+        return bool(self.flags.json_mode or self.flags.events_mode == "ndjson")
+
     def write(self, text: str = "") -> None:
         if self.flags.quiet:
             return
-        target = self.stderr if self.flags.json_mode else self.stdout
+        target = self.stderr if self._machine_stdout() else self.stdout
         print(text, file=target)
 
     def info(self, text: str) -> None:
         if self.flags.quiet:
             return
-        target = self.stderr if self.flags.json_mode else self.stdout
+        target = self.stderr if self._machine_stdout() else self.stdout
         print(text, file=target)
 
     def verbose(self, text: str) -> None:
@@ -468,6 +475,8 @@ class Command(ABC):
     required_permissions: ClassVar[tuple[str, ...]] = ()
     side_effect: ClassVar[SideEffect] = SideEffect.READ_ONLY
     requires_confirmation: ClassVar[bool] = False
+    supports_progress: ClassVar[bool] = False
+    execution_modes: ClassVar[tuple[str, ...]] = ("sync",)
 
     @classmethod
     def input_schema(cls) -> dict[str, Any]:
@@ -510,6 +519,8 @@ class Command(ABC):
             "required_permissions": list(cls.required_permissions),
             "side_effect": cls.side_effect.value,
             "requires_confirmation": cls.requires_confirmation,
+            "supports_progress": cls.supports_progress,
+            "execution_modes": list(cls.execution_modes),
             "arguments": [arg.to_schema() for arg in cls.arguments],
             "options": [opt.to_schema() for opt in cls.options],
             "input_schema": cls.input_schema(),

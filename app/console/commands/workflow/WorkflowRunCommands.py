@@ -1,4 +1,4 @@
-"""Workflow execution and run inspection/management commands."""
+"""Workflow execution, live monitoring (--watch / --events=ndjson), and run lifecycle commands."""
 
 from __future__ import annotations
 
@@ -14,31 +14,39 @@ from app.console.Command import (
     Command,
     CommandContext,
     CommandResult,
-    ConsoleError,
     ConsoleIO,
     ExitCode,
     OptionSpec,
     SideEffect,
 )
+from app.console.Events import (
+    EventStreamEmitter,
+    RunProgressObserver,
+    TerminalProgressRenderer,
+    classify_error,
+)
 from app.console.commands.workflow.NodeExecutionCommands import _load_json_or_file, _owned_run, _sanitize
 from app.models import WorkflowRun
 from app.policies.Gate import Gate
-from app.services.WorkflowService import process_run, view_run
+from app.services.WorkflowService import view_run
 from app.workflows.WorkflowFacade import ExecutionOptions, Workflow
 from app.workflows.storage.WorkflowArtifactStore import WorkflowNodeArtifact
 
 
 class WorkflowRunCommand(Command):
     name = "run"
-    description = "Execute a workflow definition through the Workflow Engine"
+    description = "Execute a workflow definition (supports --dry-run, --queue, --watch, and --events=ndjson)"
     group = "runs"
     auth = AuthRequirement.USER
     side_effect = SideEffect.WRITE_EXTERNAL
+    supports_progress = True
+    execution_modes = ("sync", "queue", "watch", "ndjson")
     arguments = (ArgumentSpec(name="workflow_id", description="Workflow ID", arg_type=int, required=True),)
     options = (
         OptionSpec(name="input", description="JSON object or file path of runtime inputs", default=""),
         OptionSpec(name="no-cache", description="Disable node output caching for this run", is_flag=True, default=False),
-        OptionSpec(name="watch", description="Stream progress diagnostics to stderr while running", is_flag=True, default=False),
+        OptionSpec(name="queue", description="Queue the run without blocking for completion", is_flag=True, default=False),
+        OptionSpec(name="watch", description="Render live terminal progress bars while running", is_flag=True, default=False),
         OptionSpec(name="source-id", description="Optional WorkflowSource ID", option_type=int, default=None),
         OptionSpec(name="mode", description="Execution mode", default="fresh", choices=("fresh", "resume", "retry_failed", "from_node", "step")),
         OptionSpec(name="parent-run", description="Parent run ID for resume/retry_failed/from_node", option_type=int, default=None),
@@ -48,6 +56,7 @@ class WorkflowRunCommand(Command):
     def handle(self, ctx: CommandContext, args: dict[str, Any]) -> CommandResult:
         user = ctx.require_user()
         inputs = _load_json_or_file(args["input"])
+        synchronous = not bool(args["queue"])
         opts = ExecutionOptions(
             use_cache=not bool(args["no_cache"]),
             debug=ctx.flags.debug,
@@ -57,17 +66,54 @@ class WorkflowRunCommand(Command):
             parent_run_id=args["parent_run"],
             target_node_id=args["target_node"],
             inputs=inputs,
-            synchronous=True,
+            synchronous=synchronous,
         )
+        started = time.monotonic()
         with ctx.db_session() as db:
             wf = Workflow.find(int(args["workflow_id"]), db=db, user=user)
-            if args["watch"]:
-                ctx.io.verbose(f"Starting workflow #{wf.id} ({wf.name}) in mode={opts.mode}...")
+            wf_nodes = wf.nodes
+            wf_name = wf.name
             result = wf.run(options=opts)
-        state = result.get("state", "dry_run" if ctx.flags.dry_run else "unknown")
+
+        state = str(result.get("state") or ("dry_run" if ctx.flags.dry_run else "unknown"))
+        run_id = result.get("id")
+        results_summary = result.get("results") if isinstance(result.get("results"), dict) else {}
+
+        if ctx.flags.events_mode == "ndjson":
+            emitter = EventStreamEmitter(ctx.io.stdout)
+            observer = RunProgressObserver(run_id=run_id, workflow_id=wf.id)
+            for ev in observer.observe(
+                run_state=state,
+                global_progress=result.get("progress"),
+                current_node=result.get("current_node"),
+                results_summary=results_summary,
+                error_text=result.get("error"),
+            ):
+                emitter.emit(ev)
+        elif args["watch"] and not ctx.flags.quiet and not ctx.flags.dry_run:
+            snapshot = TerminalProgressRenderer.format_snapshot(
+                workflow_label=f"Workflow #{wf.id}: {wf_name}",
+                run_id=run_id,
+                run_state=state,
+                global_progress=result.get("progress"),
+                nodes=wf_nodes,
+                results_summary=results_summary,
+                elapsed_seconds=round(time.monotonic() - started, 1),
+            )
+            print(snapshot, file=ctx.io.stderr if ctx.flags.json_mode else ctx.io.stdout, flush=True)
+
+        sanitized = _sanitize(result)
+        if not synchronous and not ctx.flags.dry_run:
+            sanitized["queued"] = True
+            return CommandResult(
+                data=sanitized,
+                message=f"Workflow #{wf.id} queued as run #{run_id} (state='queued').",
+                exit_code=ExitCode.OK,
+            )
+
         exit_code = ExitCode.ERROR if state == "failed" else ExitCode.OK
         return CommandResult(
-            data=_sanitize(result),
+            data=sanitized,
             message=f"Workflow #{wf.id} run finished with state='{state}'.",
             exit_code=exit_code,
             dry_run=ctx.flags.dry_run,
@@ -165,7 +211,7 @@ class RunStatusCommand(Command):
 
 class RunCancelCommand(Command):
     name = "run:cancel"
-    description = "Request cancellation of an active workflow run"
+    description = "Explicitly request cancellation of an active workflow run"
     group = "runs"
     auth = AuthRequirement.USER
     side_effect = SideEffect.WRITE_DATABASE
@@ -259,10 +305,12 @@ class RunLogsCommand(Command):
 
 class RunWatchCommand(Command):
     name = "run:watch"
-    description = "Poll a workflow run until it reaches a terminal state or timeout"
+    description = "Monitor a workflow run live with terminal progress bars or --events=ndjson (detaching never cancels the run)"
     group = "runs"
     auth = AuthRequirement.USER
     side_effect = SideEffect.READ_ONLY
+    supports_progress = True
+    execution_modes = ("watch", "ndjson")
     arguments = (ArgumentSpec(name="run_id", description="Workflow run ID", arg_type=int, required=True),)
     options = (
         OptionSpec(name="interval", description="Poll interval in seconds", option_type=float, default=1.0),
@@ -272,22 +320,69 @@ class RunWatchCommand(Command):
     def handle(self, ctx: CommandContext, args: dict[str, Any]) -> CommandResult:
         user = ctx.require_user()
         run_id = int(args["run_id"])
-        interval = max(0.2, float(args["interval"]))
-        deadline = time.monotonic() + max(0.5, float(args["timeout"]))
-        while True:
-            with ctx.db_session() as db:
-                row = _owned_run(db, user, run_id)
-                snapshot_data = {
-                    "id": row.id,
-                    "state": row.state,
-                    "progress": row.progress,
-                    "current_node": row.current_node,
-                    "error": row.error,
-                }
-            ctx.io.verbose(f"run #{run_id}: state={snapshot_data['state']} progress={snapshot_data['progress']}%")
-            if snapshot_data["state"] in ("completed", "failed", "cancelled") or time.monotonic() >= deadline:
-                return CommandResult(data=snapshot_data, message=f"Run #{run_id}: {snapshot_data['state']} ({snapshot_data['progress']}%)")
-            time.sleep(interval)
+        interval = max(0.1, float(args["interval"]))
+        deadline = time.monotonic() + max(0.2, float(args["timeout"]))
+        ndjson = ctx.flags.events_mode == "ndjson"
+        emitter = EventStreamEmitter(ctx.io.stdout) if ndjson else None
+        observer = RunProgressObserver(run_id=run_id)
+        started_clock = time.monotonic()
+        last_rendered = ""
+        snapshot_data: dict[str, Any] = {"id": run_id, "state": "unknown"}
+
+        try:
+            while True:
+                with ctx.db_session() as db:
+                    row = _owned_run(db, user, run_id)
+                    nodes = json.loads(row.workflow_json or "[]")
+                    results = json.loads(row.results_json or "{}")
+                    snapshot_data = {
+                        "id": row.id,
+                        "workflow_id": row.workflow_id,
+                        "state": row.state,
+                        "progress": row.progress,
+                        "current_node": row.current_node,
+                        "error": row.error,
+                    }
+
+                events = observer.observe(
+                    run_state=snapshot_data["state"],
+                    global_progress=snapshot_data["progress"],
+                    current_node=snapshot_data["current_node"],
+                    results_summary=results,
+                    error_text=snapshot_data["error"],
+                )
+                if emitter is not None:
+                    for ev in events:
+                        emitter.emit(ev)
+                elif not ctx.flags.json_mode and not ctx.flags.quiet:
+                    rendered = TerminalProgressRenderer.format_snapshot(
+                        workflow_label=f"Workflow #{snapshot_data['workflow_id']}",
+                        run_id=run_id,
+                        run_state=snapshot_data["state"],
+                        global_progress=snapshot_data["progress"],
+                        nodes=nodes,
+                        results_summary=results,
+                        elapsed_seconds=round(time.monotonic() - started_clock, 1),
+                    )
+                    if rendered != last_rendered:
+                        print(rendered + "\n", file=ctx.io.stdout, flush=True)
+                        last_rendered = rendered
+
+                if snapshot_data["state"] in ("completed", "failed", "cancelled") or time.monotonic() >= deadline:
+                    return CommandResult(
+                        data=snapshot_data,
+                        message=f"Run #{run_id}: {snapshot_data['state']} ({snapshot_data['progress']}%)",
+                        exit_code=ExitCode.ERROR if snapshot_data["state"] == "failed" else ExitCode.OK,
+                    )
+                time.sleep(interval)
+        except KeyboardInterrupt:
+            # Detaching a watcher MUST NOT cancel the underlying workflow run.
+            snapshot_data["detached"] = True
+            return CommandResult(
+                data=snapshot_data,
+                message=f"Detached watcher from run #{run_id}; execution continues in background.",
+                exit_code=ExitCode.OK,
+            )
 
 
 class RunInputsCommand(Command):
@@ -329,7 +424,7 @@ class RunOutputsCommand(Command):
 
 class RunErrorsCommand(Command):
     name = "run:errors"
-    description = "Inspect top-level and node-level errors for a workflow run"
+    description = "Inspect structured top-level and node-level errors for a workflow run"
     group = "runs"
     auth = AuthRequirement.USER
     side_effect = SideEffect.READ_ONLY
@@ -340,13 +435,18 @@ class RunErrorsCommand(Command):
         with ctx.db_session() as db:
             row = _owned_run(db, user, int(args["run_id"]))
             results = json.loads(row.results_json or "{}")
-        node_errors = {
-            nid: val.get("error")
-            for nid, val in results.items()
-            if isinstance(val, dict) and val.get("error")
-        }
+        node_errors = {}
+        for nid, val in results.items():
+            if isinstance(val, dict) and val.get("error"):
+                node_errors[nid] = classify_error(
+                    str(val["error"]),
+                    run_id=row.id,
+                    node_id=nid,
+                    attempt=val.get("attempt"),
+                ).to_dict()
+        top_error = classify_error(row.error, run_id=row.id, node_id=row.current_node).to_dict() if row.error else None
         return CommandResult(
-            data={"run_id": row.id, "state": row.state, "error": row.error, "node_errors": node_errors},
+            data={"run_id": row.id, "status": row.state, "error": top_error, "node_errors": node_errors},
             message=f"Run #{row.id} error: {row.error or 'none'}",
         )
 

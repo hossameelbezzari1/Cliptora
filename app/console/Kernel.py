@@ -18,6 +18,7 @@ from typing import Any, TextIO
 from fastapi import HTTPException
 from sqlalchemy.orm import Session
 
+from app.console.Audit import ConsoleAuditLogger
 from app.console.Auth import ConsoleAuthResolver
 from app.console.Command import (
     AuthRequirement,
@@ -28,7 +29,9 @@ from app.console.Command import (
     ConsoleIO,
     ExitCode,
     GlobalFlags,
+    SideEffect,
 )
+from app.console.Events import classify_error
 from app.console.Registry import CommandRegistry
 from app.core.Config import settings
 from app.core.Database import SessionLocal
@@ -40,6 +43,7 @@ _GLOBAL_VALUE_FLAGS: dict[str, str] = {
     "-o": "output_path",
     "--input": "input_path",
     "-i": "input_path",
+    "--events": "events_mode",
     "--auth-token": "auth_token",
     "--actor-email": "actor_email",
     "--actor-password": "actor_password",
@@ -82,6 +86,8 @@ class ConsoleKernel:
         stderr: TextIO | None = None,
         stdin: TextIO | None = None,
         json_envelope: bool = True,
+        audit_logger: ConsoleAuditLogger | None = None,
+        surface: str = "cli",
     ) -> None:
         self.registry = registry
         self.prog = prog
@@ -93,6 +99,8 @@ class ConsoleKernel:
         self.stderr = stderr
         self.stdin = stdin
         self.json_envelope = json_envelope
+        self.audit_logger = audit_logger or ConsoleAuditLogger()
+        self.surface = surface
 
     def _extract_global_flags(self, argv: list[str]) -> tuple[GlobalFlags, list[str], bool]:
         flags = GlobalFlags()
@@ -302,13 +310,21 @@ class ConsoleKernel:
         exit_code: int,
         io: ConsoleIO,
         flags: GlobalFlags,
+        status_code: int | None = None,
         details: dict[str, Any] | None = None,
         exc: BaseException | None = None,
     ) -> int:
-        error_entry: dict[str, Any] = {"code": code, "message": message}
-        if details:
-            error_entry["details"] = details
-        if flags.debug and exc is not None:
+        structured = classify_error(message, code=code, status_code=status_code, details=details)
+        error_entry: dict[str, Any] = {
+            "code": code,
+            **structured.to_dict(),
+        }
+        is_prod = False
+        try:
+            is_prod = bool(getattr(self.settings_provider(), "production", False))
+        except Exception:
+            pass
+        if flags.debug and not is_prod and exc is not None:
             error_entry["traceback"] = traceback.format_exc()
         if flags.json_mode:
             result = CommandResult(
@@ -319,9 +335,15 @@ class ConsoleKernel:
                 dry_run=flags.dry_run,
             )
             io.emit_json(result.to_payload(command_name=command_name))
+        elif flags.events_mode == "ndjson":
+            print(
+                json.dumps({"event": "command.error", "command": command_name, "error": error_entry}, ensure_ascii=False),
+                file=io.stdout,
+                flush=True,
+            )
         else:
             io.error(message)
-            if flags.debug and exc is not None:
+            if flags.debug and not is_prod and exc is not None:
                 print(traceback.format_exc(), file=io.stderr)
         return int(exit_code)
 
@@ -408,7 +430,30 @@ class ConsoleKernel:
             if flags.dry_run and not result.dry_run:
                 result.dry_run = True
 
-            if flags.json_mode:
+            if command_cls.side_effect != SideEffect.READ_ONLY or user is not None:
+                self.audit_logger.record(
+                    surface=self.surface,
+                    command=command_cls.name,
+                    side_effect=command_cls.side_effect.value,
+                    actor_id=getattr(user, "id", None),
+                    actor_email=getattr(user, "email", None),
+                    dry_run=flags.dry_run,
+                    exit_code=int(result.exit_code),
+                )
+
+            if flags.events_mode == "ndjson":
+                # NDJSON streaming commands emit events directly; emit a final event if none were emitted
+                if not command_cls.supports_progress:
+                    print(
+                        json.dumps(
+                            {"event": "command.completed", "command": command_cls.name, "ok": result.exit_code == ExitCode.OK, "data": result.data},
+                            ensure_ascii=False,
+                            default=str,
+                        ),
+                        file=io.stdout,
+                        flush=True,
+                    )
+            elif flags.json_mode:
                 payload = result.to_payload(command_name=command_cls.name) if self.json_envelope else result.data
                 io.emit_json(payload)
             else:
@@ -502,6 +547,7 @@ class ConsoleKernel:
 
 def create_default_registry() -> CommandRegistry:
     """Register all trusted application commands via direct class references."""
+    from app.console.McpServer import McpServeCommand
     from app.console.commands.ApplicationCommands import APPLICATION_COMMANDS
     from app.console.commands.BrowserCommands import BROWSER_COMMANDS
     from app.console.commands.CacheCommands import CACHE_COMMANDS
@@ -516,6 +562,7 @@ def create_default_registry() -> CommandRegistry:
     from app.console.commands.TimelineCommands import TIMELINE_COMMANDS
 
     registry = CommandRegistry()
+    registry.register(McpServeCommand)
     for group in (
         DISCOVERY_COMMANDS,
         APPLICATION_COMMANDS,
