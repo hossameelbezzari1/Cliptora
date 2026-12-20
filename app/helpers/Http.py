@@ -85,7 +85,11 @@ def execute_http_request(cfg: dict[str, Any]) -> dict[str, Any]:
     if not isinstance(raw_headers, dict) or len(raw_headers) > 50:
         raise ValueError("HTTP headers must be an object with at most 50 fields")
     blocked = {"authorization", "proxy-authorization", "cookie", "set-cookie", "host", "content-length"}
-    headers = {"Accept": "application/json, text/plain;q=0.9", "User-Agent": "CLIPTORA-Workflow/1.0"}
+    from app.core.Config import settings as app_settings
+    headers = {
+        "Accept": "application/json, text/plain;q=0.9",
+        "User-Agent": f"{app_settings().app_name}-Workflow/1.0",
+    }
     for key, value in raw_headers.items():
         name = str(key).strip()
         if not re.fullmatch(r"[A-Za-z0-9-]{1,80}", name) or name.casefold() in blocked:

@@ -17,6 +17,7 @@ from typing import Any
 from app.core.Config import Settings, settings
 from config.app import app_config, public_app_config
 from config.auth import auth_config
+from config.branding import branding_config
 from config.cors import cors_config
 from config.database import database_config
 from config.filesystems import filesystem_disks
@@ -52,6 +53,7 @@ def all_config(cfg: Settings | None = None) -> dict[str, Any]:
     return {
         "app": app_config(s),
         "auth": auth_config(s),
+        "branding": branding_config(s),
         "cors": cors_config(s),
         "database": database_config(s),
         "filesystems": {

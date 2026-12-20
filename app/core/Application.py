@@ -10,7 +10,7 @@ from typing import Any
 from fastapi import APIRouter, FastAPI
 from fastapi.staticfiles import StaticFiles
 
-from app.core.AppLogging import install_cliptora_logging
+from app.core.AppLogging import install_app_logging
 from app.core.Config import settings
 from app.exceptions.Handler import ExceptionConfig, install_exception_handlers
 from app.exceptions.HttpExceptions import RoutingConfigurationException
@@ -180,7 +180,8 @@ class ApplicationBuilder:
                         await res
 
         app = FastAPI(
-            title=f"{cfg.app_name} API",
+            title=cfg.app_name,
+            description=cfg.branding.description,
             version=cfg.app_version,
             debug=cfg.debug,
             lifespan=_lifespan,
@@ -227,7 +228,7 @@ class ApplicationBuilder:
                     return {
                         "status": "ok",
                         "app": current.app_name,
-                        "service": f"{current.app_slug}-api",
+                        "service": f"{current.app_id}-api",
                         "version": current.app_version,
                         "env": current.app_env,
                         "maintenance": current.app_maintenance_mode,
@@ -282,7 +283,7 @@ class ApplicationBuilder:
         app.state.compiled_routes = all_compiled
 
         if self._enable_logging:
-            install_cliptora_logging(app)
+            install_app_logging(app)
 
         return app
 

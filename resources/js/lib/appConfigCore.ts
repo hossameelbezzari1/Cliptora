@@ -1,5 +1,5 @@
 /**
- * Pure TypeScript helpers for resolving public Laravel-style application config.
+ * Pure TypeScript helpers for resolving public Laravel-style application & branding config.
  *
  * Resolution precedence:
  *   1. Live server-shared Inertia `page.props.app` (updates immediately from `.env`)
@@ -7,9 +7,17 @@
  *   3. Safe defaults
  */
 
+export type AppBrandingConfig = {
+  logo: string
+  logoDark: string
+  favicon: string
+  primaryColor: string
+}
+
 export type AppPublicConfig = {
   name: string
   tagline: string
+  description: string
   slug: string
   version: string
   env: string
@@ -21,19 +29,26 @@ export type AppPublicConfig = {
   maxUploadMb: number
   maintenance: boolean
   supportEmail: string
+  branding: AppBrandingConfig
 }
 
 export type PartialEnvInput = {
   VITE_APP_NAME?: string
   VITE_APP_TAGLINE?: string
+  VITE_APP_DESCRIPTION?: string
   VITE_APP_VERSION?: string
   VITE_APP_ENV?: string
   VITE_APP_LOCALE?: string
+  VITE_APP_LOGO?: string
+  VITE_APP_LOGO_DARK?: string
+  VITE_APP_FAVICON?: string
+  VITE_APP_PRIMARY_COLOR?: string
 }
 
 export const DEFAULT_APP_CONFIG: AppPublicConfig = {
   name: 'Cliptora',
   tagline: 'AI Video Editor',
+  description: 'AI Video Editor',
   slug: 'cliptora',
   version: '3.0.5',
   env: 'development',
@@ -45,6 +60,12 @@ export const DEFAULT_APP_CONFIG: AppPublicConfig = {
   maxUploadMb: 250,
   maintenance: false,
   supportEmail: '',
+  branding: {
+    logo: '/assets/logo.png',
+    logoDark: '/assets/logo.png',
+    favicon: '/assets/logo.png',
+    primaryColor: '#7c3aed',
+  },
 }
 
 function cleanString(value: unknown): string | undefined {
@@ -67,6 +88,11 @@ export function resolveAppConfig(
       ? (sharedApp as Record<string, unknown>)
       : {}
 
+  const sharedBranding =
+    shared.branding && typeof shared.branding === 'object' && !Array.isArray(shared.branding)
+      ? (shared.branding as Record<string, unknown>)
+      : {}
+
   const name =
     cleanString(shared.name) ??
     cleanString(envInput?.VITE_APP_NAME) ??
@@ -76,6 +102,11 @@ export function resolveAppConfig(
     cleanString(shared.tagline) ??
     cleanString(envInput?.VITE_APP_TAGLINE) ??
     DEFAULT_APP_CONFIG.tagline
+
+  const description =
+    cleanString(shared.description) ??
+    cleanString(envInput?.VITE_APP_DESCRIPTION) ??
+    tagline
 
   const version =
     cleanString(shared.version) ??
@@ -113,9 +144,30 @@ export function resolveAppConfig(
 
   const maintenance = typeof shared.maintenance === 'boolean' ? shared.maintenance : false
 
+  const logo =
+    cleanString(sharedBranding.logo) ??
+    cleanString(envInput?.VITE_APP_LOGO) ??
+    DEFAULT_APP_CONFIG.branding.logo
+
+  const logoDark =
+    cleanString(sharedBranding.logoDark) ??
+    cleanString(envInput?.VITE_APP_LOGO_DARK) ??
+    logo
+
+  const favicon =
+    cleanString(sharedBranding.favicon) ??
+    cleanString(envInput?.VITE_APP_FAVICON) ??
+    logo
+
+  const primaryColor =
+    cleanString(sharedBranding.primaryColor) ??
+    cleanString(envInput?.VITE_APP_PRIMARY_COLOR) ??
+    DEFAULT_APP_CONFIG.branding.primaryColor
+
   return {
     name,
     tagline,
+    description,
     slug,
     version,
     env,
@@ -127,6 +179,12 @@ export function resolveAppConfig(
     maxUploadMb,
     maintenance,
     supportEmail,
+    branding: {
+      logo,
+      logoDark,
+      favicon,
+      primaryColor,
+    },
   }
 }
 

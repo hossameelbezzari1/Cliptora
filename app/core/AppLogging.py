@@ -153,19 +153,19 @@ def configure_logging() -> Path:
         return path
 
 
-def install_cliptora_logging(
+def install_app_logging(
     app: Any = None,
 ) -> Path:
 
     """
-    Backward-compatible initialization.
-
-    Does not install middleware.
-    Does not install exception hooks.
-    Does not write startup messages.
+    Initialize manual file logging without installing automatic HTTP hooks.
     """
 
     return configure_logging()
+
+
+# Backward-compatible alias
+install_cliptora_logging = install_app_logging
 
 
 # ==================================================

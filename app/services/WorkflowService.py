@@ -574,7 +574,7 @@ class WorkflowService:
         if not re.fullmatch(r'[0-9]{4,15}:[A-Za-z0-9_-]{20,}', token):
             raise HTTPException(503, 'Telegram bot token is not configured')
         from app.workers.TelegramWorkflowRunner import _api, _menu
-        data = {'chat_id': chat_id, 'text': str(settings.get('test_message') or 'CLIPTORA bot is connected.')[:3900]}
+        data = {'chat_id': chat_id, 'text': str(settings.get('test_message') or f'{app_settings().app_name} bot is connected.')[:3900]}
         markup = _menu(settings)
         if markup:
             data['reply_markup'] = markup
@@ -1785,7 +1785,7 @@ class WorkflowService:
         return FileResponse(
             path,
             media_type="video/mp4",
-            filename=f"cliptora_run_{run_id}.mp4",
+            filename=f"{app_settings().app_slug}_run_{run_id}.mp4",
             content_disposition_type="attachment" if download else "inline",
             headers={
                 "Cache-Control": "private, no-store",

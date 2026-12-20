@@ -28,6 +28,7 @@ import {
 
 import { Link } from 'react-router-dom'
 import { Header } from '../../components/common/Header'
+import { useAppConfig } from '../../lib/appConfig'
 import { BrowserLiveConsole } from '../../components/browser/BrowserLiveConsole'
 import { api } from '../../lib/api'
 
@@ -111,6 +112,7 @@ const darkButton =
   `${button} border-[#d1d5db] dark:border-[#232329] bg-[#f8fafc] dark:bg-[#232329] text-gray-900 dark:text-white hover:bg-[#f8fafc] dark:hover:bg-[#3b3b42]`
 
 export function SettingsPage() {
+  const app = useAppConfig()
   const [healthy, setHealthy] =
     useState<boolean | null>(null)
 
@@ -326,7 +328,7 @@ export function SettingsPage() {
       {
         method: 'POST',
         body: JSON.stringify({
-          name: 'CLIPTORA Browser Bridge',
+          name: `${app.name} Browser Bridge`,
         }),
       },
     )
@@ -372,7 +374,7 @@ export function SettingsPage() {
   const removeBridgeAccount = (
     account: BridgeAccount,
   ) => {
-    if (!window.confirm(`Remove ${account.account_name} from CLIPTORA?`)) {
+    if (!window.confirm(`Remove ${account.account_name} from ${app.name}?`)) {
       return
     }
     void perform(async () => {
@@ -495,7 +497,7 @@ export function SettingsPage() {
               </span>
               <div>
                 <h2 className="font-semibold">
-                  CLIPTORA Browser Agent
+                  {app.name} Browser Agent
                 </h2>
                 <p className="mt-1 text-xs text-[#777] dark:text-[#b8bec7]">
                   Automatically authorized execution in your existing Chrome profile.
@@ -522,7 +524,7 @@ export function SettingsPage() {
                 {pairing.pairing_code}
               </strong>
               <p className="mt-2 text-[11px] text-[#777] dark:text-[#b8bec7]">
-                Open the unpacked CLIPTORA Browser Bridge extension and enter this code.
+                Open the unpacked {app.name} Browser Bridge extension and enter this code.
               </p>
             </div>
           )}
@@ -564,7 +566,7 @@ export function SettingsPage() {
             ))}
             {!bridgeConnections.length && (
               <p className="text-xs text-[#777] dark:text-[#b8bec7]">
-                No Browser Agent detected yet. Install it, then reload CLIPTORA; authorization is automatic.
+                No Browser Agent detected yet. Install it, then reload {app.name}; authorization is automatic.
               </p>
             )}
           </div>

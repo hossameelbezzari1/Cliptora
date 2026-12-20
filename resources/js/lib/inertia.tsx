@@ -368,7 +368,7 @@ export function InertiaView() {
     const appName =
       (typeof appProp?.name === 'string' && appProp.name.trim()) ||
       import.meta.env.VITE_APP_NAME ||
-      'Cliptora'
+      'Application'
     return (
       <div role="status" className="grid min-h-dvh place-items-center bg-cl-bg text-sm text-cl-muted dark:bg-cl-dark-bg dark:text-cl-dark-muted">
         Loading {appName}…

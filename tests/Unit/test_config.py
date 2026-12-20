@@ -166,7 +166,8 @@ def test_inertia_and_maintenance_mode_use_dynamic_app_config(monkeypatch):
     health = client.get("/api/v1/health")
     assert health.status_code == 200
     assert health.json()["app"] == "Studio Morocco"
-    assert health.json()["service"] == "studio-morocco-api"
+    # Technical service identifier must remain stable regardless of APP_NAME branding
+    assert health.json()["service"] == "cliptora-api"
 
     # Toggle maintenance mode on: /login returns 503, /api/v1/health stays 200
     custom.app_maintenance_mode = True

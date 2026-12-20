@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Any, Literal
 from urllib.parse import quote_plus
 
-from pydantic import AliasChoices, Field, SecretStr, field_validator, model_validator
+from pydantic import AliasChoices, BaseModel, Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -24,15 +24,39 @@ _DEFAULT_DATABASE_URL = "mysql+pymysql://root:@127.0.0.1:3306/cliptora_v2?charse
 _SLUG_RE = re.compile(r"[^a-z0-9]+")
 
 
-def _slugify(value: str, fallback: str = "cliptora") -> str:
+def _slugify(value: str, fallback: str = "app") -> str:
     slug = _SLUG_RE.sub("-", value.strip().lower()).strip("-")
     return slug or fallback
 
 
+class BrandingSettings(BaseModel):
+    """Typed visual branding configuration (data only — never controls technical identity)."""
+
+    name: str
+    tagline: str
+    description: str
+    logo: str
+    logo_dark: str
+    favicon: str
+    primary_color: str
+
+    def to_public_dict(self) -> dict[str, str]:
+        return {
+            "logo": self.logo,
+            "logoDark": self.logo_dark,
+            "favicon": self.favicon,
+            "primaryColor": self.primary_color,
+        }
+
+
 class Settings(BaseSettings):
     # ------------------------------------------------------------------
-    # Application (Laravel APP_*)
+    # Application & Branding (Laravel APP_*)
     # ------------------------------------------------------------------
+    app_id: str = Field(
+        default="cliptora",
+        validation_alias=AliasChoices("APP_ID", "app_id"),
+    )
     app_name: str = Field(
         default="Cliptora",
         validation_alias=AliasChoices("APP_NAME", "app_name"),
@@ -40,6 +64,26 @@ class Settings(BaseSettings):
     app_tagline: str = Field(
         default="AI Video Editor",
         validation_alias=AliasChoices("APP_TAGLINE", "app_tagline"),
+    )
+    app_description: str = Field(
+        default="",
+        validation_alias=AliasChoices("APP_DESCRIPTION", "app_description"),
+    )
+    app_logo: str = Field(
+        default="/assets/logo.png",
+        validation_alias=AliasChoices("APP_LOGO", "app_logo"),
+    )
+    app_logo_dark: str = Field(
+        default="",
+        validation_alias=AliasChoices("APP_LOGO_DARK", "app_logo_dark"),
+    )
+    app_favicon: str = Field(
+        default="/assets/logo.png",
+        validation_alias=AliasChoices("APP_FAVICON", "app_favicon"),
+    )
+    app_primary_color: str = Field(
+        default="#7c3aed",
+        validation_alias=AliasChoices("APP_PRIMARY_COLOR", "app_primary_color"),
     )
     app_version: str = Field(
         default="3.0.5",
@@ -394,11 +438,26 @@ class Settings(BaseSettings):
         path = Path(raw)
         return (path if path.is_absolute() else PROJECT_ROOT / path).resolve()
 
+    @property
+    def branding(self) -> BrandingSettings:
+        logo = self.app_logo.strip() or "/assets/logo.png"
+        return BrandingSettings(
+            name=self.app_name,
+            tagline=self.app_tagline,
+            description=self.app_description.strip() or self.app_tagline,
+            logo=logo,
+            logo_dark=self.app_logo_dark.strip() or logo,
+            favicon=self.app_favicon.strip() or logo,
+            primary_color=self.app_primary_color.strip() or "#7c3aed",
+        )
+
     def public_app_config(self) -> dict[str, Any]:
         """Return ONLY safe, non-secret application metadata exposed to Inertia/React."""
+        brand = self.branding
         return {
             "name": self.app_name,
             "tagline": self.app_tagline,
+            "description": brand.description,
             "slug": self.app_slug,
             "version": self.app_version,
             "env": self.app_env,
@@ -410,6 +469,7 @@ class Settings(BaseSettings):
             "maxUploadMb": self.max_upload_mb,
             "maintenance": self.app_maintenance_mode,
             "supportEmail": self.app_support_email,
+            "branding": brand.to_public_dict(),
         }
 
 

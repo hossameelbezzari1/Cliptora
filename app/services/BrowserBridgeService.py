@@ -255,7 +255,7 @@ class AutoAuthorizationStore:
             item = self._items.pop(ticket, None)
             nonce_item = self._items.pop(f"nonce:{ticket}", None)
         if not item or not nonce_item or item[4] < time.time() or nonce_item[4] < time.time():
-            raise HTTPException(422, "Automatic extension authorization expired; reload CLIPTORA")
+            raise HTTPException(422, f"Automatic extension authorization expired; reload {settings().app_name}")
         expected = (item[1], item[2], item[3], nonce_item[1])
         supplied = (installation_id, extension_id, page_origin, page_nonce)
         if any(not hmac.compare_digest(left, right) for left, right in zip(expected, supplied)):
@@ -854,7 +854,7 @@ class BrowserBridgeService:
                                  extension_id: str, page_origin: str,
                                  page_nonce: str) -> dict[str, Any]:
         if not hmac.compare_digest(extension_id, EXPECTED_EXTENSION_ID):
-            raise HTTPException(403, "Unexpected CLIPTORA Browser Agent extension ID")
+            raise HTTPException(403, f"Unexpected {settings().app_name} Browser Agent extension ID")
         self.rate_check(f"authorize:{user_id}:{installation_id}", limit=20)
         ticket = auto_authorizations.issue(
             user_id, installation_id, extension_id, page_origin, page_nonce
@@ -889,7 +889,7 @@ class BrowserBridgeService:
         extension_version: str, browser_name: str,
     ) -> dict[str, Any]:
         if not hmac.compare_digest(extension_id, EXPECTED_EXTENSION_ID):
-            raise HTTPException(403, "Unexpected CLIPTORA Browser Agent extension ID")
+            raise HTTPException(403, f"Unexpected {settings().app_name} Browser Agent extension ID")
         user_id = auto_authorizations.consume(
             ticket, installation_id, extension_id, page_origin, page_nonce
         )
@@ -908,7 +908,7 @@ class BrowserBridgeService:
             BrowserConnection.installation_id == installation_id
         ))
         if existing and existing.user_id != user_id:
-            raise HTTPException(409, "This extension is paired to another CLIPTORA user")
+            raise HTTPException(409, f"This extension is paired to another {settings().app_name} user")
         secret = ""
         if existing and not rotate_secret:
             try:
@@ -919,7 +919,7 @@ class BrowserBridgeService:
             secret = secrets.token_urlsafe(48)
         row = existing or BrowserConnection(id=str(uuid.uuid4()), user_id=user_id,
                                              installation_id=installation_id)
-        row.name = (name.strip() or "CLIPTORA Browser Bridge")[:160]
+        row.name = (name.strip() or f"{settings().app_name} Browser Bridge")[:160]
         row.encrypted_secret = encrypt({"pairing_secret": secret})
         row.extension_version = extension_version[:32]
         row.browser_name = browser_name[:32]

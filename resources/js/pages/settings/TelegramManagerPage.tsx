@@ -5,6 +5,7 @@ import {
 } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { Header } from '../../components/common/Header'
+import { useAppConfig } from '../../lib/appConfig'
 import { Button } from '../../components/ui/Button'
 import { CodeEditor } from '../../components/ui/CodeEditor'
 import { Modal } from '../../components/ui/Modal'
@@ -56,6 +57,7 @@ const emptyMenu = { name: '', message: 'Choose an option:', keyboard_type: 'inli
   parent_id: '', page_size: '20', items: JSON.stringify([{ label:'Start', value:'start', action:'command', command:'start', row:1, column:1 }], null, 2), advanced: '{}' }
 
 export function TelegramManagerPage() {
+  const app = useAppConfig()
   const [credentials, setCredentials] = useState<Credential[]>([])
   const [bots, setBots] = useState<BotProfile[]>([])
   const [commands, setCommands] = useState<BotCommand[]>([])
@@ -70,7 +72,7 @@ export function TelegramManagerPage() {
   const [busy, setBusy] = useState('')
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
-  const [botDraft, setBotDraft] = useState({ credential_id: '', name: 'CLIPTORA Assistant' })
+  const [botDraft, setBotDraft] = useState({ credential_id: '', name: `${app.name} Assistant` })
   const [commandDraft, setCommandDraft] = useState(emptyCommand)
   const [editingCommand, setEditingCommand] = useState<number | null>(null)
   const [previewMessage, setPreviewMessage] = useState('/recap\nMovie: Inception\nLanguage: Arabic')
@@ -222,7 +224,7 @@ export function TelegramManagerPage() {
 
   function previewMenu() {
     if (!editingMenu) return
-    void perform('preview-menu', async () => setMenuPreview(await api<Record<string, unknown>>(`/telegram-assistant/menus/${editingMenu}/preview`, { method:'POST', body:JSON.stringify({values:{name:'CLIPTORA'}}) })))
+    void perform('preview-menu', async () => setMenuPreview(await api<Record<string, unknown>>(`/telegram-assistant/menus/${editingMenu}/preview`, { method:'POST', body:JSON.stringify({values:{name: app.name}}) })))
   }
 
   function duplicateMenu(id: number) {
@@ -282,7 +284,7 @@ export function TelegramManagerPage() {
               <div className="mt-5 grid gap-3 sm:grid-cols-3"><div className="rounded-xl bg-[#f5f6f8] dark:bg-[#1c212b] p-4"><Wifi size={17}/><p className="mt-2 text-xs text-[#6b7280]">Connection</p><strong className="mt-1 block text-sm capitalize">{selected.connection_status}</strong></div><div className="rounded-xl bg-[#f5f6f8] dark:bg-[#1c212b] p-4"><Command size={17}/><p className="mt-2 text-xs text-[#6b7280]">Configured commands</p><strong className="mt-1 block text-sm">{commands.length}</strong></div><div className="rounded-xl bg-[#f5f6f8] dark:bg-[#1c212b] p-4"><ShieldCheck size={17}/><p className="mt-2 text-xs text-[#6b7280]">Secrets</p><strong className="mt-1 block text-sm">Encrypted and redacted</strong></div></div>
             </div> : <div className={`${panel} p-8 text-center text-sm text-[#6b7280]`}>Add or select a Telegram bot profile.</div>}
           </div>}
-          {tab === 'commands' && <div className={`${panel} overflow-hidden`}><div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#e5e7eb] dark:border-[#374151] p-5"><div><h2 className="font-semibold">Native command registry</h2><p className="mt-1 text-xs text-[#6b7280]">Only enabled commands are published to Telegram suggestions. {availableCommands.length} built-in operations are currently backed by CLIPTORA services.</p></div><Button appearance="light" variant="secondary" icon={<Plus size={16}/>} disabled={!selectedBot} onClick={()=>openCommand()}>New command</Button></div>
+          {tab === 'commands' && <div className={`${panel} overflow-hidden`}><div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#e5e7eb] dark:border-[#374151] p-5"><div><h2 className="font-semibold">Native command registry</h2><p className="mt-1 text-xs text-[#6b7280]">Only enabled commands are published to Telegram suggestions. {availableCommands.length} built-in operations are currently backed by {app.name} services.</p></div><Button appearance="light" variant="secondary" icon={<Plus size={16}/>} disabled={!selectedBot} onClick={()=>openCommand()}>New command</Button></div>
             <div className="divide-y divide-[#e5e7eb] dark:divide-[#374151]">{commands.map(row => <button key={row.id} onClick={()=>openCommand(row)} className="flex w-full items-center gap-4 p-4 text-left hover:bg-[#fafafa] dark:hover:bg-[#1c212b]"><span className="grid size-10 shrink-0 place-items-center rounded-xl bg-violet-50 text-violet-600 dark:bg-violet-950/50 dark:text-violet-300"><Command size={17}/></span><span className="min-w-0 flex-1"><strong className="text-sm">/{row.command}</strong><span className="ml-2 text-xs text-[#6b7280]">{row.description}</span><span className="mt-1 block text-[11px] text-[#8a93a1]">{row.action_type.replaceAll('_',' ')} · {row.scope_type.replaceAll('_',' ')}</span></span><span className={`rounded-full px-2.5 py-1 text-[11px] font-semibold ${row.enabled ? 'bg-emerald-100 text-emerald-700' : 'bg-gray-100 text-gray-600'}`}>{row.enabled ? 'Synced' : 'Disabled'}</span></button>)}{!commands.length && <p className="p-8 text-center text-sm text-[#6b7280]">No commands configured for this bot.</p>}</div>
           </div>}
           {tab === 'menus' && <div className={`${panel} overflow-hidden`}><div className="flex items-center justify-between border-b border-[#e5e7eb] p-5 dark:border-[#374151]"><div><h2 className="font-semibold">Visual menu builder</h2><p className="mt-1 text-xs text-[#6b7280]">Persistent inline/reply keyboards with nesting, back actions, pagination and command routing.</p></div><Button appearance="light" variant="secondary" icon={<Plus size={16}/>} disabled={!selectedBot} onClick={()=>openMenu()}>New menu</Button></div><div className="grid gap-3 p-5 sm:grid-cols-2">{menus.filter(row=>!selectedBot||row.bot_id===selectedBot).map(row=><div key={row.id} className="rounded-xl border border-[#e3e6eb] p-4 dark:border-[#374151]"><button className="w-full text-left" onClick={()=>openMenu(row)}><div className="flex items-center justify-between"><strong className="text-sm">{row.favorite?'★ ':''}{row.name}</strong><span className={`rounded-full px-2 py-1 text-[10px] ${row.enabled?'bg-emerald-100 text-emerald-700':'bg-gray-100 text-gray-600'}`}>{row.enabled?'Enabled':'Disabled'}</span></div><p className="mt-1 text-xs text-[#6b7280]">{row.keyboard_type} · {row.items.length} buttons · {Math.max(1,Math.ceil(row.items.length/row.page_size))} pages</p><div className="mt-3 flex flex-wrap gap-1">{row.items.slice(0,8).map((item,index)=><span key={index} className="rounded-md bg-violet-50 px-2 py-1 text-[11px] text-violet-700 dark:bg-violet-950/50 dark:text-violet-200">{item.label}</span>)}</div></button><button className="mt-3 inline-flex items-center gap-1 text-xs text-[#6b7280] hover:text-violet-600" onClick={()=>duplicateMenu(row.id)}><Copy size={13}/>Duplicate</button></div>)}{!menus.filter(row=>!selectedBot||row.bot_id===selectedBot).length&&<p className="col-span-full py-8 text-center text-sm text-[#6b7280]">No menus configured for this bot.</p>}</div></div>}

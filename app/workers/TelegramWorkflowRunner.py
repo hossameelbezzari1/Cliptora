@@ -786,7 +786,7 @@ def _registered_response(event: dict, bot: BotConfig, queue=None, workers=None) 
                 TelegramBotCommand.enabled.is_(True),
             ).order_by(TelegramBotCommand.command)).all()
             listing = "\n".join(f"/{row.command} — {row.description}" for row in rows[:40])
-            return "CLIPTORA Telegram commands\n\n" + (listing or "No enabled commands are configured.")
+            return f"{app_settings().app_name} Telegram commands\n\n" + (listing or "No enabled commands are configured.")
 
         if action == "send_saved_message" and CommandRouter.permits(resolved, "templates.read"):
             template = db.scalar(select(TelegramMessageTemplate).where(
@@ -908,7 +908,7 @@ def _registered_response(event: dict, bot: BotConfig, queue=None, workers=None) 
                 WorkflowRun.user_id == owner_id,
                 WorkflowRun.state.in_(("queued", "running", "waiting_input", "cancelling")),
             )) or 0
-            return f"CLIPTORA is online. Active workflow executions: {running}."
+            return f"{app_settings().app_name} is online. Active workflow executions: {running}."
         return "This command is configured, but your Telegram permission does not authorize the operation."
 
 
@@ -1542,7 +1542,7 @@ def _dispatch_pending(
                 definition = db.get(WorkflowDefinition, workflow_id)
                 cfg = _trigger_settings(definition) if definition else {}
             start_message = str(cfg.get("start_message") or (
-                f"CLIPTORA: Workflow #{workflow_id}, Run #{run.id} started."
+                f"{app_settings().app_name}: Workflow #{workflow_id}, Run #{run.id} started."
             ))
             start_message = (
                 start_message.replace("{workflow_id}", str(workflow_id))
@@ -1568,7 +1568,7 @@ def _dispatch_pending(
                 "UPDATE incoming SET state='failed' WHERE update_id=?", (update_id,)
             )
             queue.commit()
-            _notify(bot.token, chat_id, f"CLIPTORA trigger rejected: {exc.detail}")
+            _notify(bot.token, chat_id, f"{app_settings().app_name} trigger rejected: {exc.detail}")
         except Exception:
             log.exception(
                 "Dispatch failed for bot %s update %s; retrying later", bot.key, update_id
@@ -1597,7 +1597,7 @@ def _report_completed(queue: sqlite3.Connection, bot: BotConfig) -> None:
             )
             extra = f" ({str(run.error)[:300]})" if run.error else ""
             if not assistant_turn:
-                _notify(bot.token, chat_id, f"CLIPTORA Run #{run_id}: {run.state}{extra}")
+                _notify(bot.token, chat_id, f"{app_settings().app_name} Run #{run_id}: {run.state}{extra}")
     queue.commit()
 
 
@@ -1619,7 +1619,7 @@ def _expire_conversations(queue: sqlite3.Connection, bot: BotConfig) -> None:
                 run.error = "Telegram interaction expired before a response was received"
                 run.finished_at = datetime.now(timezone.utc).replace(tzinfo=None)
                 db.commit()
-                _notify(bot.token, int(chat_id), f"CLIPTORA Run #{run_id}: interaction expired.")
+                _notify(bot.token, int(chat_id), f"{app_settings().app_name} Run #{run_id}: interaction expired.")
                 active = queue.execute(
                     "SELECT update_id,workflow_id,chat_id FROM incoming "
                     "WHERE run_id=? AND state='started' LIMIT 1", (run_id,),

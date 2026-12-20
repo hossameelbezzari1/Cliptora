@@ -59,3 +59,28 @@ test('formatAppTitle combines section and app name cleanly', () => {
   assert.equal(formatAppTitle('Dashboard', 'Atlas'), 'Dashboard — Atlas')
   assert.equal(formatAppTitle('', 'Atlas'), 'Atlas')
 })
+
+test('resolveAppConfig resolves nested branding assets and primary color with precedence', () => {
+  const cfg = resolveAppConfig(
+    {
+      name: 'Example Application',
+      description: 'Unified creative studio',
+      branding: {
+        logo: '/assets/light.svg',
+        logoDark: '/assets/dark.svg',
+        favicon: '/assets/fav.ico',
+        primaryColor: '#2563eb',
+      },
+    },
+    {
+      VITE_APP_LOGO: '/assets/env.png',
+      VITE_APP_PRIMARY_COLOR: '#000000',
+    },
+  )
+
+  assert.equal(cfg.description, 'Unified creative studio')
+  assert.equal(cfg.branding.logo, '/assets/light.svg')
+  assert.equal(cfg.branding.logoDark, '/assets/dark.svg')
+  assert.equal(cfg.branding.favicon, '/assets/fav.ico')
+  assert.equal(cfg.branding.primaryColor, '#2563eb')
+})

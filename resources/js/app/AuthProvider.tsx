@@ -102,7 +102,7 @@ export function AuthProvider({
   useEffect(() => {
     if (pageLoading || hasSharedAuth) return
     void refresh().catch((error: unknown) => {
-      console.error('CLIPTORA authentication error:', error)
+      console.error('Authentication error:', error)
     })
   }, [pageLoading, hasSharedAuth, refresh])
 
