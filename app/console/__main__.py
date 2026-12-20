@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import sys
 
-from app.console.Commands import main
+from app.console.Kernel import run_console
 
 if __name__ == "__main__":
-    raise SystemExit(main(sys.argv[1:]))
+    raise SystemExit(run_console(sys.argv[1:], prog="python -m app.console"))
