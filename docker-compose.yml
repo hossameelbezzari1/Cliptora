@@ -1,4 +1,3 @@
-
 services:
   mysql:
     image: mysql:8.4
@@ -23,13 +22,13 @@ services:
       timeout: 5s
       retries: 30
 
-  backend:
+  app:
     build:
       context: .
-      dockerfile: deployment/backend/Dockerfile
+      dockerfile: Dockerfile
 
-    image: cliptora-backend:local
-    container_name: cliptora-backend
+    image: cliptora-app:local
+    container_name: cliptora-app
     restart: unless-stopped
 
     environment:
@@ -42,6 +41,7 @@ services:
       MAX_UPLOAD_MB: 250
 
       STORAGE_DIR: /workspace/storage
+      CLIPTORA_STORAGE_ROOT: /workspace/storage
 
       FRONTEND_ORIGIN: ${FRONTEND_ORIGIN:-http://localhost:5173}
       SMTP_HOST: ${SMTP_HOST:-}
@@ -52,7 +52,8 @@ services:
       SMTP_PASSWORD: ${SMTP_PASSWORD:-}
 
       WORKFLOW_QUEUE: local
-      CLIPTORA_WORKFLOW_ROOT: /workspace/storage/workflows
+      CLIPTORA_WORKFLOW_ROOT: /workspace/storage/app/private/workflows
+      CLIPTORA_MODELS_ROOT: /workspace/storage/models
       CLIPTORA_WORKFLOW_MAX_UPLOAD_MB: ${CLIPTORA_WORKFLOW_MAX_UPLOAD_MB:-4096}
       CLIPTORA_WORKFLOW_HTTP_ALLOWED_HOSTS: ${CLIPTORA_WORKFLOW_HTTP_ALLOWED_HOSTS:-}
       CLIPTORA_TELEGRAM_BOT_TOKEN: ${CLIPTORA_TELEGRAM_BOT_TOKEN:-}
@@ -86,17 +87,17 @@ services:
       timeout: 5s
       retries: 30
 
-  frontend:
+  vite:
     build:
       context: .
-      dockerfile: deployment/frontend/Dockerfile
+      dockerfile: docker/frontend-dev.Dockerfile
 
-    image: cliptora-frontend:local
-    container_name: cliptora-frontend
+    image: cliptora-vite:local
+    container_name: cliptora-vite
     restart: unless-stopped
 
     environment:
-      BACKEND_URL: http://backend:8000
+      BACKEND_URL: http://app:8000
 
     command:
       - npm
@@ -113,11 +114,11 @@ services:
       - "5173:5173"
 
     depends_on:
-      backend:
+      app:
         condition: service_healthy
 
   telegram-worker:
-    image: cliptora-backend:local
+    image: cliptora-app:local
     restart: unless-stopped
     command:
       - /bin/sh
@@ -131,12 +132,14 @@ services:
     environment:
       DATABASE_URL: mysql+pymysql://root:${MYSQL_ROOT_PASSWORD:-cliptora-local-db}@mysql:3306/cliptora_v2?charset=utf8mb4
       STORAGE_DIR: /workspace/storage
-      CLIPTORA_WORKFLOW_ROOT: /workspace/storage/workflows
+      CLIPTORA_STORAGE_ROOT: /workspace/storage
+      CLIPTORA_WORKFLOW_ROOT: /workspace/storage/app/private/workflows
+      CLIPTORA_MODELS_ROOT: /workspace/storage/models
       CLIPTORA_TELEGRAM_BOT_TOKEN: ${CLIPTORA_TELEGRAM_BOT_TOKEN:-}
     volumes:
       - ./storage:/workspace/storage
     depends_on:
-      backend:
+      app:
         condition: service_healthy
 
   phpmyadmin:

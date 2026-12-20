@@ -1,29 +1,28 @@
-
 # ==========================================
 # CLIPTORA - Dependencies & Build
 # ==========================================
 node_modules/
-frontend/dist/
+public/build/
+.cliptora-launcher.vite.config.mjs
 
 # ==========================================
 # Environment & Secrets
 # ==========================================
-frontend/.env
-backend/.env
-/backend/commands.env
-/.env.docker
+.env
+commands.env
+.env.docker
 
 # ==========================================
 # Python
 # ==========================================
-backend/.venv/
+.venv/
 .venv-qwen/
 __pycache__/
 *.py[cod]
 .pytest_cache/
 
 # ==========================================
-# AI Models - Local
+# AI Models & Local Caches
 # ==========================================
 /models/
 *.gguf
@@ -31,54 +30,37 @@ __pycache__/
 *.pth
 *.pt
 *.ckpt
-
-# ==========================================
-# AI Cache
-# ==========================================
 .gemini_highlights/
 .cache/huggingface/
 **/.cache/huggingface/
 
 # ==========================================
-# CLIPTORA Storage
+# CLIPTORA Storage (keep only .gitkeep markers)
 # ==========================================
-storage/media/
-storage/exports/
-storage/thumbnails/
-storage/transcripts/
-/storage/workflows/
+storage/app/private/**
+!storage/app/private/.gitkeep
+storage/app/public/**
+!storage/app/public/.gitkeep
+storage/cache/**
+!storage/cache/.gitkeep
+storage/models/**
+!storage/models/.gitkeep
+storage/logs/**
+!storage/logs/.gitkeep
+storage/temp/**
+!storage/temp/.gitkeep
 
 # ==========================================
-# Backend Logs
-# ==========================================
-/backend/storage/logs/*.log
-
-# ==========================================
-# Generated Files
+# Generated Files & Backups
 # ==========================================
 *.mp4
 /workflow-studio-*.png
+/backups/
+*.bak
+/content.txt
 
 # ==========================================
 # IDE & System
 # ==========================================
 .vscode/
 .DS_Store
-
-
-# ==========================================
-# Python
-# ==========================================
-.venv/
-.venv-qwen/
-backend/.venv/
-__pycache__/
-*.py[cod]
-.pytest_cache/
-/storage/pickle/
-
-/storage/browser-profiles/
-
-/backups/
-*.bak
-/content.txt

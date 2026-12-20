@@ -31,9 +31,10 @@ $ErrorActionPreference = 'Stop'
 
 $script:root = Split-Path -Parent $env:CLIPTORA_LAUNCHER
 
-$script:backendDir = Join-Path $script:root 'backend'
-$script:frontendDir = Join-Path $script:root 'frontend'
-$script:appDir = Join-Path $script:backendDir 'app'
+$script:appDir = Join-Path $script:root 'app'
+$script:bootstrapDir = Join-Path $script:root 'bootstrap'
+$script:configDir = Join-Path $script:root 'config'
+$script:routesDir = Join-Path $script:root 'routes'
 $script:workersDir = Join-Path $script:appDir 'workers'
 
 # One standard Python environment for all CLIPTORA services.
@@ -42,10 +43,10 @@ $script:venvScripts = Join-Path $script:venvDir 'Scripts'
 $script:python = Join-Path $script:venvScripts 'python.exe'
 
 $script:vite = Join-Path `
-    $script:frontendDir 'node_modules\vite\bin\vite.js'
+    $script:root 'node_modules\vite\bin\vite.js'
 
 $script:viteOverlay = Join-Path `
-    $script:frontendDir '.cliptora-launcher.vite.config.mjs'
+    $script:root '.cliptora-launcher.vite.config.mjs'
 
 $script:backendHost = '127.0.0.1'
 $script:frontendHost = '127.0.0.1'
@@ -365,7 +366,7 @@ function Configure-Environment {
         $script:telegramConfigured = $true
     }
 
-    $envFile = Join-Path $script:backendDir '.env'
+    $envFile = Join-Path $script:root '.env'
 
     if (
         -not $script:telegramConfigured -and
@@ -507,6 +508,11 @@ export default defineConfig(async (env) => {
       secure: false,
       ws: true,
     },
+    '/storage': {
+      target: apiTarget,
+      changeOrigin: true,
+      secure: false,
+    },
     ...otherProxies,
   };
 
@@ -634,7 +640,7 @@ function Start-Backend {
     try {
 
         $arguments = (
-            '-u -m uvicorn app.main:app ' +
+            '-u -m uvicorn main:app ' +
             '--host {0} --port {1}' -f `
             $script:backendHost,
             $script:backendPort
@@ -643,7 +649,7 @@ function Start-Backend {
         $script:backendProcess = Start-Process `
             -FilePath $script:python `
             -ArgumentList $arguments `
-            -WorkingDirectory $script:backendDir `
+            -WorkingDirectory $script:root `
             -NoNewWindow `
             -PassThru
 
@@ -680,7 +686,7 @@ function Start-Frontend {
         $script:frontendProcess = Start-Process `
             -FilePath $script:node `
             -ArgumentList $arguments `
-            -WorkingDirectory $script:frontendDir `
+            -WorkingDirectory $script:root `
             -NoNewWindow `
             -PassThru
 
@@ -711,7 +717,7 @@ function Start-Scheduler {
         $script:schedulerProcess = Start-Process `
             -FilePath $script:python `
             -ArgumentList '-u -m app.workers.ScheduleRunner' `
-            -WorkingDirectory $script:backendDir `
+            -WorkingDirectory $script:root `
             -NoNewWindow `
             -PassThru
 
@@ -740,7 +746,7 @@ function Start-Telegram {
         $script:telegramProcess = Start-Process `
             -FilePath $script:python `
             -ArgumentList '-u -m app.workers.TelegramWorkflowRunner' `
-            -WorkingDirectory $script:backendDir `
+            -WorkingDirectory $script:root `
             -NoNewWindow `
             -PassThru
 
@@ -762,15 +768,27 @@ function Start-Telegram {
 
 function Get-SourceStamp {
 
+    $watchRoots = @(
+        $script:appDir,
+        $script:bootstrapDir,
+        $script:configDir,
+        $script:routesDir
+    ) | Where-Object { Test-Path -LiteralPath $_ }
+
     $files = @(
-        Get-ChildItem `
-            -LiteralPath $script:appDir `
-            -Recurse `
-            -File `
-            -Filter '*.py' `
-            -ErrorAction SilentlyContinue |
-        Sort-Object FullName
-    )
+        foreach ($dir in $watchRoots) {
+            Get-ChildItem `
+                -LiteralPath $dir `
+                -Recurse `
+                -File `
+                -Filter '*.py' `
+                -ErrorAction SilentlyContinue
+        }
+        $mainFile = Join-Path $script:root 'main.py'
+        if (Test-Path -LiteralPath $mainFile) {
+            Get-Item -LiteralPath $mainFile
+        }
+    ) | Sort-Object FullName -Unique
 
     $items = foreach ($file in $files) {
 
@@ -840,7 +858,11 @@ try {
     Step 'Checking project...'
 
     Require-File (
-        Join-Path $script:appDir 'main.py'
+        Join-Path $script:root 'main.py'
+    )
+
+    Require-File (
+        Join-Path $script:bootstrapDir 'app.py'
     )
 
     Require-File (
@@ -852,7 +874,7 @@ try {
     )
 
     Require-File (
-        Join-Path $script:frontendDir 'package.json'
+        Join-Path $script:root 'package.json'
     )
 
     Require-File $script:vite
