@@ -54,14 +54,14 @@ def test_public_storage_mount_excludes_private_files():
 
 def test_spa_serves_built_index_when_present(monkeypatch, tmp_path: Path):
     from app.core import Inertia as inertia_mod
-    from routes import web as web_routes
+    from app.http import StaticAssets as static_assets
 
     build_dir = tmp_path / "build"
     build_dir.mkdir(parents=True)
     (build_dir / "index.html").write_text("<!doctype html><html><body>CLIPTORA-SPA</body></html>", encoding="utf-8")
 
-    monkeypatch.setattr(web_routes, "PUBLIC_DIR", tmp_path)
-    monkeypatch.setattr(web_routes, "BUILD_DIR", build_dir)
+    monkeypatch.setattr(static_assets, "PUBLIC_DIR", tmp_path)
+    monkeypatch.setattr(static_assets, "BUILD_DIR", build_dir)
     monkeypatch.setattr(inertia_mod, "PUBLIC_DIR", tmp_path)
     monkeypatch.setattr(inertia_mod, "BUILD_DIR", build_dir)
 

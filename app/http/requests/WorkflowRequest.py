@@ -116,3 +116,10 @@ class BrowserDevCommand(BaseModel):
 
 class TelegramTestRequest(BaseModel):
     node_id: str = Field(pattern=NODE_ID_PATTERN)
+
+
+class WorkflowTypeCompatibilityRequest(BaseModel):
+    source_type: str = Field(min_length=1, max_length=128)
+    target_type: str = Field(min_length=1, max_length=128)
+    source_path: str = Field(default="", max_length=240)
+    target_path: str = Field(default="", max_length=240)

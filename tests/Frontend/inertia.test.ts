@@ -72,18 +72,21 @@ test('sanitizeInternalUrl and isInertiaPagePayload validate boundaries', () => {
   assert.equal(isInertiaPagePayload({ component: '', props: {} }), false)
 })
 
-test('every Inertia.render() component in WebController.py exists in resources/js/pages/', () => {
-  const controller = fs.readFileSync(
-    path.join(repoRoot, 'app/http/controllers/WebController.py'),
-    'utf8',
-  )
-  const matches = [...controller.matchAll(/Inertia\.render\(\s*request,\s*["']([^"']+)["']/g)]
-  assert.ok(matches.length >= 8, 'Expected WebController to render CLIPTORA pages via Inertia.render()')
+test('every Inertia page component rendered by controllers exists in resources/js/pages/', () => {
+  const controllersDir = path.join(repoRoot, 'app/http/controllers')
+  const matches: string[] = []
+  for (const entry of fs.readdirSync(controllersDir, { withFileTypes: true })) {
+    if (!entry.isFile() || !entry.name.endsWith('.py')) continue
+    const source = fs.readFileSync(path.join(controllersDir, entry.name), 'utf8')
+    for (const m of source.matchAll(/(?:Inertia|self)\.render\(\s*request,\s*["']([^"']+)["']/g)) {
+      matches.push(m[1])
+    }
+  }
+  assert.ok(matches.length >= 8, 'Expected domain controllers to render Inertia pages')
 
   const pageKeys = listPageKeys(path.join(repoRoot, 'resources/js/pages'))
-  for (const match of matches) {
-    const component = match[1]
+  for (const component of matches) {
     const resolved = resolvePageModuleKey(component, pageKeys)
-    assert.ok(resolved, `WebController renders "${component}" which has no matching page file`)
+    assert.ok(resolved, `Controller renders "${component}" which has no matching page file`)
   }
 })

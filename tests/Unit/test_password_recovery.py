@@ -10,11 +10,13 @@ from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session
 from sqlalchemy.pool import StaticPool
 
+from app.core.Application import Application
 from app.core.Config import Settings
 from app.core.Database import Base, get_db
 from app.core.Security import digest, password_hash
-from app.http.controllers.AuthController import router
+from app.http.controllers.AuthController import AuthController
 from app.http.middleware.CSRF import CSRFMiddleware
+from app.http.routing.RouteRegistry import RouteRegistrar, RouteRegistry
 from app.models import PasswordReset, Session as LoginSession, User
 from app.models.Timestamps import now
 from app.services import PasswordRecovery
@@ -54,10 +56,21 @@ def client(config, inbox):
         with Session(engine) as db:
             yield db
 
-    app = FastAPI()
-    app.include_router(router, prefix='/api/v1')
+    def _register_auth(route: RouteRegistrar):
+        with route.prefix('/api/v1/auth').controller(AuthController).group() as auth:
+            auth.get('/csrf', AuthController.csrf)
+            auth.post('/forgot-password', AuthController.forgot)
+            auth.post('/reset-password', AuthController.reset)
+
+    app = (
+        Application.configure(use_default_registry=False)
+        .with_registry(RouteRegistry())
+        .with_routing(api=_register_auth, health=None)
+        .with_middleware(lambda mw: mw.append(CSRFMiddleware, mandatory=True))
+        .with_logging(False)
+        .create()
+    )
     app.dependency_overrides[get_db] = get_test_db
-    app.add_middleware(CSRFMiddleware)
     with TestClient(app, base_url='https://testserver/api/v1/auth/') as http, Session(engine) as db:
         http.headers['X-CSRF-Token'] = http.get('csrf').json()['csrf_token']
         yield http, db

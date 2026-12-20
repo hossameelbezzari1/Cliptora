@@ -36,7 +36,7 @@ from fastapi import Request
 from fastapi.encoders import jsonable_encoder
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 
-from app.core.Config import PROJECT_ROOT
+from app.core.Config import PROJECT_ROOT, settings
 
 
 PUBLIC_DIR = (PROJECT_ROOT / "public").resolve()
@@ -119,9 +119,11 @@ def _html_template() -> str:
         return built.read_text(encoding="utf-8")
     if DEV_INDEX_FILE.is_file() and not DEV_INDEX_FILE.is_symlink():
         return DEV_INDEX_FILE.read_text(encoding="utf-8")
+    app_name = html.escape(settings().app_name, quote=False)
+    locale = html.escape(settings().app_locale, quote=False)
     return (
-        '<!doctype html><html lang="en"><head><meta charset="UTF-8"/>'
-        '<title>Cliptora</title></head><body><div id="root"></div></body></html>'
+        f'<!doctype html><html lang="{locale}"><head><meta charset="UTF-8"/>'
+        f'<title>{app_name}</title></head><body><div id="root"></div></body></html>'
     )
 
 
@@ -193,6 +195,16 @@ class InertiaEngine:
     def version(self) -> str:
         return _asset_version()
 
+    def page_title(self, section: str) -> str:
+        """Format a section title using the dynamically configured application name."""
+        app_name = settings().app_name
+        clean = str(section or "").strip()
+        if not clean:
+            return app_name
+        if app_name in clean:
+            return clean
+        return f"{clean} — {app_name}"
+
     def location(self, url: str) -> Response:
         """Force a full browser visit/reload to `url` (Inertia 409 protocol)."""
         return Response(status_code=409, headers={"X-Inertia-Location": url, "Vary": "X-Inertia"})
@@ -230,6 +242,9 @@ class InertiaEngine:
             return self.location(current_url)
 
         merged: dict[str, Any] = dict(self._shared)
+        request_shared = getattr(request.state, "inertia_shared", None)
+        if isinstance(request_shared, dict):
+            merged.update(request_shared)
         for resolver in self._shared_resolvers:
             extra = resolver(request)
             if isinstance(extra, dict):

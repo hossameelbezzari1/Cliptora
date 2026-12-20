@@ -1,16 +1,24 @@
-"""CLIPTORA FastAPI application bootstrap."""
+"""Centralized Laravel-inspired FastAPI application bootstrap."""
 
 from __future__ import annotations
 
 from fastapi import FastAPI
-from fastapi.staticfiles import StaticFiles
 from sqlalchemy import inspect, select, text
 from starlette.middleware.cors import CORSMiddleware
 
-from app.core.AppLogging import install_cliptora_logging
+from app.core.Application import Application
 from app.core.Config import settings
 from app.core.Database import Base, SessionLocal, engine
-from app.http.middleware.CSRF import CSRFMiddleware
+from app.exceptions.Handler import ExceptionConfig
+from app.http.middleware import (
+    MaintenanceMode,
+    MiddlewareConfig,
+    RequestId,
+    RequestSizeLimit,
+    SecurityHeaders,
+    TrustedProxy,
+    VerifyCsrfToken,
+)
 from app.models import (
     BrowserAccount,
     BrowserAuditLog,
@@ -28,10 +36,10 @@ from app.models import (
     WorkflowRun,
 )
 from app.models.Timestamps import now
-from app.services.BrowserBridgeService import EXPECTED_EXTENSION_ID
-from routes.api import router as api_router
-from routes.web import router as web_router
-from routes.webhooks import router as webhooks_router
+from config.cors import cors_config
+from routes import api as api_routes
+from routes import web as web_routes
+from routes import webhooks as webhook_routes
 
 
 def _prepare_runtime_tables_and_runs() -> None:
@@ -63,9 +71,6 @@ def _prepare_runtime_tables_and_runs() -> None:
                 text("ALTER TABLE telegram_bot_commands ADD COLUMN input_mapping_json TEXT NULL")
             )
 
-    # Background workflow tasks are process-local. After a service restart,
-    # queued/running rows have no worker left and must not block the single-run
-    # guard forever.
     session = SessionLocal()
     try:
         interrupted = session.scalars(
@@ -87,53 +92,43 @@ def _prepare_runtime_tables_and_runs() -> None:
         session.close()
 
 
+def configure_middleware(middleware: MiddlewareConfig) -> None:
+    """Configure global ASGI middleware and mandatory security layers using direct classes."""
+    cors = cors_config(settings())
+    middleware.append(TrustedProxy, mandatory=True)
+    middleware.append(RequestId, mandatory=True)
+    middleware.append(SecurityHeaders, mandatory=True)
+    middleware.append(
+        MaintenanceMode,
+        mandatory=True,
+        settings_provider=lambda: settings(),
+    )
+    middleware.append(RequestSizeLimit, mandatory=True)
+    middleware.append(VerifyCsrfToken, mandatory=True)
+    middleware.append(CORSMiddleware, mandatory=True, **cors)
+
+
+def configure_exceptions(exceptions: ExceptionConfig) -> None:
+    """Configure centralized exception reporting and rendering."""
+    _ = exceptions
+
+
 def create_app() -> FastAPI:
-    application = FastAPI(title="Cliptora API", version="2.0.0")
-    application.add_middleware(
-        CORSMiddleware,
-        allow_origins=[
-            settings().frontend_origin,
-            f"chrome-extension://{EXPECTED_EXTENSION_ID}",
-        ],
-        allow_credentials=True,
-        allow_methods=["GET", "POST", "PATCH", "PUT", "DELETE", "OPTIONS"],
-        allow_headers=[
-            "Content-Type",
-            "X-CSRF-Token",
-            "X-Inertia",
-            "X-Inertia-Version",
-            "X-Inertia-Partial-Component",
-            "X-Inertia-Partial-Data",
-        ],
+    return (
+        Application.configure()
+        .with_settings(lambda: settings())
+        .with_routing(
+            web=web_routes.register,
+            api=api_routes.register,
+            webhooks=webhook_routes.register,
+            health="/api/v1/health",
+        )
+        .with_middleware(configure_middleware)
+        .with_exceptions(configure_exceptions)
+        .with_lifespan(startup=[_prepare_runtime_tables_and_runs])
+        .with_storage(public_mount="/storage")
+        .create()
     )
-    application.add_middleware(CSRFMiddleware)
-
-    @application.get("/api/v1/health", tags=["Health"])
-    def health():
-        return {"status": "ok", "service": "cliptora-api", "version": "2.0.0"}
-
-    @application.on_event("startup")
-    def prepare_credentials():
-        _prepare_runtime_tables_and_runs()
-
-    # Mount API & webhook routes before static/SPA routes so /api/v1 is never intercepted.
-    application.include_router(api_router)
-    application.include_router(webhooks_router)
-
-    # Expose ONLY the explicit public storage disk (never private storage or the whole storage dir).
-    public_storage_dir = (settings().storage_path / "app" / "public").resolve()
-    public_storage_dir.mkdir(parents=True, exist_ok=True)
-    application.mount(
-        "/storage",
-        StaticFiles(directory=str(public_storage_dir)),
-        name="public-storage",
-    )
-
-    # Production SPA and public assets fallback.
-    application.include_router(web_router)
-
-    install_cliptora_logging(application)
-    return application
 
 
 app = create_app()

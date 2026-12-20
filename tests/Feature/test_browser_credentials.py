@@ -8,15 +8,17 @@ from app.services.BrowserSessionService import BrowserSessionService, _Live
 
 
 def test_browser_credential_routes_are_registered():
+    from main import app
+
     routes = {
-        (route.path, method)
-        for route in controller.router.routes
-        for method in (route.methods or set())
+        (info.fastapi_path, method)
+        for info in app.state.compiled_routes
+        for method in info.methods
     }
-    assert ("/credentials/browser/start", "POST") in routes
-    assert ("/credentials/{credential_id}/browser/open", "POST") in routes
-    assert ("/credentials/browser/{capture_id}/save", "POST") in routes
-    assert ("/credentials/browser/{capture_id}", "DELETE") in routes
+    assert ("/api/v1/credentials/browser/start", "POST") in routes
+    assert ("/api/v1/credentials/{credential_id}/browser/open", "POST") in routes
+    assert ("/api/v1/credentials/browser/{capture_id}/save", "POST") in routes
+    assert ("/api/v1/credentials/browser/{capture_id}", "DELETE") in routes
 
 
 def test_start_browser_capture_uses_authenticated_owner(monkeypatch):
@@ -27,7 +29,7 @@ def test_start_browser_capture_uses_authenticated_owner(monkeypatch):
         return {"capture_id": "capture-1", "browser_open": True}
 
     monkeypatch.setattr(controller.browser_sessions, "start", start)
-    result = controller.start_browser_capture(
+    result = controller.CredentialsController().start_browser_capture(
         BrowserCredentialStart(provider="youtube", name="My YouTube"),
         SimpleNamespace(id=7),
     )
@@ -75,7 +77,7 @@ def test_save_browser_capture_encrypts_snapshot_then_closes(monkeypatch):
         lambda user_id, capture_id: closed.append((user_id, capture_id)),
     )
 
-    result = controller.save_browser_capture(
+    result = controller.CredentialsController().save_browser_capture(
         "capture-1",
         object(),
         SimpleNamespace(id=7),

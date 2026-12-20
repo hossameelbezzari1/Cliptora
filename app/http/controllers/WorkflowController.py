@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, Response
+from fastapi import Depends, HTTPException, Request, Response
 
+from app.http.controllers.Controller import Controller
 from app.services.WorkflowService import (
     BackgroundTasks,
     BrowserDevCommand,
@@ -24,13 +25,25 @@ from app.services.WorkflowExecutionService import (
     WorkflowExecutionService,
 )
 from app.services.WorkflowFormOptions import FORM_SOURCES, database_options, youtube_options
-from app.http.requests.WorkflowRequest import FormDraftBody
+from app.http.requests.WorkflowRequest import FormDraftBody, WorkflowTypeCompatibilityRequest
 from app.services.WorkflowFormDrafts import load_draft, save_draft
+from app.workflows.engine.ListNodes import get_families, get_nodes
 
 
-class WorkflowController:
+class WorkflowController(Controller):
     def __init__(self):
         self.service = WorkflowExecutionService()
+
+    def show_page(self, workflowId: str, request: Request) -> Response:
+        return self.render(request, "workflows/index", {"workflowId": workflowId}, title="Workflows")
+
+    def show_project_page(self, id: int, workflowId: str, request: Request) -> Response:
+        return self.render(
+            request,
+            "workflows/index",
+            {"workflowId": workflowId, "projectId": id},
+            title="Workflows",
+        )
 
     def catalog(self, user: User = Depends(current_user)):
         return self.service.catalog(user=user)
@@ -457,61 +470,44 @@ class WorkflowController:
             db=db, user=user
         )
 
+    def node_list(self):
+        return {"nodes": get_nodes()}
 
-controller = WorkflowController()
+    def node_families(self):
+        return {"families": get_families()}
 
-router = APIRouter(
-    prefix="/workflows",
-    tags=["Dynamic Workflows"],
-)
+    def type_catalog(self):
+        from app.workflows.engine.Registry import node_metadata
+        from app.workflows.types.TypeRegistry import node_type_catalog
 
-router.add_api_route("/form-options/catalog", controller.form_option_catalog, methods=["GET"])
-router.add_api_route("/form-options/database", controller.database_form_options, methods=["POST"])
-router.add_api_route("/catalog", controller.catalog, methods=["GET"])
-router.add_api_route("/form-options/youtube-pickle-accounts", controller.youtube_pickle_accounts, methods=["GET"])
-router.add_api_route("/openai/status", controller.openai_status, methods=["GET"])
-router.add_api_route("/gemini/status", controller.gemini_status, methods=["GET"])
-router.add_api_route("/ollama/status", controller.ollama_status, methods=["GET"])
-router.add_api_route("/templates", controller.templates, methods=["GET"])
+        entries = node_type_catalog(
+            node_metadata(),
+            include_unknown=True,
+        )
 
-router.add_api_route("/definitions", controller.global_definitions, methods=["GET"])
-router.add_api_route("/definitions/{definition_id}", controller.global_definition, methods=["GET"])
-router.add_api_route("/{project_id}/definitions", controller.definitions, methods=["GET"])
-router.add_api_route("/{project_id}/definitions", controller.create_definition, methods=["POST"], status_code=201)
-router.add_api_route("/{project_id}/definitions/{definition_id}", controller.update_definition, methods=["PUT"])
-router.add_api_route("/{project_id}/definitions/{definition_id}/form-drafts/{node_id}", controller.form_draft, methods=["GET"])
-router.add_api_route("/{project_id}/definitions/{definition_id}/form-drafts/{node_id}", controller.save_form_draft, methods=["PUT"], status_code=204)
-router.add_api_route("/{project_id}/definitions/{definition_id}/telegram-test", controller.test_telegram, methods=["POST"])
-router.add_api_route("/{project_id}/definitions/{definition_id}/duplicate", controller.duplicate_definition, methods=["POST"], status_code=201)
-router.add_api_route("/{project_id}/definitions/{definition_id}/versions", controller.definition_versions, methods=["GET"])
-router.add_api_route("/{project_id}/definitions/{definition_id}/versions/{version}/restore", controller.restore_version, methods=["POST"])
-router.add_api_route("/{project_id}/definitions/{definition_id}/edits", controller.definition_edit_history, methods=["GET"])
-router.add_api_route("/{project_id}/definitions/{definition_id}/edits", controller.record_definition_edit, methods=["POST"])
-router.add_api_route("/{project_id}/definitions/{definition_id}/edits/undo", controller.undo_definition_edit, methods=["POST"])
-router.add_api_route("/{project_id}/definitions/{definition_id}/edits/redo", controller.redo_definition_edit, methods=["POST"])
-router.add_api_route("/{project_id}/definitions/{definition_id}/edits/{version}", controller.set_definition_edit_cursor, methods=["POST"])
-router.add_api_route("/{project_id}/definitions/{definition_id}", controller.delete_definition, methods=["DELETE"], status_code=204)
+        return {
+            "version": 3,
+            "nodes": entries,
+            "total_nodes": len(entries),
+            "declared_contract_nodes": sum(
+                row["contract_status"] == "declared"
+                for row in entries
+            ),
+        }
 
-router.add_api_route("/{project_id}/definitions/{definition_id}/browser-dev/start", controller.start_browser_dev, methods=["POST"])
-router.add_api_route("/{project_id}/definitions/{definition_id}/browser-dev", controller.browser_dev_status, methods=["GET"])
-router.add_api_route("/{project_id}/definitions/{definition_id}/browser-dev/command", controller.execute_browser_dev_command, methods=["POST"])
-router.add_api_route("/{project_id}/definitions/{definition_id}/browser-dev", controller.close_browser_dev, methods=["DELETE"])
+    def type_compatibility(self, body: WorkflowTypeCompatibilityRequest):
+        from app.workflows.types.TypeEngine import TypeContractError
+        from app.workflows.types.TypeRegistry import registered_connection_report
 
-router.add_api_route("/{project_id}/sources", controller.sources, methods=["GET"])
-router.add_api_route("/{project_id}/sources", controller.upload_source, methods=["POST"], status_code=201)
-router.add_api_route("/{project_id}/sources/from-media/{media_id}", controller.source_from_media, methods=["POST"], status_code=201)
-router.add_api_route("/{project_id}/sources/{source_id}/stream", controller.source_video, methods=["GET"])
-
-router.add_api_route("/{project_id}/runs", controller.start_run, methods=["POST"], status_code=202)
-router.add_api_route("/{project_id}/runs", controller.runs, methods=["GET"])
-router.add_api_route("/{project_id}/runs/{run_id}", controller.run_detail, methods=["GET"])
-router.add_api_route("/{project_id}/runs/{run_id}/cancel", controller.cancel_run, methods=["POST"])
-router.add_api_route("/{project_id}/runs/{run_id}/retry", controller.retry_run, methods=["POST"], status_code=202)
-router.add_api_route("/{project_id}/runs/{run_id}/skip-input", controller.skip_waiting_input, methods=["POST"], status_code=202)
-router.add_api_route("/{project_id}/runs/{run_id}/artifacts/{node_id}", controller.artifact, methods=["GET"])
-router.add_api_route("/{project_id}/runs/{run_id}/audio/{node_id}/{track}", controller.audio_file, methods=["GET"])
-router.add_api_route("/{project_id}/runs/{run_id}/audios", controller.run_audio_previews, methods=["GET"])
-router.add_api_route("/{project_id}/runs/{run_id}/audios/{file_id}", controller.stream_run_audio, methods=["GET"])
-router.add_api_route("/{project_id}/runs/{run_id}/browser-preview", controller.run_browser_preview, methods=["GET"])
-router.add_api_route("/{project_id}/runs/{run_id}/browser-preview/{frame_id}", controller.stream_browser_frame, methods=["GET"])
-router.add_api_route("/{project_id}/runs/{run_id}/video", controller.rendered_video, methods=["GET"])
+        try:
+            return registered_connection_report(
+                body.source_type,
+                body.target_type,
+                source_path=body.source_path,
+                target_path=body.target_path,
+            )
+        except (TypeContractError, ValueError) as exc:
+            raise HTTPException(
+                status_code=422,
+                detail=str(exc),
+            ) from exc

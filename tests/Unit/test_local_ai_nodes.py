@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from app.http.Routes import router
+from main import app
 from app.services import GeneralAIModels
 from app.workflows.engine.Registry import node_metadata
 
@@ -51,7 +51,7 @@ def test_local_model_discovery_is_provider_scoped(tmp_path, monkeypatch):
 
 
 def test_ai_model_route_keeps_existing_workflow_routes():
-    paths = {getattr(route, "path", "") for route in router.routes}
+    paths = {info.fastapi_path for info in app.state.compiled_routes}
 
     assert "/api/v1/ai-models" in paths
     assert "/api/v1/workflow-type-catalog" in paths
