@@ -72,7 +72,14 @@ class MediaService:
             )
 
         kind, extension = ALLOWED[mime]
+        return await self._store(file, project, db, kind, extension, mime)
 
+    async def upload_form_file(self, file: UploadFile, project: Project, db: Session):
+        # Generic attachments are opaque downloads, never inline browser content.
+        return await self._store(file, project, db, "file", ".bin", "application/octet-stream")
+
+    async def _store(self, file: UploadFile, project: Project, db: Session,
+                     kind: str, extension: str, mime: str):
         folder = project_media_dir(
             project.owner_id,
             project.id,
@@ -101,6 +108,9 @@ class MediaService:
 
                     output.write(chunk)
 
+                if not size:
+                    raise HTTPException(422, "Cannot upload an empty file.")
+
         except Exception:
             path.unlink(missing_ok=True)
             raise
@@ -117,8 +127,12 @@ class MediaService:
             size_bytes=size,
         )
 
-        db.add(asset)
-        db.commit()
+        try:
+            db.add(asset)
+            db.commit()
+        except Exception:
+            path.unlink(missing_ok=True)
+            raise
         db.refresh(asset)
 
         return asset
@@ -148,7 +162,7 @@ class MediaService:
             path,
             media_type=item.mime,
             filename=item.name,
-            content_disposition_type="inline",
+            content_disposition_type="attachment" if item.kind == "file" else "inline",
         )
 
     def delete_media(

@@ -10,6 +10,8 @@ import {
   Circle,
   CirclePlay,
   Clock3,
+  Database,
+  ListChecks,
   LoaderCircle,
   Workflow,
 } from 'lucide-react'
@@ -239,7 +241,7 @@ function StateIcon({
 }
 
 function countLabel(count: number): string {
-  return `${count.toLocaleString('en-US')} records`
+  return `${count.toLocaleString('en-US')} ${count === 1 ? 'record' : 'records'}`
 }
 
 export function WorkflowLiveTree({
@@ -391,11 +393,13 @@ export function WorkflowLiveTree({
     <aside
       className={[
         'nodrag nopan nowheel',
-        'w-[296px] max-w-[calc(100vw-32px)]',
-        'overflow-hidden rounded-2xl',
-        'border border-slate-200/90',
-        'bg-white/95 shadow-[0_8px_30px_rgba(15,23,42,0.08)]',
-        'backdrop-blur-xl',
+        'max-w-[calc(100vw-32px)] overflow-hidden',
+        'border border-slate-200/80 bg-white/95',
+        'shadow-[0_6px_20px_rgba(15,23,42,0.09)] backdrop-blur-xl',
+        'transition-[width,border-radius] duration-200',
+        collapsed
+          ? 'w-[184px] rounded-xl'
+          : 'w-[272px] rounded-2xl',
         'dark:border-slate-700',
         'dark:bg-slate-900/95',
         className,
@@ -405,13 +409,14 @@ export function WorkflowLiveTree({
       onWheel={event => event.stopPropagation()}
     >
       <div
-        className="flex items-center gap-2 px-3 py-3"
+        className="flex min-h-11 items-center gap-2 px-3 py-2.5"
       >
         <button
           type="button"
-          className="flex min-w-0 flex-1 items-center gap-2 text-left"
+          className="flex min-w-0 flex-1 items-center gap-2 rounded-lg text-left outline-none focus-visible:ring-2 focus-visible:ring-violet-500/60"
           onClick={() => setCollapsed(value => !value)}
           aria-expanded={!collapsed}
+          aria-controls="workflow-live-tree-content"
         >
           {collapsed
             ? <ChevronRight size={15} />
@@ -423,7 +428,9 @@ export function WorkflowLiveTree({
           />
 
           <span className="min-w-0 flex-1 truncate text-[13px] font-bold text-slate-900 dark:text-slate-100">
-            Workflow
+            {collapsed
+              ? `${doneCount}/${tree.length} done`
+              : 'Workflow run'}
           </span>
         </button>
 
@@ -431,8 +438,11 @@ export function WorkflowLiveTree({
       </div>
 
       {!collapsed && (
-        <div className="max-h-[min(65vh,640px)] overflow-y-auto pb-3 [scrollbar-width:thin]">
-          <div className="relative ml-[22px] border-l border-slate-200 dark:border-slate-700">
+        <div
+          id="workflow-live-tree-content"
+          className="max-h-[min(48vh,440px)] overflow-y-auto border-t border-slate-100 py-2 [scrollbar-width:thin] dark:border-slate-800"
+        >
+          <div className="relative ml-[21px] border-l border-slate-200 dark:border-slate-700">
             {tree.map((node, index) => {
               const hasTasks = node.tasks.length > 0
 
@@ -452,7 +462,7 @@ export function WorkflowLiveTree({
                 >
                   {active && (
                     <div
-                      className="pointer-events-none absolute inset-y-0 -left-[19px] right-0 rounded-xl bg-violet-100/85 dark:bg-violet-500/15"
+                      className="pointer-events-none absolute inset-y-0 -left-[17px] right-2 rounded-lg bg-violet-100/70 dark:bg-violet-500/15"
                     />
                   )}
 
@@ -505,14 +515,14 @@ export function WorkflowLiveTree({
                     <div className="relative mb-1 ml-[45px] flex flex-wrap gap-1">
                       {node.records !== undefined && (
                         <span className="inline-flex items-center gap-1 rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-300">
-                          <span className="text-emerald-500">✦</span>
+                          <Database size={11} className="text-emerald-500" />
                           {countLabel(node.records)}
                         </span>
                       )}
 
                       {node.progress && (
                         <span className="inline-flex items-center gap-1 rounded-md bg-violet-50 px-2 py-0.5 text-[11px] font-semibold text-violet-700 dark:bg-violet-500/15 dark:text-violet-300">
-                          <span className="text-violet-400">†</span>
+                          <ListChecks size={11} className="text-violet-400" />
                           {node.progress.done}/{node.progress.total}
                           {' '}
                           {node.status === 'running'
@@ -585,11 +595,11 @@ export function WorkflowLiveTree({
                             ].join(' ')}
                           >
                             {task.status === 'running'
-                              ? 'Processing...'
+                              ? 'Running'
                               : task.status === 'failed'
                                 ? 'Failed'
                                 : task.status === 'waiting'
-                                  ? 'Waiting...'
+                                  ? 'Queued'
                                   : task.records !== undefined
                                     ? `(${task.records})`
                                     : ''}
@@ -616,7 +626,7 @@ export function WorkflowLiveTree({
       )}
 
       {!collapsed && (
-        <div className="flex items-center justify-between border-t border-slate-100 px-3 py-2 text-[10px] text-slate-500 dark:border-slate-800 dark:text-slate-400">
+        <div className="flex items-center justify-between border-t border-slate-100 px-3 py-2.5 text-[10px] text-slate-500 dark:border-slate-800 dark:text-slate-400">
           <span className="flex items-center gap-1.5">
             <Activity size={12} />
             {runId ? `Run #${runId}` : 'No active run'}

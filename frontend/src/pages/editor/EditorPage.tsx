@@ -12,6 +12,7 @@ import { EditorToolbar } from '../../components/editor/toolbar/EditorToolbar'
 import { api } from '../../lib/api'
 import { useEditor } from '../../stores/editorStore'
 import { effectiveTimelineEnd } from '../../lib/repeat'
+import { probeMediaDuration } from '../../lib/media'
 import type { Project, Timeline, MediaAsset } from '../../types'
 
 /**
@@ -29,6 +30,7 @@ export function EditorPage() {
 
   const hydrate = useEditor(s => s.hydrate)
   const setMedia = useEditor(s => s.setMedia)
+  const setMediaDuration = useEditor(s => s.setMediaDuration)
   const dirty = useEditor(s => s.dirty)
   const lastSave = useRef(0)
   const saving = useRef(false)
@@ -53,6 +55,21 @@ export function EditorPage() {
           setProject(p)
           hydrate(projectId, t)
           setMedia(m)
+          // Rehydrate source durations for existing clips. Without this,
+          // trimming after a reload could move a clip past the real media end.
+          const referencedIds = new Set(
+            t.tracks.flatMap(track => track.clips)
+              .map(clip => clip.media_id)
+              .filter((id): id is number => typeof id === 'number' && id > 0),
+          )
+          void Promise.all(
+            m.filter(asset => referencedIds.has(asset.id)).map(async asset => {
+              const result = await probeMediaDuration(asset)
+              if (result.measured && result.duration > 0) {
+                setMediaDuration(asset.id, result.duration)
+              }
+            }),
+          )
           lastSave.current = 0
           setLoading(false)
         }
@@ -67,7 +84,7 @@ export function EditorPage() {
       cancel = true
       alive.current = false
     }
-  }, [projectId, hydrate, setMedia])
+  }, [projectId, hydrate, setMedia, setMediaDuration])
 
   const save = useCallback(async () => {
     if (saving.current || !alive.current || !project) return
@@ -178,7 +195,7 @@ export function EditorPage() {
   return <EditorLayout
     project={project}
     saveStatus={saveStatus}
-    editorTools={<EditorToolbar project={project} onSave={() => void save()}/>}
+    editorTools={<EditorToolbar project={project} onSave={() => void save()} onOpenExport={() => setActive('export')}/>}
   >
     <main className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
       <ResizableEditorWorkspace

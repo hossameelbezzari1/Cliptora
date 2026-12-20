@@ -567,16 +567,11 @@ function ActionEdge({
   }
 
   const [path, labelX, labelY] = getBezierPath({
-    sourceX,
-    sourceY,
-    sourcePosition,
-    targetX,
-    targetY,
-    targetPosition,
+    sourceX, sourceY, sourcePosition, targetX, targetY, targetPosition,
     curvature: 0.34,
   })
 
-  const visible = hovered || Boolean(selected)
+  const visible = Boolean(actions?.onInsert || actions?.onDelete) && (hovered || Boolean(selected))
   const moving = actions?.moving === true
   const running = actions?.state === 'running'
   const stroke = typeof style?.stroke === 'string'
@@ -634,7 +629,7 @@ function ActionEdge({
         {actions?.label && (
           <button
             type="button"
-            title="Double-click to rename label"
+            title={actions.onRename ? "Double-click to rename label" : actions.label}
             className="nodrag nopan pointer-events-auto absolute z-20 max-w-40 truncate rounded-full border border-[#dedee3] dark:border-[#374151] bg-white dark:bg-cl-dark-panel px-2.5 py-1 text-[11px] font-semibold text-[#666b73] dark:text-[#b8bec7] shadow-sm"
             style={{
               transform: `translate(-50%, -50%) translate(${labelX}px, ${labelY - 37}px)`,
@@ -799,11 +794,10 @@ function StudioNodeWithToolbar(props: NodeProps<StudioFlowNode>) {
           {/* Activate / Deactivate */}
           <button
             type="button"
-            className={`${iconButton} ${
-              inactive
+            className={`${iconButton} ${inactive
                 ? 'text-amber-600 dark:text-amber-400'
                 : ''
-            }`}
+              }`}
             title={
               inactive
                 ? 'Reactivate node (visual flag)'
@@ -902,9 +896,8 @@ function StudioNodeWithToolbar(props: NodeProps<StudioFlowNode>) {
 
       <WorkflowNodeStack info={stackInfo}>
         <div
-          className={`transition-opacity duration-150 ${
-            inactive ? 'opacity-45 grayscale-[.65]' : ''
-          }`}
+          className={`transition-opacity duration-150 ${inactive ? 'opacity-45 grayscale-[.65]' : ''
+            }`}
         >
           <StudioCard {...props} />
         </div>
@@ -918,6 +911,110 @@ const workflowNodeTypes = {
   studio: StudioNodeWithToolbar,
   'cliptora-frame': GroupFrame,
   'cliptora-ghost': GhostExecutionCard,
+}
+
+/** Shared edge presentation, including typed handles and execution colors. */
+export function buildWorkflowEdges(nodes: WorkflowNode[], flowNodes: StudioFlowNode[], flowEdges: Edge[], actions?: {
+  onInsert?: (edge: Edge, event: MouseEvent<HTMLButtonElement>) => void
+  onDelete?: (id: string) => void
+  onRename?: (source: string, target: string) => void
+}, selectedEdges: string[] = [], draggingNodeId: string | null = null): Edge[] {
+  return flowEdges.map(edge => {
+      const source = nodes.find(node => node.id === edge.source)
+      const target = nodes.find(node => node.id === edge.target)
+      const sourceHandle = source?.type === 'flow.if'
+        ? (target ? handlesFor(target)[edge.source] : undefined) || 'true'
+        : edge.sourceHandle || 'main'
+
+      const sourceUI = flowNodes.find(node => node.id === edge.source)
+      const targetUI = flowNodes.find(node => node.id === edge.target)
+
+      const state =
+        targetUI?.data.status === 'failed'
+          ? 'failed'
+          : targetUI?.data.status === 'running'
+            ? 'running'
+            : sourceUI?.data.status === 'done' &&
+              targetUI?.data.status === 'done'
+              ? 'done'
+              : 'waiting'
+
+      const selected = selectedEdges.includes(edge.id)
+      const moving =
+        draggingNodeId === edge.source ||
+        draggingNodeId === edge.target
+
+      const color =
+        selected ? '#7c3aed'
+          : moving ? '#8b5cf6'
+            : state === 'failed' ? '#e05252'
+              : state === 'running' ? '#3b82f6'
+                : state === 'done' ? '#13a565'
+                  : '#646970'
+
+      const itemText = sourceUI?.data.meta ?? ''
+      const count = /^\d+ items?$/.test(itemText)
+        ? itemText.replace(/^1 items$/, '1 item')
+        : ''
+
+      const routeLabel = source?.type === 'flow.if'
+        ? sourceHandle
+        : target?.when && /^route_(\d+|fallback)$/.test(target.when)
+          ? target.when.replace('route_', 'route ')
+          : undefined
+
+      const label =
+        (target ? edgeLabelsFor(target)[edge.source] : undefined) ||
+        routeLabel ||
+        (state === 'done' ? count : '')
+
+      const configuredTargetHandle = String(
+        (target?.settings[typedConnectionKey] as Record<string, unknown> | undefined)?.[edge.source] ?? '',
+      )
+      const inferredTargetHandle = source ? inferredBrowserPort(source.type) : null
+      const browserTargetHandle = target && browserProviderTypes.has(target.type)
+        ? browserPortTypes.has(configuredTargetHandle)
+          ? configuredTargetHandle
+          : source && inferredTargetHandle && browserPortAccepts(source.type, inferredTargetHandle)
+            ? inferredTargetHandle
+            : null
+        : null
+      const typedEdge = (
+        target?.type === 'ai.agent' && agentPortTypes.has(configuredTargetHandle)
+      ) || Boolean(browserTargetHandle)
+      return {
+        ...edge,
+        type: 'cliptora-action',
+        sourceHandle,
+        targetHandle: browserTargetHandle ?? (
+          target?.type === 'ai.agent' && agentPortTypes.has(configuredTargetHandle)
+            ? configuredTargetHandle
+            : 'input'
+        ),
+        selected,
+        animated: false,
+        style: {
+          stroke: typedEdge ? '#a9a9b4' : color,
+          strokeWidth: typedEdge ? 2 : 2.7,
+          ...(typedEdge ? { strokeDasharray: '5 5' } : {}),
+        },
+        markerEnd: {
+          type: MarkerType.ArrowClosed,
+          color,
+          width: 20,
+          height: 20,
+        },
+        label: undefined,
+        data: {
+          label,
+          state,
+          moving,
+          onInsert: actions?.onInsert ? (event: MouseEvent<HTMLButtonElement>) => actions.onInsert?.(edge, event) : undefined,
+          onDelete: actions?.onDelete ? () => actions.onDelete?.(edge.id) : undefined,
+          onRename: actions?.onRename ? () => actions.onRename?.(edge.source, edge.target) : undefined,
+        } satisfies ActionEdgeData,
+      }
+    })
 }
 
 export function WorkflowCanvas({
@@ -955,6 +1052,7 @@ export function WorkflowCanvas({
   } = studio
 
   const [bottomOpen, setBottomOpen] = useState(false)
+  const [liveTreeOpen, setLiveTreeOpen] = useState(false)
   const [ghostPreferences, setGhostPreferences] = useState<Record<string, GhostPreferences>>({})
   const [ghostSizes, setGhostSizes] = useState<Record<string, GhostSize>>({})
   const [ghostSelection, setGhostSelection] = useState<GhostSelection | null>(null)
@@ -981,6 +1079,7 @@ export function WorkflowCanvas({
   } | null>(null)
   // Keep React Flow's viewport uncontrolled: panning must not rerender all nodes.
   const [zoom, setZoom] = useState(START_VIEWPORT.zoom)
+  const [fitOnOpen] = useState(() => window.matchMedia('(max-width: 639px)').matches)
   const zoomSliderRef = useRef<HTMLInputElement>(null)
   const zoomLabelRef = useRef<HTMLSpanElement>(null)
   const zoomSliderInteractingRef = useRef(false)
@@ -1011,6 +1110,10 @@ export function WorkflowCanvas({
   const [selectedNodeIds, setSelectedNodeIds] = useState<string[]>([])
   const [draggingNodeId, setDraggingNodeId] = useState<string | null>(null)
 
+  useEffect(() => {
+    setLiveTreeOpen(false)
+  }, [studio.run?.id])
+
   const clipboardRef = useRef<WorkflowNode[]>([])
   const configClipboardRef = useRef<NodeConfigClipboard | null>(null)
   const flowClipboardRef = useRef<FlowClipboard | null>(null)
@@ -1019,6 +1122,30 @@ export function WorkflowCanvas({
   const nodeDragActive = useRef(false)
   const stickyNotesRef = useRef<CanvasStickyNotesHandle>(null)
   const canReadClipboard = Boolean(navigator.clipboard?.readText)
+
+  // React Flow keeps the old viewport when a phone rotates. Refit on narrow
+  // width changes only, so opening a panel or keyboard leaves the user's zoom alone.
+  useEffect(() => {
+    const canvas = canvasRef.current
+    if (!canvas) return
+    let width = canvas.clientWidth
+    let frame = 0
+    const observer = new ResizeObserver(() => {
+      const nextWidth = canvas.clientWidth
+      if (width === nextWidth) return
+      width = nextWidth
+      cancelAnimationFrame(frame)
+      if (!width || width >= 640) return
+      frame = requestAnimationFrame(() => {
+        void flow.current?.fitView({ padding: 0.32, maxZoom: 0.8 })
+      })
+    })
+    observer.observe(canvas)
+    return () => {
+      observer.disconnect()
+      cancelAnimationFrame(frame)
+    }
+  }, [flow])
 
   const closeContextMenu = useCallback(
     () => setContextMenu(null),
@@ -1411,10 +1538,21 @@ export function WorkflowCanvas({
   const tidyWorkflow = useCallback(() => {
     if (!nodes.length) return
 
-    setNodes(previous => tidyWorkflowNodes(previous))
+    const sizes = Object.fromEntries(nodes.map(node => {
+      const measured = flow.current?.getNode(node.id)?.measured
+      return [node.id, {
+        width: measured?.width ?? NODE_FALLBACK_WIDTH,
+        height: measured?.height ?? NODE_FALLBACK_HEIGHT,
+      }]
+    }))
+    setNodes(previous => tidyWorkflowNodes(previous, {
+      sizes,
+      viewportWidth: canvasRef.current?.clientWidth,
+      viewportHeight: canvasRef.current?.clientHeight,
+    }))
 
     setMessage(
-      'Workflow arranged: AI Agent children are directly below their agent.'
+      'Workflow arranged using Smart Adaptive V4.'
     )
 
     window.requestAnimationFrame(() => {
@@ -1428,7 +1566,7 @@ export function WorkflowCanvas({
         })
       })
     })
-  }, [nodes.length, setNodes, setMessage, flow])
+  }, [nodes, setNodes, setMessage, flow])
 
   const renameNode = useCallback((event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
@@ -1838,103 +1976,7 @@ export function WorkflowCanvas({
   }, [flow, nodes, working])
 
   const graphEdges = useMemo<Edge[]>(() =>
-    flowEdges.map(edge => {
-      const source = nodes.find(node => node.id === edge.source)
-      const target = nodes.find(node => node.id === edge.target)
-      const sourceHandle = source?.type === 'flow.if'
-        ? (target ? handlesFor(target)[edge.source] : undefined) || 'true'
-        : edge.sourceHandle || 'main'
-
-      const sourceUI = flowNodes.find(node => node.id === edge.source)
-      const targetUI = flowNodes.find(node => node.id === edge.target)
-
-      const state =
-        targetUI?.data.status === 'failed'
-          ? 'failed'
-          : targetUI?.data.status === 'running'
-            ? 'running'
-            : sourceUI?.data.status === 'done' &&
-              targetUI?.data.status === 'done'
-              ? 'done'
-              : 'waiting'
-
-      const selected = selectedEdges.includes(edge.id)
-      const moving =
-        draggingNodeId === edge.source ||
-        draggingNodeId === edge.target
-
-      const color =
-        selected ? '#7c3aed'
-          : moving ? '#8b5cf6'
-            : state === 'failed' ? '#e05252'
-              : state === 'running' ? '#3b82f6'
-                : state === 'done' ? '#13a565'
-                  : '#646970'
-
-      const itemText = sourceUI?.data.meta ?? ''
-      const count = /^\d+ items?$/.test(itemText)
-        ? itemText.replace(/^1 items$/, '1 item')
-        : ''
-
-      const routeLabel = source?.type === 'flow.if'
-        ? sourceHandle
-        : target?.when && /^route_(\d+|fallback)$/.test(target.when)
-          ? target.when.replace('route_', 'route ')
-          : undefined
-
-      const label =
-        (target ? edgeLabelsFor(target)[edge.source] : undefined) ||
-        routeLabel ||
-        (state === 'done' ? count : '')
-
-      const configuredTargetHandle = String(
-        (target?.settings[typedConnectionKey] as Record<string, unknown> | undefined)?.[edge.source] ?? '',
-      )
-      const inferredTargetHandle = source ? inferredBrowserPort(source.type) : null
-      const browserTargetHandle = target && browserProviderTypes.has(target.type)
-        ? browserPortTypes.has(configuredTargetHandle)
-          ? configuredTargetHandle
-          : source && inferredTargetHandle && browserPortAccepts(source.type, inferredTargetHandle)
-            ? inferredTargetHandle
-            : null
-        : null
-      const typedEdge = (
-        target?.type === 'ai.agent' && agentPortTypes.has(configuredTargetHandle)
-      ) || Boolean(browserTargetHandle)
-      return {
-        ...edge,
-        type: 'cliptora-action',
-        sourceHandle,
-        targetHandle: browserTargetHandle ?? (
-          target?.type === 'ai.agent' && agentPortTypes.has(configuredTargetHandle)
-            ? configuredTargetHandle
-            : 'input'
-        ),
-        selected,
-        animated: false,
-        style: {
-          stroke: typedEdge ? '#a9a9b4' : color,
-          strokeWidth: typedEdge ? 2 : 2.7,
-          ...(typedEdge ? { strokeDasharray: '5 5' } : {}),
-        },
-        markerEnd: {
-          type: MarkerType.ArrowClosed,
-          color,
-          width: 20,
-          height: 20,
-        },
-        label: undefined,
-        data: {
-          label,
-          state,
-          moving,
-          onInsert: (event: MouseEvent<HTMLButtonElement>) =>
-            openInsertOnEdge(edge, event),
-          onDelete: () => deleteEdge(edge.id),
-          onRename: () => renameEdge(edge.source, edge.target),
-        } satisfies ActionEdgeData,
-      }
-    }),
+    buildWorkflowEdges(nodes, flowNodes, flowEdges, { onInsert: openInsertOnEdge, onDelete: deleteEdge, onRename: renameEdge }, selectedEdges, draggingNodeId),
     [
       flowEdges,
       flowNodes,
@@ -3100,7 +3142,7 @@ export function WorkflowCanvas({
   ])
 
   return (
-    <section className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-[#fbfbfa] dark:bg-[#1f2937]">
+    <section className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-[#fbfbfa] dark:bg-[#1f2937]">
       <div
         ref={canvasRef}
         className={`relative min-h-0 min-w-0 flex-1 overflow-hidden bg-[#fbfbfa] dark:bg-[#1f2937] ${interactionMode === 'hand'
@@ -3120,7 +3162,7 @@ export function WorkflowCanvas({
             execute: () => {
               void studio.start()
             },
-            disabled: working,
+            disabled: working || Boolean(studio.activeWorkflowRun),
           }}
         >
           <WorkflowQuickAddContext.Provider value={openQuickAdd}>
@@ -3138,7 +3180,7 @@ export function WorkflowCanvas({
                   }}
                   minZoom={0.25}
                   maxZoom={1.25}
-                  fitView={false}
+                  fitView={fitOnOpen}
                   nodeTypes={workflowNodeTypes}
                   edgeTypes={workflowEdgeTypes}
                   onInit={instance => {
@@ -3508,12 +3550,12 @@ export function WorkflowCanvas({
           role="toolbar"
           aria-label="Canvas quick actions"
           style={{ right: workflowPanelOpen ? 'min(528px, calc(100% - 86px))' : nodePanelOpen ? 'min(412px, calc(100% - 86px))' : '20px' }}
-          className={`nodrag nopan absolute top-1/2 z-[80] -translate-y-1/2 rounded-full border border-[#e3e4e6] dark:border-[#374151] bg-white dark:bg-cl-dark-panel p-2 shadow-[0_5px_22px_#00000012] transition-[right] ${(nodePanelOpen && nodePanelExpanded) || (workflowPanelOpen && workflowPanelExpanded) ? 'hidden' : ''}`}
+          className={`nodrag nopan absolute z-[80] bottom-16 left-1/2 w-[min(360px,calc(100%-24px))] -translate-x-1/2 rounded-2xl sm:bottom-auto sm:left-auto sm:top-1/2 sm:w-auto sm:translate-x-0 sm:-translate-y-1/2 sm:rounded-full border border-[#e3e4e6] dark:border-[#374151] bg-white dark:bg-cl-dark-panel p-2 shadow-[0_5px_22px_#00000012] transition-[right] ${(nodePanelOpen && nodePanelExpanded) || (workflowPanelOpen && workflowPanelExpanded) ? 'hidden' : ''} ${nodePanelOpen || workflowPanelOpen || bottomOpen ? 'max-sm:hidden' : ''}`}
           onPointerDown={event => event.stopPropagation()}
           onDoubleClick={event => event.stopPropagation()}
         >
 
-          <div className="flex flex-col items-center gap-0.5">
+          <div className="nowheel grid grid-cols-7 place-items-center gap-0.5 sm:flex sm:max-h-[calc(100dvh-112px)] sm:flex-col sm:overflow-y-auto sm:[scrollbar-width:thin] [&>button]:shrink-0">
             <button
               type="button"
               title="Mouse: select and move nodes (V)"
@@ -3572,7 +3614,7 @@ export function WorkflowCanvas({
               className={`grid size-9 place-items-center rounded-full transition-colors ${alignOpen ? 'bg-violet-100 text-violet-700 dark:bg-violet-950/60 dark:text-violet-300' : 'text-[#202020] dark:text-[#f3f4f6] hover:bg-[#f4f4f5] dark:hover:bg-[#1f2937]'}`}>
               <AlignCenterHorizontal size={19} strokeWidth={2} />
             </button>
-            <span aria-hidden="true" className="my-1 h-px w-6 bg-[#ededee] dark:bg-[#374151]" />
+            <span aria-hidden="true" className="my-1 h-px w-6 shrink-0 bg-[#ededee] dark:bg-[#374151] max-sm:hidden" />
             <button
               type="button"
               title={libraryOpen ? 'Close Add Node' : 'Add Node'}
@@ -3601,6 +3643,31 @@ export function WorkflowCanvas({
               className="grid size-9 place-items-center rounded-full text-[#202020] dark:text-[#f3f4f6] hover:bg-[#f4f4f5] dark:hover:bg-[#1f2937]"
             >
               <Search size={20} strokeWidth={2} />
+            </button>
+
+            <button
+              type="button"
+              title={
+                !studio.run
+                  ? 'Run the workflow to view live progress'
+                  : liveTreeOpen
+                    ? 'Hide live workflow progress'
+                    : 'Show live workflow progress'
+              }
+              aria-label={
+                liveTreeOpen
+                  ? 'Hide live workflow progress'
+                  : 'Show live workflow progress'
+              }
+              aria-pressed={liveTreeOpen}
+              disabled={!studio.run}
+              onClick={() => setLiveTreeOpen(value => !value)}
+              className={`grid size-9 place-items-center rounded-full transition-colors hover:bg-[#f4f4f5] dark:hover:bg-[#1f2937] disabled:cursor-not-allowed disabled:opacity-30 ${liveTreeOpen
+                ? 'bg-violet-100 text-violet-700 dark:bg-violet-950/60 dark:text-violet-300'
+                : 'text-[#202020] dark:text-[#f3f4f6]'
+                }`}
+            >
+              <WorkflowIcon size={20} strokeWidth={2} />
             </button>
 
             <button
@@ -3667,7 +3734,7 @@ export function WorkflowCanvas({
             </button>
           </div>
           {alignOpen && <div role="menu" aria-label="Align and distribute nodes"
-            className="absolute right-[calc(100%+12px)] top-1/2 z-[90] w-[205px] -translate-y-1/2 rounded-xl border border-[#e7e7ec] bg-white p-1.5 shadow-xl dark:border-[#374151] dark:bg-[#242832]">
+            className="absolute bottom-full right-0 z-[90] mb-2 max-h-[calc(100dvh-275px)] w-[205px] overflow-y-auto rounded-xl border border-[#e7e7ec] bg-white p-1.5 shadow-xl sm:bottom-auto sm:right-[calc(100%+12px)] sm:top-1/2 sm:mb-0 sm:max-h-[calc(100dvh-96px)] sm:-translate-y-1/2 dark:border-[#374151] dark:bg-[#242832]">
             {([
               ['left', 'Align left', AlignLeft],
               ['centerX', 'Align center horizontally', AlignCenterHorizontal],
@@ -3739,7 +3806,7 @@ export function WorkflowCanvas({
               const task = ghost.data.task
               if (!task) return []
               const originId = ghost.data.originId
-              const label = `${ghost.data.originLabel} · ${task.collection_path || `Item ${task.index + 1}`}`
+              const label = `${ghost.data.originLabel} Â· ${task.collection_path || `Item ${task.index + 1}`}`
               return [{
                 key: ghost.id, originId, label,
                 state: String(task.state ?? 'waiting'),
@@ -3866,7 +3933,7 @@ export function WorkflowCanvas({
               </div>
               <div className="flex shrink-0 items-center gap-4 border-t border-[#ededed] dark:border-[#374151] px-5 py-3 text-xs text-[#888] dark:text-[#b8bec7]">
                 <span>Close <kbd className="rounded bg-[#f3f3f3] dark:bg-[#1f2937] px-1.5 py-1">Esc</kbd></span>
-                <span>Navigate <kbd className="rounded bg-[#f3f3f3] dark:bg-[#1f2937] px-1.5 py-1">↑ ↓</kbd></span>
+                <span>Navigate <kbd className="rounded bg-[#f3f3f3] dark:bg-[#1f2937] px-1.5 py-1">â†‘ â†“</kbd></span>
                 <span>Open <kbd className="rounded bg-[#f3f3f3] dark:bg-[#1f2937] px-1.5 py-1">Enter</kbd></span>
               </div>
             </div>
@@ -3874,11 +3941,11 @@ export function WorkflowCanvas({
           document.body,
         )}
 
-        <div className="nodrag nopan absolute bottom-5 left-4 z-[70] flex items-center gap-2">
+        <div className="nodrag nopan absolute bottom-3 left-1/2 z-[70] flex w-[min(360px,calc(100%-24px))] -translate-x-1/2 items-center gap-2 sm:bottom-5 sm:left-4 sm:w-auto sm:translate-x-0">
           <div
             role="toolbar"
             aria-label="Canvas controls"
-            className="flex items-center gap-2 rounded-full border border-[#e3e4e6] dark:border-[#374151] bg-white dark:bg-cl-dark-panel px-3 py-2 shadow-[0_5px_22px_#00000012]"
+            className="flex min-w-0 flex-1 items-center gap-1 rounded-full border border-[#e3e4e6] dark:border-[#374151] bg-white dark:bg-cl-dark-panel px-2 py-1 shadow-[0_5px_22px_#00000012] sm:flex-auto sm:gap-2 sm:px-3 sm:py-2 max-sm:[&>button]:size-8 max-sm:[&>button:last-child]:hidden"
             onPointerDown={event => event.stopPropagation()}
           >
             <button
@@ -3930,7 +3997,7 @@ export function WorkflowCanvas({
               <ZoomOut size={18} strokeWidth={2.4} />
             </button>
 
-            <div className="flex items-center gap-2 border-l border-[#e5e7eb] pl-2 dark:border-[#374151]">
+            <div className="flex min-w-0 flex-1 items-center gap-2 border-l border-[#e5e7eb] pl-2 dark:border-[#374151]">
               <input
                 ref={zoomSliderRef}
                 type="range"
@@ -3940,7 +4007,7 @@ export function WorkflowCanvas({
                 defaultValue={Math.round(START_VIEWPORT.zoom * 100)}
                 aria-label="Canvas zoom level"
                 title="Drag to adjust zoom"
-                className="nodrag nopan nowheel h-5 w-24 cursor-pointer accent-violet-600 sm:w-32"
+                className="nodrag nopan nowheel h-5 min-w-0 flex-1 cursor-pointer accent-violet-600 sm:w-32 sm:flex-none"
                 onPointerDown={() => { zoomSliderInteractingRef.current = true }}
                 onPointerUp={commitZoomSlider}
                 onPointerCancel={commitZoomSlider}
@@ -3977,7 +4044,7 @@ export function WorkflowCanvas({
 
           <button
             type="button"
-            className="grid place-items-center rounded-full border border-[#e3e4e6] dark:border-[#374151] bg-white dark:bg-cl-dark-panel text-[#27272a] dark:text-[#f3f4f6] shadow-[0_5px_22px_#00000012] transition-colors hover:bg-[#f4f4f5] dark:hover:bg-[#1f2937]"
+            className="grid size-10 shrink-0 place-items-center rounded-full border border-[#e3e4e6] dark:border-[#374151] bg-white dark:bg-cl-dark-panel text-[#27272a] dark:text-[#f3f4f6] shadow-[0_5px_22px_#00000012] transition-colors hover:bg-[#f4f4f5] dark:hover:bg-[#1f2937]"
             title={
               bottomOpen
                 ? 'Hide execution preview'
@@ -4194,7 +4261,7 @@ export function WorkflowCanvas({
           </div>
         )}
 
-        {studio.run && (
+        {studio.run && liveTreeOpen && (
           <WorkflowLiveTree
             className="pointer-events-auto absolute left-4 top-4 z-[65]"
             nodes={nodes}
@@ -4262,7 +4329,48 @@ export function WorkflowCanvas({
         )}
       </div>
 
-      {bottomOpen && <WorkflowBottomDeck studio={studio} />}
+      {bottomOpen && (
+        <div className="absolute inset-x-0 bottom-0 z-[95] rounded-t-2xl border-t border-neutral-200 bg-white shadow-[0_-10px_35px_#0001] sm:contents dark:border-neutral-700 dark:bg-cl-dark-panel">
+          <div className="flex items-center justify-between px-4 py-2 sm:hidden">
+            <h2 className="text-sm font-semibold">Execution preview</h2>
+            <button type="button" aria-label="Close preview" onClick={() => setBottomOpen(false)}
+              className="grid size-8 place-items-center rounded-lg bg-neutral-100 dark:bg-slate-800">
+              <X size={17} />
+            </button>
+          </div>
+          <WorkflowBottomDeck studio={studio} />
+        </div>
+      )}
     </section>
   )
+}
+
+
+
+/** Historical graph: same renderer, separate instance; never edits the workflow. */
+export function WorkflowExecutionCanvas({ nodes, presentation, edges, onSelect, onInit, onZoom }: {
+  nodes: WorkflowNode[]
+  presentation: StudioFlowNode[]
+  edges: Edge[]
+  onSelect: (id: string | null) => void
+  onInit: (instance: ReactFlowInstance<CanvasFlowNode, Edge>) => void
+  onZoom: (zoom: number) => void
+}) {
+  const stack = useMemo<Record<string, WorkflowStackInfo>>(() => Object.fromEntries(nodes.map(node => [node.id, {
+    settings: node.settings, nodeType: node.type,
+    result: presentation.find(item => item.id === node.id)?.data.run?.results?.[node.id],
+  }])), [nodes, presentation])
+  const visual = useMemo<CanvasFlowNode[]>(() => presentation.map(node => ({ ...node, draggable: false, connectable: false, deletable: false })), [presentation])
+  return <WorkflowStackContext.Provider value={stack}>
+    <ReactFlow<CanvasFlowNode, Edge>
+      nodes={visual} edges={edges} nodeTypes={workflowNodeTypes} edgeTypes={workflowEdgeTypes}
+      nodesDraggable={false} nodesConnectable={false} edgesReconnectable={false} deleteKeyCode={null}
+      minZoom={0.05} maxZoom={1.25} fitView fitViewOptions={{ padding: 0.24, maxZoom: 0.8 }}
+      onInit={onInit} onMove={(_, viewport) => onZoom(viewport.zoom)}
+      onNodeClick={(_, node) => onSelect(node.id)} onPaneClick={() => onSelect(null)}
+      proOptions={{ hideAttribution: true }}
+    >
+      <Background color="#ced4dc" gap={24} size={1.3} />
+    </ReactFlow>
+  </WorkflowStackContext.Provider>
 }

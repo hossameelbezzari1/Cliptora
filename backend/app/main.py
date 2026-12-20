@@ -29,9 +29,17 @@ from app.models import (
     BrowserJob,
     Credential,
     WorkflowRun,
+    TelegramActivityLog,
+    TelegramBotCommand,
+    TelegramBotPermission,
+    TelegramBotProfile,
+    TelegramMessageTemplate,
+    TelegramMenu,
+    TelegramExecutionSubscription,
+    TelegramConversationSession,
 )
 from app.models.Timestamps import now
-from sqlalchemy import select
+from sqlalchemy import inspect, select, text
 
 @app.on_event("startup")
 def prepare_credentials():
@@ -43,9 +51,25 @@ def prepare_credentials():
             BrowserAccount.__table__,
             BrowserJob.__table__,
             BrowserAuditLog.__table__,
+            TelegramBotProfile.__table__,
+            TelegramBotCommand.__table__,
+            TelegramMessageTemplate.__table__,
+            TelegramMenu.__table__,
+            TelegramBotPermission.__table__,
+            TelegramActivityLog.__table__,
+            TelegramExecutionSubscription.__table__,
+            TelegramConversationSession.__table__,
         ],
         checkfirst=True,
     )
+    command_columns = {
+        column["name"] for column in inspect(engine).get_columns("telegram_bot_commands")
+    }
+    if "input_mapping_json" not in command_columns:
+        with engine.begin() as connection:
+            connection.execute(text(
+                "ALTER TABLE telegram_bot_commands ADD COLUMN input_mapping_json TEXT NULL"
+            ))
 
     # Background workflow tasks are process-local.  After a service restart,
     # queued/running rows have no worker left and must not block the single-run

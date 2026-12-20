@@ -1050,6 +1050,12 @@ export function WorkflowNodeDataPanel({
                     mediaUrl={sourceMediaUrl}
                     projectId={projectId}
                     runId={dataRunId}
+                    node={selected ?? undefined}
+                    working={studio.working}
+                    onSettingChange={studio.updateSelectedSetting}
+                    onRegenerate={selected
+                      ? () => studio.testStep(selected.id)
+                      : undefined}
                   />
                 )
                 : (

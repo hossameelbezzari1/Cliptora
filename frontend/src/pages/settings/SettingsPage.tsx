@@ -22,6 +22,7 @@ import {
   UserCheck,
   Wifi,
   WifiOff,
+  Bot,
   X,
 } from 'lucide-react'
 
@@ -454,6 +455,26 @@ export function SettingsPage() {
             {message}
           </div>
         )}
+
+        <section className={`${panel} mt-5`}>
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <div className="flex items-start gap-3">
+              <span className="grid size-10 place-items-center rounded-xl bg-violet-50 text-violet-600 dark:bg-violet-950/50 dark:text-violet-300">
+                <Bot size={19} />
+              </span>
+              <div>
+                <h2 className="font-semibold">Telegram Bot Manager</h2>
+                <p className="mt-1 max-w-xl text-xs leading-5 text-[#777] dark:text-[#b8bec7]">
+                  Configure bot profiles, native commands, reusable messages, permissions, and synchronization without exposing tokens.
+                </p>
+              </div>
+            </div>
+            <Link to="/settings/telegram" className={darkButton}>
+              Open manager
+              <ExternalLink size={14} />
+            </Link>
+          </div>
+        </section>
 
         {!!warnings.length && (
           <div

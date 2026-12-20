@@ -1,6 +1,6 @@
 import { Globe2 } from 'lucide-react'
 import type { WorkflowNodeParametersProps, WorkflowNodeUI } from '../nodeTypes'
-import { WorkflowSchemaParameters } from '../editor/WorkflowSchemaParameters'
+import { WorkflowSchemaParameters } from '../editor/LazyWorkflowSchemaParameters'
 import { PlaywrightDevPanel } from '../editor/BrowserDevControls'
 import { BrowserProviderCard } from '../BrowserProviderCard'
 

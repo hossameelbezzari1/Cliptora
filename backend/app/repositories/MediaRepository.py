@@ -7,4 +7,7 @@ class MediaRepository(BaseRepository[MediaAsset]):
         super().__init__(db, MediaAsset)
 
     def for_project(self, project_id):
-        return self.db.scalars(select(MediaAsset).where(MediaAsset.project_id == project_id).order_by(MediaAsset.id.desc())).all()
+        # Generic workflow attachments cannot be placed on the video timeline.
+        return self.db.scalars(select(MediaAsset).where(
+            MediaAsset.project_id == project_id, MediaAsset.kind != "file",
+        ).order_by(MediaAsset.id.desc())).all()

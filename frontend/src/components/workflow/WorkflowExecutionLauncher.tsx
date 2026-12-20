@@ -269,17 +269,12 @@ export function WorkflowExecutionLauncher({
     <>
       <div
         ref={menuRef}
-        className="relative shrink-0"
+        className="relative flex shrink-0"
       >
         {/* Split execution button */}
         <div
-          className={`
-  inline-flex h-9 w-fit shrink-0
-  items-center overflow-hidden
-  rounded-lg
-  transition-colors
-  ${buttonClass}
-`}
+          className={`inline-flex h-9 w-fit shrink-0 items-center overflow-hidden rounded-lg transition-colors
+            ${studio.activeWorkflowRun ? '[&>button:disabled]:!opacity-100' : ''} ${buttonClass}`}
         >
           {/* Direct execution */}
           <button
@@ -291,12 +286,13 @@ export function WorkflowExecutionLauncher({
                 : 'Run workflow from the beginning'
             }
             aria-label="Run workflow"
-            aria-busy={submitting || disabled}
+            aria-busy={submitting || studio.working}
+            aria-description={statusLabel}
             onClick={() => chooseMode('fresh')}
             className="
               inline-flex h-full min-w-[76px]
               items-center justify-center gap-2
-              rounded-l-xl px-3
+              rounded-l-xl px-2 sm:px-3
               text-xs font-semibold
               transition-colors duration-150
               hover:bg-black/10
@@ -313,10 +309,13 @@ export function WorkflowExecutionLauncher({
               statusIcon
             )}
 
-            <span className="whitespace-nowrap">
+            <span className="whitespace-nowrap max-sm:hidden">
               {submitting
                 ? 'Starting...'
                 : statusLabel}
+            </span>
+            <span className="whitespace-nowrap sm:hidden">
+              {submitting ? 'Starting' : statusLabel === 'Waiting for input' ? 'Waiting' : statusLabel.replace('...', '')}
             </span>
           </button>
 
@@ -366,7 +365,7 @@ export function WorkflowExecutionLauncher({
             className="
               absolute right-0 top-full z-[100]
               mt-2 w-[220px]
-              overflow-hidden rounded-xl
+              max-h-[calc(100dvh-115px)] overflow-y-auto rounded-xl
               border border-slate-200
               bg-white p-1.5 shadow-xl
               dark:border-slate-700

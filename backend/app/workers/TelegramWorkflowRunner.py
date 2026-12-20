@@ -24,6 +24,8 @@ import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
+from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 from fastapi import HTTPException
@@ -57,6 +59,10 @@ from app.services.telegram.BotManager import BotManager
 from app.services.telegram.MessageParser import MessageParser
 from app.services.telegram.AttachmentManager import AttachmentManager
 from app.services.telegram.BotClient import BotClient
+from app.services.telegram.FileManager import FileManager
+from app.services.telegram.WorkflowSnapshot import render_workflow_snapshot
+from app.services.WorkflowExecutionService import WorkflowExecutionService
+from app.http.requests.WorkflowRequest import StartRun
 from app.services.telegram.ConversationManager import route_update
 from app.workflows.utils.SourceSelection import SOURCE_NODE_TYPES
 
@@ -629,7 +635,130 @@ def _candidate(event, bot):
     return workflow_id, payload
 
 
-def _registered_response(event: dict, bot: BotConfig) -> dict | str | None:
+class _ExecutorTasks:
+    def __init__(self, workers):
+        self.workers = workers
+
+    def add_task(self, function, *args, **kwargs):
+        self.workers.submit(function, *args, **kwargs)
+
+
+def _requested_run(db, owner_id: int, event: dict) -> WorkflowRun | None:
+    requested = next(
+        (int(value) for value in event.get("args", []) if str(value).isdigit()),
+        None,
+    )
+    statement = select(WorkflowRun).where(WorkflowRun.user_id == owner_id)
+    if requested is not None:
+        statement = statement.where(WorkflowRun.id == requested)
+    return db.scalar(statement.order_by(WorkflowRun.id.desc()).limit(1))
+
+
+def _skip_waiting_input(queue, run_id: int, event: dict) -> bool:
+    if queue is None:
+        return False
+    row = queue.execute(
+        "SELECT id FROM conversations WHERE run_id=? AND response_json IS NULL "
+        "ORDER BY created_at DESC LIMIT 1",
+        (run_id,),
+    ).fetchone()
+    if row is None:
+        return False
+    response = {
+        "chat_id": event.get("chat_id"),
+        "message_id": event.get("message_id"),
+        "update_id": event.get("update_id"),
+        "sender_id": event.get("sender_id"),
+        "text": "skip",
+        "value": "skip",
+    }
+    result = queue.execute(
+        "UPDATE conversations SET response_json=? WHERE id=? AND response_json IS NULL",
+        (json.dumps(response, ensure_ascii=False), row[0]),
+    )
+    if result.rowcount == 1:
+        queue.execute(
+            "INSERT INTO conversation_messages "
+            "(conversation_id,direction,payload_json,created_at) VALUES (?,?,?,?)",
+            (row[0], "incoming", json.dumps(response, ensure_ascii=False), time.time()),
+        )
+    return result.rowcount == 1
+
+
+def _execution_operation(db, resolved: dict, event: dict, bot: BotConfig,
+                         queue=None, workers=None) -> dict | str:
+    command = str(resolved.get("command") or "")
+    owner_id = int(resolved["user_id"])
+    permission = "workflows.read" if command == "screenshot" else (
+        "workflows.cancel" if command == "cancel" else "workflows.retry"
+    )
+    if command == "skip":
+        permission = "workflows.run"
+    if not CommandRouter.permits(resolved, permission):
+        return "This command is not authorized for your Telegram user."
+
+    run = _requested_run(db, owner_id, event)
+    if run is None:
+        return "No matching execution found."
+
+    if command == "cancel":
+        if run.state == "queued":
+            run.state = "cancelled"
+            run.finished_at = datetime.now(timezone.utc).replace(tzinfo=None)
+        elif run.state in {"running", "waiting_input"}:
+            run.state = "cancelling" if run.state == "running" else "cancelled"
+            if run.state == "cancelled":
+                run.finished_at = datetime.now(timezone.utc).replace(tzinfo=None)
+        else:
+            return f"Run #{run.id} is already {run.state}."
+        db.commit()
+        return f"Run #{run.id} cancellation requested ({run.state})."
+
+    if command == "skip":
+        if run.state != "waiting_input":
+            return f"Run #{run.id} is not waiting for Telegram input."
+        if not _skip_waiting_input(queue, run.id, event):
+            return f"Run #{run.id} has no skippable pending question."
+        return f"Skipped the pending input for Run #{run.id}."
+
+    if command == "screenshot":
+        workspace = project_dir(run.user_id, run.project_id) / "runs" / str(run.id)
+        target = render_workflow_snapshot(run, workspace / "telegram-workflow-state.png")
+        manager = FileManager(BotClient(bot.token), workspace)
+        manager.send(
+            "sendPhoto", "photo", "local_file", target,
+            {"chat_id": event["chat_id"],
+             "caption": f"Workflow #{run.workflow_id} · Run #{run.id} · {run.state} · {run.progress}%"},
+        )
+        return {"_delivered": True}
+
+    if workers is None:
+        return "Execution worker is unavailable."
+    if command == "retry" and run.state not in {"failed", "cancelled"}:
+        return f"Run #{run.id} must be failed or cancelled before retry."
+    if command == "resume" and run.state not in {"completed", "failed", "cancelled"}:
+        return f"Run #{run.id} is still active."
+
+    service = WorkflowExecutionService()
+    user = SimpleNamespace(id=owner_id)
+    background = _ExecutorTasks(workers)
+    if command == "retry":
+        result = service.retry_run(run.project_id, run.id, background, db, user)
+    else:
+        result = service.start_run(
+            run.project_id,
+            StartRun(
+                workflow_id=run.workflow_id,
+                source_id=run.source_id,
+                execution_mode="resume",
+                resume_run_id=run.id,
+            ),
+            background, db, user,
+        )
+    return f"Run #{result['id']} queued from Run #{run.id} ({command})."
+
+
+def _registered_response(event: dict, bot: BotConfig, queue=None, workers=None) -> dict | str | None:
     """Handle safe read-only registry commands before workflow trigger dispatch."""
     with SessionLocal() as db:
         resolved = CommandRouter.resolve(db, list(bot.profile_sources), event)
@@ -638,6 +767,11 @@ def _registered_response(event: dict, bot: BotConfig) -> dict | str | None:
         action = resolved.get("action_type")
         command = resolved.get("command")
         owner_id = int(resolved["user_id"])
+
+        if action == "internal_operation" and command in {
+            "cancel", "retry", "resume", "skip", "screenshot",
+        }:
+            return _execution_operation(db, resolved, event, bot, queue, workers)
 
         if action == "open_menu" or command in {"start", "help", "menu"}:
             menu = db.scalar(select(TelegramMenu).where(
@@ -771,7 +905,7 @@ def _registered_response(event: dict, bot: BotConfig) -> dict | str | None:
         if command in {"settings", "system"} and CommandRouter.permits(resolved, "system.read"):
             running = db.scalar(select(func.count()).select_from(WorkflowRun).where(
                 WorkflowRun.user_id == owner_id,
-                WorkflowRun.state.in_(("queued", "running", "cancelling")),
+                WorkflowRun.state.in_(("queued", "running", "waiting_input", "cancelling")),
             )) or 0
             return f"CLIPTORA is online. Active workflow executions: {running}."
         return "This command is configured, but your Telegram permission does not authorize the operation."
@@ -1016,10 +1150,17 @@ def _store_updates(queue, updates, bot, workers):
                     except Exception:
                         log.warning("Unable to acknowledge Telegram menu callback")
             response = menu_response if menu_response is not None else (
-                _registered_response(event, bot) if event is not None else None
+                _registered_response(event, bot, queue, workers) if event is not None else None
             )
             if response is not None:
                 if isinstance(response, dict):
+                    if response.get("_delivered") is True:
+                        queue.execute(
+                            "INSERT OR IGNORE INTO incoming "
+                            "(update_id,workflow_id,chat_id,payload_json,state) VALUES (?,?,?,?,?)",
+                            (uid, 0, event["chat_id"], json.dumps(event, ensure_ascii=False), "consumed"),
+                        )
+                        continue
                     payload = {
                         "chat_id": event["chat_id"],
                         "text": str(response.get("text") or "Choose an option")[:3900],
@@ -1119,12 +1260,67 @@ def _store_updates(queue, updates, bot, workers):
         raise
 
 
+def _queued_event_as_update(event: dict) -> dict:
+    """Rebuild the Telegram subset needed by route_update from a normalized event."""
+    chat = dict(event.get("chat") or {})
+    chat.setdefault("id", event.get("chat_id"))
+    chat.setdefault("type", event.get("chat_type") or "private")
+    sender = dict(event.get("sender") or {})
+    sender.setdefault("id", event.get("sender_id"))
+    message = {
+        "message_id": event.get("message_id"),
+        "date": event.get("date"),
+        "text": event.get("text") or event.get("caption"),
+        "chat": chat,
+        "from": sender,
+    }
+    return {"update_id": event.get("update_id"), "message": message}
+
+
+def _reconcile_shadowed_pending(queue: sqlite3.Connection) -> int:
+    """Route answers that arrived during the run/question creation race."""
+    rows = queue.execute(
+        "SELECT pending.update_id,pending.payload_json FROM incoming AS pending "
+        "WHERE pending.state='pending' AND EXISTS ("
+        "SELECT 1 FROM incoming AS active WHERE active.state='started' "
+        "AND active.workflow_id=pending.workflow_id "
+        "AND active.chat_id=pending.chat_id AND active.update_id<pending.update_id) "
+        "ORDER BY pending.update_id"
+    ).fetchall()
+    routed = 0
+    for update_id, payload_json in rows:
+        event = json.loads(payload_json)
+        if route_update(queue, _queued_event_as_update(event)):
+            queue.execute(
+                "UPDATE incoming SET state='consumed' WHERE update_id=?",
+                (update_id,),
+            )
+            routed += 1
+    queue.commit()
+    return routed
+
+
+def _consume_shadowed_pending(
+    queue: sqlite3.Connection, update_id: int, workflow_id: int, chat_id: int,
+) -> None:
+    queue.execute(
+        "UPDATE incoming SET state='consumed' WHERE state='pending' "
+        "AND workflow_id=? AND chat_id=? AND update_id>?",
+        (workflow_id, chat_id, update_id),
+    )
+
+
 def _dispatch_pending(
     queue: sqlite3.Connection, workers: ThreadPoolExecutor, bot: BotConfig,
 ) -> None:
     pending = queue.execute(
         "SELECT update_id,workflow_id,chat_id,payload_json "
-        "FROM incoming WHERE state='pending' ORDER BY update_id LIMIT 30"
+        "FROM incoming AS pending WHERE state='pending' AND ("
+        "json_extract(pending.payload_json,'$.assistant_message') = 1 OR NOT EXISTS ("
+        "SELECT 1 FROM incoming AS active WHERE active.state='started' "
+        "AND active.workflow_id=pending.workflow_id "
+        "AND active.chat_id=pending.chat_id AND active.update_id<pending.update_id)) "
+        "ORDER BY update_id LIMIT 30"
     ).fetchall()
     for update_id, workflow_id, chat_id, payload_json in pending:
         try:
@@ -1346,10 +1542,21 @@ def _dispatch_pending(
                 start_message.replace("{workflow_id}", str(workflow_id))
                 .replace("{run_id}", str(run.id))
             )
-            _notify(bot.token, chat_id, start_message, cfg)
+            if event.get("assistant_message") is not True:
+                _notify(bot.token, chat_id, start_message, cfg)
         except HTTPException as exc:
             if exc.status_code == 409:
-                continue  # Keep FIFO pending until this workflow finishes.
+                queue.execute(
+                    "UPDATE incoming SET state='consumed' WHERE update_id=?",
+                    (update_id,),
+                )
+                queue.commit()
+                _notify(
+                    bot.token,
+                    chat_id,
+                    "كاين Workflow خدام دابا. جاوب على السؤال الحالي أو كتب /cancel قبل ما تبدأ طلب جديد.",
+                )
+                continue
             log.warning("Telegram trigger %s rejected: %s", update_id, exc.detail)
             queue.execute(
                 "UPDATE incoming SET state='failed' WHERE update_id=?", (update_id,)
@@ -1364,20 +1571,27 @@ def _dispatch_pending(
 
 def _report_completed(queue: sqlite3.Connection, bot: BotConfig) -> None:
     started = queue.execute(
-        "SELECT update_id,chat_id,run_id FROM incoming "
+        "SELECT update_id,workflow_id,chat_id,run_id,payload_json FROM incoming "
         "WHERE state='started' AND run_id IS NOT NULL LIMIT 100"
     ).fetchall()
     with SessionLocal() as db:
-        for update_id, chat_id, run_id in started:
+        for update_id, workflow_id, chat_id, run_id, payload_json in started:
             run = db.get(WorkflowRun, run_id)
             if run is None or run.state not in {"completed", "failed", "cancelled"}:
                 continue
-            status = "finished" if run.state == "completed" else "failed"
+            status = run.state if run.state in {"completed", "cancelled"} else "failed"
+            try:
+                assistant_turn = json.loads(payload_json).get("assistant_message") is True
+            except (TypeError, ValueError):
+                assistant_turn = False
+            if not assistant_turn:
+                _consume_shadowed_pending(queue, update_id, workflow_id, chat_id)
             queue.execute(
                 "UPDATE incoming SET state=? WHERE update_id=?", (status, update_id)
             )
             extra = f" ({str(run.error)[:300]})" if run.error else ""
-            _notify(bot.token, chat_id, f"CLIPTORA Run #{run_id}: {run.state}{extra}")
+            if not assistant_turn:
+                _notify(bot.token, chat_id, f"CLIPTORA Run #{run_id}: {run.state}{extra}")
     queue.commit()
 
 
@@ -1400,6 +1614,17 @@ def _expire_conversations(queue: sqlite3.Connection, bot: BotConfig) -> None:
                 run.finished_at = datetime.now(timezone.utc).replace(tzinfo=None)
                 db.commit()
                 _notify(bot.token, int(chat_id), f"CLIPTORA Run #{run_id}: interaction expired.")
+                active = queue.execute(
+                    "SELECT update_id,workflow_id,chat_id FROM incoming "
+                    "WHERE run_id=? AND state='started' LIMIT 1", (run_id,),
+                ).fetchone()
+                if active is not None:
+                    _consume_shadowed_pending(queue, *active)
+                queue.execute(
+                    "UPDATE incoming SET state='failed' "
+                    "WHERE run_id=? AND state='started'",
+                    (run_id,),
+                )
         queue.execute("DELETE FROM conversations WHERE id=?", (session_id,))
     queue.commit()
 
@@ -1416,6 +1641,8 @@ def _poll_bot(
         while True:
             try:
                 _resume_answered_conversations(queue, workers)
+                if _reconcile_shadowed_pending(queue):
+                    _resume_answered_conversations(queue, workers)
                 _expire_conversations(queue, bot)
                 last = queue.execute(
                     "SELECT COALESCE(MAX(update_id),-1) FROM incoming"
@@ -1429,6 +1656,8 @@ def _poll_bot(
                 if isinstance(updates, list) and updates:
                     _store_updates(queue, updates, bot, workers)
                 _resume_answered_conversations(queue, workers)
+                if _reconcile_shadowed_pending(queue):
+                    _resume_answered_conversations(queue, workers)
                 _expire_conversations(queue, bot)
                 _report_completed(queue, bot)
                 _dispatch_pending(queue, workers, bot)

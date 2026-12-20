@@ -51,6 +51,17 @@ export default defineConfig(({ mode }) => {
 
     build: {
       outDir: 'dist',
+      rollupOptions: {
+        output: {
+          onlyExplicitManualChunks: true,
+          manualChunks(id) {
+            // Cache the graph engine independently from workflow UI updates.
+            if (id.includes('/node_modules/@xyflow/') || id.includes('/node_modules/d3-')) {
+              return 'flow-engine'
+            }
+          },
+        },
+      },
     },
   }
 })

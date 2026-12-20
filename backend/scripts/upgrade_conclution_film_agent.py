@@ -113,14 +113,14 @@ def prepare_nodes(source: list[dict[str, Any]]) -> list[dict[str, Any]]:
             {"name": "download_url", "label": "Authorized Video Download URL", "type": "url", "required": False, "placeholder": "https://..."},
             {"name": "movie_url", "label": "Movie Reference URL", "type": "url", "required": False, "placeholder": "https://..."},
             {"name": "language", "label": "Language", "type": "select", "required": True, "default": "Arabic", "options": ["Arabic", "French", "English"]},
-            {"name": "account_name", "label": "YouTube Account", "type": "text", "required": True, "placeholder": "Account name"},
+            {"name": "account_name", "label": "YouTube Account", "type": "select", "required": True, "option_source": "youtube_pickle_accounts"},
             {"name": "visibility", "label": "Visibility", "type": "select", "required": True, "default": "PRIVATE", "options": ["PRIVATE", "UNLISTED", "PUBLIC"]},
             {"name": "title", "label": "Publication Title (optional)", "type": "text", "required": False},
             {"name": "description", "label": "Description Direction (optional)", "type": "textarea", "required": False},
-            {"name": "hashtags", "label": "Hashtags (optional)", "type": "text", "required": False},
-            {"name": "tags", "label": "YouTube Tags (optional)", "type": "text", "required": False},
-            {"name": "notify_telegram", "label": "Send Result to Telegram", "type": "checkbox", "required": False, "default": False},
-            {"name": "telegram_chat_id", "label": "Telegram Chat ID (when enabled)", "type": "text", "required": False},
+            {"name": "hashtags", "label": "Hashtags (optional)", "type": "tags", "required": False},
+            {"name": "tags", "label": "YouTube Tags (optional)", "type": "tags", "required": False},
+            {"name": "notify_telegram", "label": "Send Result to Telegram", "type": "checkbox", "widget": "toggle", "required": False, "default": False},
+            {"name": "telegram_chat_id", "label": "Telegram Chat ID (when enabled)", "type": "text", "required": False, "disabled_if": {"notify_telegram": False}},
         ],
     }
     form["position"] = {"x": 80.0, "y": 650.0}
@@ -189,7 +189,8 @@ def prepare_nodes(source: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
     source_nodes = [
         _node("if_local_video", "flow.if", ["unified_input"], 1220, 80,
-              "IF - Uploaded Video?", settings={"path": "unified_input.values.video_upload", "operator": "truthy"}, cache=False),
+              "IF - Uploaded Video?", settings={"path": "unified_input.values.video_upload", "operator": "truthy"},
+              when="input_ready", cache=False),
         _node("select_uploaded_media", "media.select_input", ["unified_input", "if_local_video"], 1510, 20,
               "Use Uploaded Media", settings={**_branch_ui("if_local_video", "true")},
               when="condition_true"),

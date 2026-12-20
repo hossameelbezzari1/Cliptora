@@ -20,6 +20,10 @@ from app.core.Database import SessionLocal
 from app.models import WorkflowRun, WorkflowSource
 from app.workflows.utils.Credentials import execution_owner
 from app.services.telegram.ExecutionIdentity import execution_identity
+from app.services.telegram.ConversationManager import (
+    ConversationCancelled,
+    ConversationPending,
+)
 from app.workflows.engine.ExecutionRunner import execute_workflow
 from app.workflows.storage.Reuse import STEP_TARGET_KEY
 
@@ -369,6 +373,23 @@ def process_workflow_run(run_id: int) -> None:
             row.id,
             row.state,
         )
+
+    except ConversationPending:
+        session.rollback()
+        row = session.get(WorkflowRun, run_id)
+        if row is not None:
+            row.state = "waiting_input"
+            row.error = None
+            session.commit()
+
+    except ConversationCancelled:
+        session.rollback()
+        row = session.get(WorkflowRun, run_id)
+        if row is not None:
+            row.state = "cancelled"
+            row.error = None
+            row.finished_at = now()
+            session.commit()
 
     except Exception as exc:
         logger.exception(

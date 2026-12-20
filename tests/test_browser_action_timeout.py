@@ -19,6 +19,7 @@ from app.workflows.nodes.browser.Browser import (
 
 def session_stub() -> BrowserDevSession:
     session = object.__new__(BrowserDevSession)
+    session.session_id = 'test-session'
     session.timeout_ms = 5000
     session.allowed_hosts = ['example.com']
     session.download_dir = Path('.')

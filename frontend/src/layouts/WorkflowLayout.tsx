@@ -1,14 +1,25 @@
 
-import { useState, type ReactNode } from 'react'
+import { lazy, Suspense, useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { useAuth } from '../app/AuthProvider'
+import { formDraftPath } from '../components/workflow/editor/form/formDraft'
 import { WorkflowTopbar } from '../components/workflow/WorkflowTopbar'
 import { ToolLibrary } from '../components/workflow/ToolLibrary'
-import { WorkflowCanvas } from '../components/workflow/WorkflowCanvas'
-import { WorkflowRuns } from '../components/workflow/WorkflowRuns'
-import { WorkflowNodeEditor } from '../components/workflow/WorkflowNodeEditor'
-import { FormSubmissionDialog } from '../components/workflow/FormSubmissionDialog'
 import type { WorkflowStudioState } from '../components/workflow/useWorkflowStudio'
 import { Toast, ToastViewport, type ToastVariant } from '../components/ui/Toast'
+
+const WorkflowCanvas = lazy(() => import('../components/workflow/WorkflowCanvas').then(module => ({ default: module.WorkflowCanvas })))
+const WorkflowRuns = lazy(() => import('../components/workflow/WorkflowRuns').then(module => ({ default: module.WorkflowRuns })))
+const WorkflowNodeEditor = lazy(() => import('../components/workflow/WorkflowNodeEditor').then(module => ({ default: module.WorkflowNodeEditor })))
+const FormSubmissionDialog = lazy(() => import('../components/workflow/FormSubmissionDialog').then(module => ({ default: module.FormSubmissionDialog })))
+
+function LoadingPanel() {
+  return (
+    <div role="status" className="absolute inset-0 z-[101] grid place-items-center bg-white/80 text-sm dark:bg-slate-950/80">
+      Loading…
+    </div>
+  )
+}
 
 type WorkflowLayoutProps = {
   children?: ReactNode
@@ -20,6 +31,7 @@ export function WorkflowLayout({
   studio,
 }: WorkflowLayoutProps) {
   const navigate = useNavigate()
+  const { user } = useAuth()
   const [nodeEditorOpen, setNodeEditorOpen] = useState(false)
 
   if (!studio) {
@@ -43,6 +55,9 @@ export function WorkflowLayout({
     selected,
   } = studio
 
+  const draftPath = user && studio.pendingForm
+    ? formDraftPath(studio.projectId, studio.activeId, studio.pendingForm.nodeId)
+    : undefined
   const messageVariant: ToastVariant = /saved|finished|uploaded|linked|added|copied|pasted|duplicated|restored|arranged|renamed/i.test(message)
     ? 'success'
     : /does not|cannot|more than|no nodes|not available|failed|cancelled/i.test(message)
@@ -65,40 +80,39 @@ export function WorkflowLayout({
         {libraryOpen && <ToolLibrary studio={studio} onOpenNode={() => setNodeEditorOpen(true)} />}
 
         <div className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
-          {page === 'nodes' ? (
-            <WorkflowCanvas studio={studio} onOpenNode={() => setNodeEditorOpen(true)} />
-          ) : (
-            <div className="min-h-0 min-w-0 flex-1 overflow-y-auto [&>section]:h-full [&>section]:w-full">
-              <WorkflowRuns studio={studio} />
-            </div>
-          )}
+          <Suspense fallback={<LoadingPanel />}>
+            {page === 'nodes' ? (
+              <WorkflowCanvas studio={studio} onOpenNode={() => setNodeEditorOpen(true)} />
+            ) : (
+              <div className="min-h-0 min-w-0 flex-1 overflow-y-auto [&>section]:h-full [&>section]:w-full">
+                <WorkflowRuns studio={studio} />
+              </div>
+            )}
+          </Suspense>
         </div>
       </div>
 
-      {studio.pendingForm && (
-        <FormSubmissionDialog
-          key={
-            studio.pendingForm.nodeId +
-            ':' +
-            (studio.pendingForm.targetNodeId ?? 'fresh')
-          }
-          settings={studio.pendingForm.settings}
-          projectId={studio.projectId}
-          working={studio.working}
-          onClose={studio.closeForm}
-          onSubmit={studio.submitForm}
-        />
-      )}
-
-      {/* Full-screen Node Editor instead of right-side Inspector */}
-      {nodeEditorOpen && selected && (
-        <WorkflowNodeEditor
-          studio={studio}
-          onExecuteStep={studio.testStep}
-          onManageCredentials={() => navigate('/settings')}
-          onClose={() => setNodeEditorOpen(false)}
-        />
-      )}
+      <Suspense fallback={<LoadingPanel />}>
+        {studio.pendingForm && (
+          <FormSubmissionDialog
+            key={`${user?.id}:${draftPath ?? studio.pendingForm.nodeId}`}
+            draftPath={draftPath}
+            settings={studio.pendingForm.settings}
+            projectId={studio.projectId}
+            working={studio.working}
+            onClose={studio.closeForm}
+            onSubmit={studio.submitForm}
+          />
+        )}
+        {nodeEditorOpen && selected && (
+          <WorkflowNodeEditor
+            studio={studio}
+            onExecuteStep={studio.testStep}
+            onManageCredentials={() => navigate('/settings')}
+            onClose={() => setNodeEditorOpen(false)}
+          />
+        )}
+      </Suspense>
     </main>
   )
 }

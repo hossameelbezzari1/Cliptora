@@ -76,7 +76,7 @@ def validate_workflow(
 
         if node.get("when", "always") not in (
             "always", "has_video", "has_transcript", "ai_enabled",
-            "condition_true", "condition_false", "input_ready",
+            "condition_true", "condition_false", "input_ready", "telegram_active",
             "route_0", "route_1", "route_2", "route_3",
             "route_4", "route_fallback",
         ):

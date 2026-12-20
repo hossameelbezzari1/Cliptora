@@ -11,6 +11,7 @@ import { WorkflowExpressionField } from './WorkflowExpressionField'
 import {
   ChevronDown,
   ChevronRight,
+  ExternalLink,
   GripVertical,
   KeyRound,
   LoaderCircle,
@@ -31,13 +32,20 @@ import {
   matchesCondition,
   JsonField,
   getObject,
+  resolveFieldSchema,
   titleize,
   type FieldSchema,
 } from './WorkflowNodeFields'
+import { resolveWorkflowWidget } from './workflowWidgetRegistry'
+import { reconcileSchemaRecord } from './workflowSchemaEngine'
 import { WorkflowInputSelector } from './WorkflowInputSelector'
+import {
+  QWEN_STORYTELLING_SETTING_KEYS,
+  QwenStorytellingSettings,
+} from './QwenStorytellingSettings'
 
 type SchemaField = FieldSchema & {
-  widget?: 'textarea' | 'model' | 'messages' | 'upstream' | 'json'
+  widget?: string
   accepts?: string[]
   group?: string
   optional?: boolean
@@ -158,44 +166,6 @@ function resourceOf(item: Action): string {
   if (/document/i.test(item.id)) return 'Document'
   if (/media_file/i.test(item.id)) return 'Media File'
   return 'Text'
-}
-
-function Toggle({
-  label,
-  value,
-  disabled,
-  onChange,
-}: {
-  label: string
-  value: boolean
-  disabled?: boolean
-  onChange: (next: boolean) => void
-}) {
-  return (
-    <div className="flex items-center gap-3 py-1">
-      <button
-        type="button"
-        role="switch"
-        aria-label={label}
-        aria-checked={value}
-        disabled={disabled}
-        onClick={() => onChange(!value)}
-        className={`relative h-[26px] w-[48px] shrink-0 rounded-full transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-500 disabled:opacity-50 ${value
-            ? 'bg-[#00c853]'
-            : 'bg-[#bdbdbd] dark:bg-[#67707c]'
-          }`}
-      >
-        <span
-          className={`absolute left-[3px] top-[3px] size-5 rounded-full bg-white shadow transition-transform ${value ? 'translate-x-[22px]' : ''
-            }`}
-        />
-      </button>
-
-      <span className="text-[14px] text-[#292929] dark:text-[#f3f4f6]">
-        {label}
-      </span>
-    </div>
-  )
 }
 
 type ScheduleUnit = 'seconds' | 'minutes' | 'hours' | 'days' | 'weeks' | 'months'
@@ -897,11 +867,12 @@ function FieldWidget({
   inputValue: unknown
 }) {
   const title = field.title ?? titleize(name)
+  const widget = resolveWorkflowWidget(field, value)
 
   if (
     field.allow_expression === false &&
-    field.widget !== 'upstream' &&
-    field.widget !== 'messages'
+    widget !== 'upstream' &&
+    widget !== 'messages'
   ) {
     return (
       <DynamicField
@@ -913,7 +884,7 @@ function FieldWidget({
     )
   }
 
-  if (field.widget === 'upstream') {
+  if (widget === 'upstream') {
     return (
       <WorkflowInputSelector
         node={node}
@@ -930,7 +901,7 @@ function FieldWidget({
     )
   }
 
-  if (field.widget === 'messages') {
+  if (widget === 'messages') {
     return (
       <MessageEditor
         node={node}
@@ -944,7 +915,7 @@ function FieldWidget({
     )
   }
 
-  if (field.widget === 'json') {
+  if (widget === 'json') {
     return (
       <JsonField
         label={title}
@@ -954,7 +925,7 @@ function FieldWidget({
     )
   }
 
-  if (field.widget === 'textarea') {
+  if (widget === 'textarea') {
     return (
       <label className="block space-y-2">
         <Label>{title}</Label>
@@ -1018,7 +989,9 @@ export function WorkflowSchemaParameters({
     ? 'api'
     : 'local'
   const configuredProvider = String(settings.provider ?? '').toLowerCase()
-  const provider = node.type === 'ai.batch'
+  const provider = node.type === 'ai.voice_director' && settings.direction_mode === 'manual'
+    ? ''
+    : node.type === 'ai.batch' || node.type === 'ai.voice_director'
     ? (configuredProvider === 'gemini' || configuredProvider === 'openai'
       ? configuredProvider
       : '')
@@ -1093,7 +1066,53 @@ export function WorkflowSchemaParameters({
   )
 
   const properties = fieldsOf(actionSchemas[action])
-  const fields = { ...schemas, ...properties }
+  const rawFields = { ...schemas, ...properties }
+  const fieldScope = {
+    ...Object.fromEntries(
+      Object.entries(rawFields).map(
+        ([name, schema]) => [name, schema.default],
+      ),
+    ),
+    ...settings,
+  }
+  const fields = Object.fromEntries(
+    Object.entries(rawFields).map(([name, schema]) => [
+      name,
+      resolveFieldSchema(schema, fieldScope) ?? schema,
+    ]),
+  ) as Record<string, SchemaField>
+
+  useEffect(() => {
+    const reconciled = reconcileSchemaRecord(rawFields, settings)
+    const dynamicNames = Object.entries(rawFields)
+      .filter(([, schema]) =>
+        schema.dynamic_schema !== undefined ||
+        schema.value_from !== undefined ||
+        schema.clear_when_hidden === true,
+      )
+      .map(([name]) => name)
+    const updates = dynamicNames.filter(
+      name => !Object.is(settings[name], reconciled[name]),
+    )
+
+    if (!updates.length) return
+
+    if (studio) {
+      studio.updateNode(node.id, {
+        settings: {
+          ...settings,
+          ...Object.fromEntries(
+            updates.map(name => [name, reconciled[name]]),
+          ),
+        },
+      })
+      return
+    }
+
+    for (const name of updates) {
+      onChange(name, reconciled[name])
+    }
+  }, [node.id, onChange, rawFields, settings, studio])
 
   const resources = [...new Set(actions.map(resourceOf))]
 
@@ -1108,7 +1127,9 @@ export function WorkflowSchemaParameters({
     action === 'message_model'
 
   const modelAction =
-    node.type === 'ai.batch' ? 'message_model' : action
+    node.type === 'ai.batch' || node.type === 'ai.voice_director'
+      ? 'message_model'
+      : action
 
   const isSource = catalog?.source_picker === true
 
@@ -1445,6 +1466,16 @@ export function WorkflowSchemaParameters({
         !hidden.has(name) &&
         !name.startsWith('__'),
     )
+    .filter(
+      name =>
+        node.type !== 'ai.qwen_local' ||
+        !QWEN_STORYTELLING_SETTING_KEYS.has(name),
+    )
+    .filter(
+      name =>
+        node.type !== 'ai.voice_director' ||
+        !['voice_presets', 'manual_preset_id'].includes(name),
+    )
     .filter(name => !(showsProjectPicker && (name === 'project_id' || name === 'element_id')))
     .filter(name => !(showsWorkflowPicker && name === 'workflow_id'))
     .filter(
@@ -1595,6 +1626,18 @@ export function WorkflowSchemaParameters({
                 <option key={item.id} value={item.id}>{item.name}</option>
               ))}
           </select>
+          <button
+            type="button"
+            className="inline-flex items-center gap-2 rounded-xl border border-cl-line dark:border-cl-dark-line bg-cl-panel-2 dark:bg-cl-dark-panel-2 px-3 py-2 text-xs font-semibold text-cl-muted dark:text-cl-dark-muted transition-colors hover:border-cl-purple hover:text-cl-purple disabled:cursor-not-allowed disabled:opacity-50"
+            disabled={selectedProjectId < 1}
+            onClick={() => {
+              if (selectedProjectId < 1) return
+              window.open(`/projects/${selectedProjectId}/editor`, '_blank', 'noopener,noreferrer')
+            }}
+          >
+            <ExternalLink size={14} />
+            Open project in new tab
+          </button>
           {projectsError && <p className="text-xs text-red-600 dark:text-red-300">{projectsError}</p>}
 
           <Label>Linked Timeline element</Label>
@@ -2038,21 +2081,22 @@ export function WorkflowSchemaParameters({
 
       {isGeminiMessage && (
         <div className="space-y-5">
-          <Toggle
-            label="Simplify Output"
+          <DynamicField
+            name="simplify_output"
+            schema={{ type: 'boolean', widget: 'toggle', title: 'Simplify Output', allow_expression: false }}
             value={settings.simplify_output !== false}
             onChange={next =>
               onChange('simplify_output', next)
             }
           />
 
-          <Toggle
-            label="Output Content as JSON"
+          <DynamicField
+            name="output_content_as_json"
+            schema={{ type: 'boolean', widget: 'toggle', title: 'Output Content as JSON', allow_expression: false, disabled: settings.output_mode === 'json' }}
             value={
               settings.output_content_as_json === true ||
               settings.output_mode === 'json'
             }
-            disabled={settings.output_mode === 'json'}
             onChange={next =>
               onChange('output_content_as_json', next)
             }
@@ -2064,6 +2108,13 @@ export function WorkflowSchemaParameters({
         <ScheduleRuleEditor
           value={settings.rule ?? { interval: [] }}
           onChange={next => onChange('rule', next)}
+        />
+      )}
+
+      {node.type === 'ai.qwen_local' && (
+        <QwenStorytellingSettings
+          node={node}
+          onChange={onChange}
         />
       )}
 
@@ -2091,7 +2142,7 @@ export function WorkflowSchemaParameters({
                 onChange('model', '')
               }
             } else if (
-              (node.type === 'ai.batch' || node.type === 'ai.chat_model') &&
+              (node.type === 'ai.batch' || node.type === 'ai.chat_model' || node.type === 'ai.voice_director') &&
               name === 'provider' &&
               next !== settings.provider
             ) {
@@ -2327,7 +2378,7 @@ export function WorkflowSchemaParameters({
       {node.depends_on.length > 0 &&
         !names.some(
           name =>
-            fields[name]?.widget === 'upstream',
+            resolveWorkflowWidget(fields[name]) === 'upstream',
         ) &&
         !isGeminiMessage && (
           <p className="text-[11px] text-[#888]">

@@ -1,0 +1,858 @@
+{
+  "name": "conclution film",
+  "project_ids": [
+    5
+  ],
+  "nodes": [
+    {
+      "id": "core_telegram_trigger",
+      "type": "core.telegram_trigger",
+      "depends_on": [],
+      "settings": {
+        "enabled": true,
+        "allowed_chat_ids": [],
+        "command": "/recap",
+        "match_mode": "command",
+        "test_chat_id": null,
+        "test_message": "CLIPTORA bot is connected.",
+        "start_message": "Workflow started. Choose an option:",
+        "menu_items": [],
+        "project_id": 0,
+        "credential_id": null,
+        "download_attachments": true,
+        "__cliptora_ui_source_handles": {},
+        "__cliptora_ui_edge_labels": {},
+        "__cliptora_ui_target_handles": {}
+      },
+      "when": "always",
+      "retry_limit": 0,
+      "cache": false,
+      "position": {
+        "x": 105.71,
+        "y": 118.57
+      }
+    },
+    {
+      "id": "telegram_message_any",
+      "type": "core.telegram_trigger",
+      "depends_on": [],
+      "settings": {
+        "allowed_chat_ids": [],
+        "test_chat_id": null,
+        "credential_id": null,
+        "project_id": 0,
+        "__cliptora_ui_source_handles": {},
+        "__cliptora_ui_edge_labels": {},
+        "__cliptora_ui_target_handles": {},
+        "enabled": false,
+        "start_message": "",
+        "match_mode": "any",
+        "command": "",
+        "menu_items": [],
+        "test_message": "CLIPTORA bot is connected.",
+        "__cliptora_ui_label": "Telegram - Any Message"
+      },
+      "when": "always",
+      "retry_limit": 0,
+      "cache": false,
+      "position": {
+        "x": -650.0,
+        "y": -100.0
+      }
+    },
+    {
+      "id": "telegram_callback",
+      "type": "telegram.callback_trigger",
+      "depends_on": [],
+      "settings": {
+        "allowed_chat_ids": [],
+        "test_chat_id": null,
+        "credential_id": null,
+        "project_id": 0,
+        "__cliptora_ui_source_handles": {},
+        "__cliptora_ui_edge_labels": {},
+        "__cliptora_ui_target_handles": {},
+        "enabled": false,
+        "start_message": "",
+        "match_mode": "any",
+        "__cliptora_ui_label": "Telegram - Callback Query"
+      },
+      "when": "always",
+      "retry_limit": 0,
+      "cache": false,
+      "position": {
+        "x": -650.0,
+        "y": 50.0
+      }
+    },
+    {
+      "id": "telegram_edited_message",
+      "type": "telegram.edited_message_trigger",
+      "depends_on": [],
+      "settings": {
+        "allowed_chat_ids": [],
+        "test_chat_id": null,
+        "credential_id": null,
+        "project_id": 0,
+        "__cliptora_ui_source_handles": {},
+        "__cliptora_ui_edge_labels": {},
+        "__cliptora_ui_target_handles": {},
+        "enabled": false,
+        "start_message": "",
+        "match_mode": "any",
+        "__cliptora_ui_label": "Telegram - Edited Message"
+      },
+      "when": "always",
+      "retry_limit": 0,
+      "cache": false,
+      "position": {
+        "x": -650.0,
+        "y": 200.0
+      }
+    },
+    {
+      "id": "telegram_media_photo",
+      "type": "telegram.media_trigger",
+      "depends_on": [],
+      "settings": {
+        "allowed_chat_ids": [],
+        "test_chat_id": null,
+        "credential_id": null,
+        "project_id": 0,
+        "__cliptora_ui_source_handles": {},
+        "__cliptora_ui_edge_labels": {},
+        "__cliptora_ui_target_handles": {},
+        "enabled": false,
+        "start_message": "",
+        "media_types": [
+          "photo"
+        ],
+        "max_file_size_mb": 20,
+        "__cliptora_ui_label": "Telegram - Photo Received"
+      },
+      "when": "always",
+      "retry_limit": 0,
+      "cache": false,
+      "position": {
+        "x": -650.0,
+        "y": 350.0
+      }
+    },
+    {
+      "id": "telegram_media_video",
+      "type": "telegram.media_trigger",
+      "depends_on": [],
+      "settings": {
+        "allowed_chat_ids": [],
+        "test_chat_id": null,
+        "credential_id": null,
+        "project_id": 0,
+        "__cliptora_ui_source_handles": {},
+        "__cliptora_ui_edge_labels": {},
+        "__cliptora_ui_target_handles": {},
+        "enabled": false,
+        "start_message": "",
+        "media_types": [
+          "video"
+        ],
+        "max_file_size_mb": 20,
+        "__cliptora_ui_label": "Telegram - Video Received"
+      },
+      "when": "always",
+      "retry_limit": 0,
+      "cache": false,
+      "position": {
+        "x": -650.0,
+        "y": 500.0
+      }
+    },
+    {
+      "id": "telegram_media_voice",
+      "type": "telegram.media_trigger",
+      "depends_on": [],
+      "settings": {
+        "allowed_chat_ids": [],
+        "test_chat_id": null,
+        "credential_id": null,
+        "project_id": 0,
+        "__cliptora_ui_source_handles": {},
+        "__cliptora_ui_edge_labels": {},
+        "__cliptora_ui_target_handles": {},
+        "enabled": false,
+        "start_message": "",
+        "media_types": [
+          "voice"
+        ],
+        "max_file_size_mb": 20,
+        "__cliptora_ui_label": "Telegram - Voice Received"
+      },
+      "when": "always",
+      "retry_limit": 0,
+      "cache": false,
+      "position": {
+        "x": -650.0,
+        "y": 650.0
+      }
+    },
+    {
+      "id": "telegram_media_audio",
+      "type": "telegram.media_trigger",
+      "depends_on": [],
+      "settings": {
+        "allowed_chat_ids": [],
+        "test_chat_id": null,
+        "credential_id": null,
+        "project_id": 0,
+        "__cliptora_ui_source_handles": {},
+        "__cliptora_ui_edge_labels": {},
+        "__cliptora_ui_target_handles": {},
+        "enabled": false,
+        "start_message": "",
+        "media_types": [
+          "audio"
+        ],
+        "max_file_size_mb": 20,
+        "__cliptora_ui_label": "Telegram - Audio Received"
+      },
+      "when": "always",
+      "retry_limit": 0,
+      "cache": false,
+      "position": {
+        "x": -650.0,
+        "y": 800.0
+      }
+    },
+    {
+      "id": "telegram_media_document",
+      "type": "telegram.media_trigger",
+      "depends_on": [],
+      "settings": {
+        "allowed_chat_ids": [],
+        "test_chat_id": null,
+        "credential_id": null,
+        "project_id": 0,
+        "__cliptora_ui_source_handles": {},
+        "__cliptora_ui_edge_labels": {},
+        "__cliptora_ui_target_handles": {},
+        "enabled": false,
+        "start_message": "",
+        "media_types": [
+          "document"
+        ],
+        "max_file_size_mb": 20,
+        "__cliptora_ui_label": "Telegram - Document Received"
+      },
+      "when": "always",
+      "retry_limit": 0,
+      "cache": false,
+      "position": {
+        "x": -650.0,
+        "y": 950.0
+      }
+    },
+    {
+      "id": "telegram_media_animation",
+      "type": "telegram.media_trigger",
+      "depends_on": [],
+      "settings": {
+        "allowed_chat_ids": [],
+        "test_chat_id": null,
+        "credential_id": null,
+        "project_id": 0,
+        "__cliptora_ui_source_handles": {},
+        "__cliptora_ui_edge_labels": {},
+        "__cliptora_ui_target_handles": {},
+        "enabled": false,
+        "start_message": "",
+        "media_types": [
+          "animation"
+        ],
+        "max_file_size_mb": 20,
+        "__cliptora_ui_label": "Telegram - Animation Received"
+      },
+      "when": "always",
+      "retry_limit": 0,
+      "cache": false,
+      "position": {
+        "x": -650.0,
+        "y": 1100.0
+      }
+    },
+    {
+      "id": "telegram_media_sticker",
+      "type": "telegram.media_trigger",
+      "depends_on": [],
+      "settings": {
+        "allowed_chat_ids": [],
+        "test_chat_id": null,
+        "credential_id": null,
+        "project_id": 0,
+        "__cliptora_ui_source_handles": {},
+        "__cliptora_ui_edge_labels": {},
+        "__cliptora_ui_target_handles": {},
+        "enabled": false,
+        "start_message": "",
+        "media_types": [
+          "sticker"
+        ],
+        "max_file_size_mb": 20,
+        "__cliptora_ui_label": "Telegram - Sticker Received"
+      },
+      "when": "always",
+      "retry_limit": 0,
+      "cache": false,
+      "position": {
+        "x": -351.43,
+        "y": -262.86
+      }
+    },
+    {
+      "id": "telegram_media_video_note",
+      "type": "telegram.media_trigger",
+      "depends_on": [],
+      "settings": {
+        "allowed_chat_ids": [],
+        "test_chat_id": null,
+        "credential_id": null,
+        "project_id": 0,
+        "__cliptora_ui_source_handles": {},
+        "__cliptora_ui_edge_labels": {},
+        "__cliptora_ui_target_handles": {},
+        "enabled": false,
+        "start_message": "",
+        "media_types": [
+          "video_note"
+        ],
+        "max_file_size_mb": 20,
+        "__cliptora_ui_label": "Telegram - Video_Note Received"
+      },
+      "when": "always",
+      "retry_limit": 0,
+      "cache": false,
+      "position": {
+        "x": -320.0,
+        "y": 50.0
+      }
+    },
+    {
+      "id": "telegram_command_start",
+      "type": "telegram.command_trigger",
+      "depends_on": [],
+      "settings": {
+        "allowed_chat_ids": [],
+        "test_chat_id": null,
+        "credential_id": null,
+        "project_id": 0,
+        "__cliptora_ui_source_handles": {},
+        "__cliptora_ui_edge_labels": {},
+        "__cliptora_ui_target_handles": {},
+        "enabled": false,
+        "start_message": "",
+        "command": "/start",
+        "input_format": "text",
+        "dynamic_inputs": [],
+        "__cliptora_ui_label": "Telegram - /start"
+      },
+      "when": "always",
+      "retry_limit": 0,
+      "cache": false,
+      "position": {
+        "x": -320.0,
+        "y": 200.0
+      }
+    },
+    {
+      "id": "telegram_command_help",
+      "type": "telegram.command_trigger",
+      "depends_on": [],
+      "settings": {
+        "allowed_chat_ids": [],
+        "test_chat_id": null,
+        "credential_id": null,
+        "project_id": 0,
+        "__cliptora_ui_source_handles": {},
+        "__cliptora_ui_edge_labels": {},
+        "__cliptora_ui_target_handles": {},
+        "enabled": false,
+        "start_message": "",
+        "command": "/help",
+        "input_format": "text",
+        "dynamic_inputs": [],
+        "__cliptora_ui_label": "Telegram - /help"
+      },
+      "when": "always",
+      "retry_limit": 0,
+      "cache": false,
+      "position": {
+        "x": -320.0,
+        "y": 350.0
+      }
+    },
+    {
+      "id": "telegram_command_status",
+      "type": "telegram.command_trigger",
+      "depends_on": [],
+      "settings": {
+        "allowed_chat_ids": [],
+        "test_chat_id": null,
+        "credential_id": null,
+        "project_id": 0,
+        "__cliptora_ui_source_handles": {},
+        "__cliptora_ui_edge_labels": {},
+        "__cliptora_ui_target_handles": {},
+        "enabled": false,
+        "start_message": "",
+        "command": "/status",
+        "input_format": "text",
+        "dynamic_inputs": [],
+        "__cliptora_ui_label": "Telegram - /status"
+      },
+      "when": "always",
+      "retry_limit": 0,
+      "cache": false,
+      "position": {
+        "x": -320.0,
+        "y": 500.0
+      }
+    },
+    {
+      "id": "telegram_command_publish",
+      "type": "telegram.command_trigger",
+      "depends_on": [],
+      "settings": {
+        "allowed_chat_ids": [],
+        "test_chat_id": null,
+        "credential_id": null,
+        "project_id": 0,
+        "__cliptora_ui_source_handles": {},
+        "__cliptora_ui_edge_labels": {},
+        "__cliptora_ui_target_handles": {},
+        "enabled": false,
+        "start_message": "",
+        "command": "/publish",
+        "input_format": "text",
+        "dynamic_inputs": [],
+        "__cliptora_ui_label": "Telegram - /publish"
+      },
+      "when": "always",
+      "retry_limit": 0,
+      "cache": false,
+      "position": {
+        "x": -320.0,
+        "y": 650.0
+      }
+    },
+    {
+      "id": "telegram_command_cancel",
+      "type": "telegram.command_trigger",
+      "depends_on": [],
+      "settings": {
+        "allowed_chat_ids": [],
+        "test_chat_id": null,
+        "credential_id": null,
+        "project_id": 0,
+        "__cliptora_ui_source_handles": {},
+        "__cliptora_ui_edge_labels": {},
+        "__cliptora_ui_target_handles": {},
+        "enabled": false,
+        "start_message": "",
+        "command": "/cancel",
+        "input_format": "text",
+        "dynamic_inputs": [],
+        "__cliptora_ui_label": "Telegram - /cancel"
+      },
+      "when": "always",
+      "retry_limit": 0,
+      "cache": false,
+      "position": {
+        "x": -320.0,
+        "y": 800.0
+      }
+    },
+    {
+      "id": "telegram_command_projects",
+      "type": "telegram.command_trigger",
+      "depends_on": [],
+      "settings": {
+        "allowed_chat_ids": [],
+        "test_chat_id": null,
+        "credential_id": null,
+        "project_id": 0,
+        "__cliptora_ui_source_handles": {},
+        "__cliptora_ui_edge_labels": {},
+        "__cliptora_ui_target_handles": {},
+        "enabled": false,
+        "start_message": "",
+        "command": "/projects",
+        "input_format": "text",
+        "dynamic_inputs": [],
+        "__cliptora_ui_label": "Telegram - /projects"
+      },
+      "when": "always",
+      "retry_limit": 0,
+      "cache": false,
+      "position": {
+        "x": -320.0,
+        "y": 950.0
+      }
+    },
+    {
+      "id": "telegram_command_accounts",
+      "type": "telegram.command_trigger",
+      "depends_on": [],
+      "settings": {
+        "allowed_chat_ids": [],
+        "test_chat_id": null,
+        "credential_id": null,
+        "project_id": 0,
+        "__cliptora_ui_source_handles": {},
+        "__cliptora_ui_edge_labels": {},
+        "__cliptora_ui_target_handles": {},
+        "enabled": false,
+        "start_message": "",
+        "command": "/accounts",
+        "input_format": "text",
+        "dynamic_inputs": [],
+        "__cliptora_ui_label": "Telegram - /accounts"
+      },
+      "when": "always",
+      "retry_limit": 0,
+      "cache": false,
+      "position": {
+        "x": -320.0,
+        "y": 1100.0
+      }
+    },
+    {
+      "id": "core_project_context",
+      "type": "core.project_context",
+      "depends_on": [
+        "core_telegram_trigger"
+      ],
+      "settings": {
+        "__cliptora_ui_label": "Project + AI Publication Metadata",
+        "element_id": "d0137adc-b931-4d5e-a635-b522c3414a0e",
+        "project_id": 5,
+        "generate_publication_metadata": true,
+        "publication_language": "Arabic",
+        "metadata_mode": "smart_merge",
+        "required_metadata_fields": [
+          "title",
+          "description",
+          "tags",
+          "hashtags",
+          "language",
+          "platform",
+          "account_name",
+          "visibility"
+        ],
+        "metadata_defaults": {
+          "platform": "youtube",
+          "account_name": "karim",
+          "visibility": "public"
+        },
+        "execution_mode": "once",
+        "execution_input_path": "",
+        "execution_input_shape": "item",
+        "execution_batch_size": 10,
+        "execution_parallelism": 1,
+        "execution_max_items": 500,
+        "execution_flatten": false,
+        "execution_error_policy": "stop",
+        "execution_empty_policy": "stop",
+        "type_validation_mode": "legacy",
+        "type_input_path": "",
+        "type_target_path": "",
+        "type_adapter_rule": {},
+        "type_source_schema": {},
+        "type_input_schema": {},
+        "type_output_schema": {},
+        "__cliptora_ui_target_handles": {},
+        "__cliptora_ui_source_handles": {},
+        "__cliptora_ui_edge_labels": {}
+      },
+      "when": "always",
+      "retry_limit": 0,
+      "cache": false,
+      "position": {
+        "x": 485.71,
+        "y": -27.15
+      }
+    },
+    {
+      "id": "pickle_load",
+      "type": "pickle.load",
+      "depends_on": [
+        "core_project_context"
+      ],
+      "settings": {
+        "__cliptora_ui_label": "Load YouTube Session (.pkl)",
+        "platform": "{{ core_project_context.metadata.platform }}",
+        "account_name": "{{ core_project_context.metadata.account_name }}",
+        "execution_mode": "once",
+        "execution_input_path": "",
+        "execution_input_shape": "item",
+        "execution_batch_size": 10,
+        "execution_parallelism": 1,
+        "execution_max_items": 500,
+        "execution_flatten": false,
+        "execution_error_policy": "stop",
+        "execution_empty_policy": "stop",
+        "type_validation_mode": "legacy",
+        "type_input_path": "",
+        "type_target_path": "",
+        "type_adapter_rule": {},
+        "type_source_schema": {},
+        "type_input_schema": {},
+        "type_output_schema": {},
+        "__cliptora_ui_target_handles": {},
+        "__cliptora_ui_source_handles": {},
+        "__cliptora_ui_edge_labels": {}
+      },
+      "when": "always",
+      "retry_limit": 0,
+      "cache": false,
+      "position": {
+        "x": 832.85,
+        "y": 482.86
+      }
+    },
+    {
+      "id": "browser_commands",
+      "type": "browser.commands",
+      "depends_on": [
+        "core_project_context"
+      ],
+      "settings": {
+        "__cliptora_ui_label": "YouTube AI Upload & Publish",
+        "smart_recovery": {
+          "enabled": true
+        },
+        "actions": [
+          {
+            "command": "wait",
+            "target": "#avatar-btn",
+            "state": "visible",
+            "timeout_ms": 600000
+          },
+          {
+            "command": "wait",
+            "target": "ytcp-button#upload-button button",
+            "state": "visible",
+            "timeout_ms": 120000
+          },
+          {
+            "command": "click",
+            "target": "ytcp-button#upload-button button",
+            "timeout_ms": 60000
+          },
+          {
+            "command": "wait",
+            "target": "input[type=file]",
+            "state": "attached",
+            "timeout_ms": 60000
+          },
+          {
+            "command": "select_file",
+            "target": "input[type=file]",
+            "value": "{{ core_project_context.video_path }}",
+            "timeout_ms": 60000
+          },
+          {
+            "command": "wait",
+            "target": "ytcp-social-suggestions-textbox#title-textarea #textbox",
+            "state": "visible",
+            "timeout_ms": 120000
+          },
+          {
+            "command": "fill",
+            "target": "ytcp-social-suggestions-textbox#title-textarea #textbox",
+            "value": "{{ core_project_context.metadata.title }}",
+            "timeout_ms": 30000
+          },
+          {
+            "command": "fill",
+            "target": "#description-textarea #textbox",
+            "value": "{{ core_project_context.metadata.description }}",
+            "timeout_ms": 30000
+          },
+          {
+            "command": "wait",
+            "target": "ytcp-video-thumbnail-editor",
+            "state": "visible",
+            "timeout_ms": 60000
+          },
+          {
+            "command": "click",
+            "target": "tp-yt-paper-radio-button[name=VIDEO_MADE_FOR_KIDS_NOT_MFK]",
+            "timeout_ms": 30000
+          },
+          {
+            "command": "click",
+            "target": "#next-button",
+            "timeout_ms": 30000
+          },
+          {
+            "command": "click",
+            "target": "#next-button",
+            "timeout_ms": 30000
+          },
+          {
+            "command": "click",
+            "target": "#next-button",
+            "timeout_ms": 30000
+          },
+          {
+            "command": "wait",
+            "target": "tp-yt-paper-radio-button[name=PUBLIC]",
+            "state": "visible",
+            "timeout_ms": 60000
+          },
+          {
+            "command": "click",
+            "target": "tp-yt-paper-radio-button[name=PUBLIC]",
+            "timeout_ms": 30000
+          },
+          {
+            "command": "wait",
+            "target": {
+              "strategy": "text",
+              "value": "Upload complete",
+              "exact": false
+            },
+            "state": "visible",
+            "timeout_ms": 600000
+          },
+          {
+            "command": "wait",
+            "target": "ytcp-uploads-dialog #video-link",
+            "state": "visible",
+            "timeout_ms": 15000,
+            "optional": true
+          },
+          {
+            "command": "extract_text",
+            "target": "ytcp-uploads-dialog #video-link",
+            "key": "youtube_video_url",
+            "timeout_ms": 15000,
+            "optional": true
+          },
+          {
+            "command": "wait",
+            "target": "#done-button:not([disabled]):not([aria-disabled='true']) button:not([disabled]):not([aria-disabled='true'])",
+            "state": "visible",
+            "timeout_ms": 180000
+          },
+          {
+            "command": "click",
+            "target": "#done-button button",
+            "timeout_ms": 60000
+          },
+          {
+            "command": "wait",
+            "target": "ytcp-uploads-dialog[show-save-scrim]",
+            "state": "hidden",
+            "timeout_ms": 180000
+          },
+          {
+            "command": "wait",
+            "target": "ytcp-uploads-dialog",
+            "state": "hidden",
+            "timeout_ms": 180000
+          },
+          {
+            "command": "click",
+            "target": "tp-yt-paper-dialog[aria-labelledby='uploads-still-processing-dialog-title'] ytcp-button#close-button button",
+            "timeout_ms": 15000,
+            "optional": true
+          },
+          {
+            "command": "wait",
+            "target": "tp-yt-paper-dialog[aria-labelledby='uploads-still-processing-dialog-title']",
+            "state": "hidden",
+            "timeout_ms": 30000
+          },
+          {
+            "command": "wait",
+            "target": "ytcp-button#upload-button button",
+            "state": "visible",
+            "timeout_ms": 60000
+          }
+        ],
+        "__cliptora_ui_source_handles": {},
+        "__cliptora_ui_edge_labels": {},
+        "__cliptora_ui_target_handles": {}
+      },
+      "when": "always",
+      "retry_limit": 0,
+      "cache": false,
+      "position": {
+        "x": 1068.58,
+        "y": 505.72
+      }
+    },
+    {
+      "id": "browser_playwright",
+      "type": "browser.playwright",
+      "depends_on": [
+        "pickle_load",
+        "browser_commands",
+        "core_project_context"
+      ],
+      "settings": {
+        "url": "https://studio.youtube.com",
+        "browser": "chromium",
+        "headless": false,
+        "dev_mode": true,
+        "timeout_ms": 60000,
+        "max_actions": 60,
+        "allowed_hosts": [
+          "youtube.com",
+          "google.com"
+        ],
+        "actions": [],
+        "attachments": {},
+        "batch_voiceovers_per_clip": false,
+        "batch_voiceover_limit": 100,
+        "batch_script_selector": "#studio-script",
+        "batch_resume": true,
+        "batch_force_regenerate": false,
+        "batch_retries": 2,
+        "batch_generation_timeout_ms": 180000,
+        "batch_max_speedup": 2,
+        "batch_allow_partial": false,
+        "batch_cache_salt": "",
+        "execution_mode": "once",
+        "execution_input_path": "",
+        "execution_input_shape": "item",
+        "execution_batch_size": 10,
+        "execution_parallelism": 1,
+        "execution_max_items": 500,
+        "execution_flatten": false,
+        "execution_error_policy": "stop",
+        "execution_empty_policy": "stop",
+        "type_validation_mode": "legacy",
+        "type_input_path": "",
+        "type_target_path": "",
+        "type_adapter_rule": {},
+        "type_source_schema": {},
+        "type_input_schema": {},
+        "type_output_schema": {},
+        "__cliptora_ui_target_handles": {},
+        "__cliptora_ui_source_handles": {},
+        "__cliptora_ui_edge_labels": {},
+        "storage_state_input": "pickle_load.data.storage_state",
+        "__cliptora_ui_label": "YouTube AI Publisher",
+        "browser_channel": "chrome",
+        "browser_connection_mode": "playwright"
+      },
+      "when": "always",
+      "retry_limit": 0,
+      "cache": false,
+      "position": {
+        "x": 879.99,
+        "y": 4.29
+      }
+    }
+  ]
+}

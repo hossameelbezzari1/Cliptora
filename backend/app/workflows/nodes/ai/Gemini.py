@@ -634,6 +634,13 @@ class GeminiNode(Node):
     def _generate_video(cfg: dict, outputs: dict, source: Path | None, workdir: Path, node: dict) -> dict:
         GeminiNode._paid_guard(cfg, 'Video generation')
         prompt = str(cfg.get('prompt') or '').strip()
+        expression = re.compile(r"\{\{\s*([A-Za-z][A-Za-z0-9_-]{0,47}(?:\.[A-Za-z0-9_-]{1,80}){1,10})\s*\}\}")
+        def replace(match):
+            value = resolve_input_path(outputs, match.group(1))
+            return json.dumps(value, ensure_ascii=False) if isinstance(value, (dict, list)) else str(value)
+        prompt = expression.sub(replace, prompt)
+        if "{{" in prompt:
+            raise ValueError("Unsupported Gemini prompt expression syntax")
         if not prompt:
             raise ValueError('Generate a video requires a text prompt')
         if len(prompt) > 12000:
@@ -1026,6 +1033,7 @@ class GeminiNode(Node):
         names = {
             'google_search': 'googleSearch',
             'code_execution': 'codeExecution',
+            'url_context': 'urlContext',
         }
 
         if not isinstance(requested_tools, list) or any(
@@ -1417,7 +1425,7 @@ class GeminiNode(Node):
             })
 
         checkpoint_folder: Path | None = None
-        if workdir is not None:
+        if workdir is not None and Path(workdir).resolve().name.isdecimal():
             # Use a hash, not an untrusted node ID, for the checkpoint folder.
             node_token = hashlib.sha256(str(node.get('id') or 'gemini').encode('utf-8')).hexdigest()[:20]
             checkpoint_folder = Path(workdir).resolve() / '.gemini_highlights' / node_token
@@ -1511,10 +1519,8 @@ class GeminiNode(Node):
                     parsed: Any = None
                     for attempt in range(1, retry_limit + 2):
                         if last_provider_call is not None and request_delay:
-                            remaining = request_delay - (time.monotonic() - last_provider_call)
-                            if remaining > 0:
-                                emit('waiting_provider', f'Waiting {remaining:.1f}s before Gemini API call')
-                                GeminiNode._wait_for_api_delay(node, remaining)
+                            emit('waiting_provider', f'Waiting {request_delay:.1f}s before Gemini API call')
+                            GeminiNode._wait_for_api_delay(node, request_delay)
                         if callable(node.get('_cancelled_callback')) and node['_cancelled_callback']():
                             raise RuntimeError('Gemini Highlights execution cancelled')
                         last_provider_call = time.monotonic()
@@ -1527,12 +1533,16 @@ class GeminiNode(Node):
                         except Exception as request_error:
                             if attempt > retry_limit or not GeminiNode._retryable_request_error(request_error):
                                 raise
-                            # Exponential backoff on transient outages. Keep the
-                            # existing per-request minimum delay and cancellation.
-                            pause = min(180.0, max(float(request_delay), 20.0 * (2 ** (attempt - 1))))
+                            # The workflow engine owns exponential retry backoff.
+                            # This node-level retry only spaces provider calls by
+                            # the configured delay, once, without immediately
+                            # applying the same inter-call delay a second time.
+                            pause = float(request_delay)
                             emit('retrying_provider',
                                  f'Chunk {i + 1}/{len(chunks)}: Gemini busy (retry {attempt + 1}/{retry_limit + 1} in {pause:.0f}s)')
-                            GeminiNode._wait_for_api_delay(node, pause)
+                            if pause > 0:
+                                GeminiNode._wait_for_api_delay(node, pause)
+                            last_provider_call = None
                     if response is None or parsed is None:
                         raise RuntimeError('Gemini request ended without a response')
                     if not isinstance(parsed, dict) or not isinstance(parsed.get('highlights'), list):

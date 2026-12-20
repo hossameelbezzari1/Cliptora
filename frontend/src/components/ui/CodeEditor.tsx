@@ -4442,17 +4442,23 @@ export function CodeEditor({
                                 : 'overflow-x-auto'
                             }
 
-                            [scrollbar-width:auto]
-[scrollbar-color:auto]
-[&::-webkit-scrollbar]:w-1.5
-[&::-webkit-scrollbar]:h-1.5
-[&::-webkit-scrollbar-track]:bg-transparent
-[&::-webkit-scrollbar-thumb]:rounded-full
-[&::-webkit-scrollbar-thumb]:bg-current/20
-[&::-webkit-scrollbar-thumb:hover]:bg-current/40
-[&::-webkit-scrollbar-button]:hidden
-[&::-webkit-scrollbar-button]:size-0
-[&::-webkit-scrollbar-corner]:bg-transparent
+                            [scrollbar-width:thin]!
+[scrollbar-color:#a3a3a3_transparent]!
+dark:[scrollbar-color:#595959_transparent]!
+
+[&::-webkit-scrollbar]:w-1.5!
+[&::-webkit-scrollbar]:h-1.5!
+
+[&::-webkit-scrollbar-track]:bg-transparent!
+
+[&::-webkit-scrollbar-thumb]:rounded-full!
+[&::-webkit-scrollbar-thumb]:bg-neutral-400!
+dark:[&::-webkit-scrollbar-thumb]:bg-neutral-600!
+
+[&::-webkit-scrollbar-button]:hidden!
+[&::-webkit-scrollbar-button]:size-0!
+
+[&::-webkit-scrollbar-corner]:bg-transparent!
 
                             disabled:cursor-not-allowed
                         `}

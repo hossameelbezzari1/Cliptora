@@ -148,7 +148,7 @@ export function Protected({
       <Navigate
         to="/login"
         state={{
-          from: location.pathname,
+          from: location.pathname + location.search + location.hash,
         }}
         replace
       />

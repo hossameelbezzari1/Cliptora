@@ -1134,8 +1134,8 @@ def _batch_smart_context(
             '"summary":"brief factual summary"}]}. '
             "Use absolute input timestamps in seconds, "
             "not relative timestamps. "
-            "Each reason and summary must be short "
-            "(at most 15 words each). "
+            "Each reason must be at most 15 words and "
+            "each factual summary at most 30 words. "
             "Use only evidence from the input; "
             "never invent events or times. "
             'If none qualify, return {"highlights":[]}. '

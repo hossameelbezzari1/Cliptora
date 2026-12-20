@@ -1,8 +1,4 @@
-from datetime import timedelta
-
-import secrets
-
-from fastapi import APIRouter, Depends, HTTPException, Response, Cookie
+from fastapi import BackgroundTasks, Cookie, Depends, HTTPException, Response
 
 from sqlalchemy import select, delete
 
@@ -19,9 +15,8 @@ from app.models import User, PasswordReset, Session as LoginSession
 from app.models.Timestamps import now
 
 from app.http.requests.AuthRequest import RegisterIn, LoginIn, ForgotIn, ResetIn
-from app.http.resources.UserResource import UserOut
-
 from app.repositories.UserRepository import UserRepository
+from app.services.PasswordRecovery import deliver_link, issue_link, recovery_mode
 
 
 class AuthService:
@@ -62,27 +57,41 @@ class AuthService:
         response.delete_cookie(SESSION_COOKIE,path='/')
         response.status_code=204
 
-    def forgot(self, data:ForgotIn, db:Session=Depends(get_db)):
-        user=UserRepository(db).by_email(data.email)
-        result={'message':'If this email exists, a recovery link will be sent.'}
-        if not user:
-            return result
-        token=secrets.token_urlsafe(35)
-        db.add(PasswordReset(user_id=user.id,token_hash=digest(token),expires_at=now()+timedelta(minutes=30)))
-        db.commit()
-        if not settings().production:
-            result['dev_reset_token']=token
+    def forgot(self, data: ForgotIn, tasks: BackgroundTasks, db: Session = Depends(get_db)):
+        config = settings()
+        mode = recovery_mode(config)
+        if mode is None:
+            raise HTTPException(503, 'Password recovery is unavailable. Please contact the administrator.')
+        result = {'message': 'If this email is registered, check your inbox for a recovery link.'}
+        if mode == 'smtp':
+            tasks.add_task(deliver_link, db.get_bind(), config, data.email)
+        else:
+            issued = issue_link(db, data.email, throttle=False)
+            if issued:
+                result['dev_reset_token'] = issued[1]
         return result
 
-    def reset(self, data:ResetIn,db:Session=Depends(get_db)):
-        record=db.scalar(select(PasswordReset).where(PasswordReset.token_hash==digest(data.token)))
-        if not record or record.expires_at<now():
-            raise HTTPException(400,'Recovery link is invalid or expired.')
-        user=db.get(User,record.user_id)
+    def reset(self, data: ResetIn, db: Session = Depends(get_db)):
+        token_hash = digest(data.token)
+        invalid = HTTPException(400, 'Recovery link is invalid or expired.')
+        user_id = db.scalar(select(PasswordReset.user_id).where(
+            PasswordReset.token_hash == token_hash, PasswordReset.expires_at > now(),
+        ))
+        if user_id is None:
+            raise invalid
+        user = db.get(User, user_id, with_for_update=True)
         if not user:
-            raise HTTPException(400,'Recovery link is invalid.')
-        user.password_hash=password_hash.hash(data.password)
-        db.execute(delete(PasswordReset).where(PasswordReset.user_id==user.id))
-        db.execute(delete(LoginSession).where(LoginSession.user_id==user.id))
+            raise invalid
+        # Claim the link once, including when two reset submissions overlap.
+        claimed = db.execute(delete(PasswordReset).where(
+            PasswordReset.token_hash == token_hash, PasswordReset.user_id == user_id,
+            PasswordReset.expires_at > now(),
+        ))
+        if claimed.rowcount != 1:
+            db.rollback()
+            raise invalid
+        user.password_hash = password_hash.hash(data.password)
+        db.execute(delete(PasswordReset).where(PasswordReset.user_id == user_id))
+        db.execute(delete(LoginSession).where(LoginSession.user_id == user_id))
         db.commit()
         return {'message':'Password changed. Please sign in.'}

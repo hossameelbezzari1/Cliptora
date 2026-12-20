@@ -6,6 +6,7 @@ const path = require('node:path')
 const srcRoot = path.resolve(__dirname, '../src')
 const catalog = fs.readFileSync(path.resolve(srcRoot, 'lib/catalog.ts'), 'utf8')
 const cards = fs.readFileSync(path.resolve(srcRoot, 'components/editor/library/ComponentThumbnail.tsx'), 'utf8')
+const componentsTab = fs.readFileSync(path.resolve(srcRoot, 'components/editor/menu/ComponentsTab.tsx'), 'utf8')
 const libraryDir = path.resolve(srcRoot, 'components/editor/library')
 const library = fs.readdirSync(libraryDir)
   .filter(name => name.endsWith('.tsx') || name.endsWith('.ts'))
@@ -38,7 +39,11 @@ test('All 3 photographic blur assets are valid, optimized WebP images', () => {
 })
 
 test('Search, category filters, layout modes and existing saving actions remain', () => {
-  for (const token of ['Search components and saved elements', 'componentCategory', 'componentView', 'cardSize', 'Save selected clip', "save('folder'", "save('component'", 'addShape(shape)']) {
+  assert.match(componentsTab, /search=\{builtinSearch\}\s+onSearchChange=\{setSearch\}/)
+  assert.match(componentsTab, /search=\{search\}\s+onSearchChange=\{setSearch\}/)
+  assert.match(componentsTab, /placeholder="Search components/)
+  assert.match(componentsTab, /placeholder="Search saved components/)
+  for (const token of ['componentCategory', 'componentView', 'cardSize', 'Save selected clip', "save('folder'", "save('component'", 'addShape(shape)']) {
     assert.ok(library.includes(token), `${token} missing`)
   }
 })

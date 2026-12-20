@@ -7,7 +7,7 @@ class MediaOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     id: int
     name: str
-    kind: Literal['video','audio','image']
+    kind: Literal['video','audio','image','file']
     mime: str
     size_bytes: int
     created_at: datetime

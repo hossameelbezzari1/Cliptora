@@ -12,7 +12,7 @@ import {
 import { getNodeUI } from '../nodeRegistry'
 import type { WorkflowStudioState } from '../useWorkflowStudio'
 import type { WorkflowNode } from '../workflowTypes'
-import { titleize } from './WorkflowNodeFields'
+import { BooleanControl, titleize } from './WorkflowNodeFields'
 
 type Choice = {
   value: string
@@ -270,25 +270,7 @@ function SettingSwitch({
         {label}
       </p>
 
-      <button
-        type="button"
-        role="switch"
-        aria-label={label}
-        aria-checked={checked}
-        disabled={disabled}
-        onClick={() => onChange(!checked)}
-        className={`relative h-[26px] w-[48px] rounded-full transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-500 disabled:cursor-not-allowed ${
-          checked
-            ? 'bg-[#8750f7]'
-            : 'bg-[#edf0f4] dark:bg-[#525c6a]'
-        }`}
-      >
-        <span
-          className={`absolute left-[3px] top-[3px] size-5 rounded-full bg-white shadow-sm transition-transform ${
-            checked ? 'translate-x-[22px]' : ''
-          }`}
-        />
-      </button>
+      <BooleanControl widget="toggle" label={label} checked={checked} disabled={disabled} onChange={onChange} />
     </div>
   )
 }

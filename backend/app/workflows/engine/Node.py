@@ -186,6 +186,52 @@ class Node(ABC):
         return result
 
     @classmethod
+    def credential_metadata(
+        cls,
+        operation: str,
+    ) -> dict:
+        """Build the shared credential contract."""
+
+        meta = cls.operations[operation]
+
+        providers = meta.get("credentials") or []
+
+        if not isinstance(providers, list):
+            raise TypeError(
+                f"{operation}: credentials must be a list"
+            )
+
+        if any(
+            not isinstance(item, str) or not item.strip()
+            for item in providers
+        ):
+            raise TypeError(
+                f"{operation}: invalid credential provider"
+            )
+
+        providers = list(dict.fromkeys(
+            item.strip().lower()
+            for item in providers
+        ))
+
+        return {
+            "credentials": providers,
+
+            "credential_required": bool(
+                meta.get("credential_required", False)
+            ),
+
+            "credential_provider_from": meta.get(
+                "credential_provider_from",
+                "provider",
+            ),
+
+            "credential_visible_if": deepcopy(
+                meta.get("credential_visible_if")
+            ),
+        }
+
+    @classmethod
     def definition(cls, operation: str) -> NodeDefinition:
         if operation not in cls.operations:
             raise ValueError(
@@ -354,6 +400,9 @@ class Node(ABC):
                 deepcopy(cls.parameter_fields.get(operation, {}))
             )
 
+            if "editor" in meta:
+                ui["editor"] = deepcopy(meta["editor"])
+
             inputs = deepcopy(meta.get("inputs", []))
 
             if not isinstance(inputs, list):
@@ -379,7 +428,7 @@ class Node(ABC):
                 "icon": meta.get("icon", cls.icon),
                 "family_icon": cls.icon,
                 "operation_icon": meta.get("icon", cls.icon),
-                "credentials": meta.get("credentials", []),
+                **cls.credential_metadata(operation),
                 "actions": meta.get("actions", []),
                 "inputs": inputs,
                 "input_types": meta.get("input_types", []),

@@ -82,7 +82,7 @@ class TelegramTriggerNode(Node):
                 "test_message": "CLIPTORA bot is connected.",
                 "input_format": "text",
                 "dynamic_inputs": [],
-                "manual_test_message": "/recap Test",
+                "manual_test_message": "Hello CLIPTORA",
                 "start_message": "Workflow started. Choose an option:",
                 "menu_items": [],
                 "credential_id": None,
@@ -106,6 +106,7 @@ class TelegramTriggerNode(Node):
             "command": {
                 "type": "string", "title": "Command", "default": "/recap",
                 "description": "Example: /recap Film Title",
+                "visible_if": {"match_mode": "command"},
             },
             "match_mode": {
                 "type": "string", "title": "Message matching", "default": "command",
@@ -156,7 +157,7 @@ class TelegramTriggerNode(Node):
             "manual_test_message": {
                 "type": "string",
                 "title": "Manual Test Input",
-                "default": "/recap Test",
+                "default": "Hello CLIPTORA",
                 "description": "Used only when you execute this trigger manually in the editor.",
             },
             "start_message": {"type": "string", "title": "Reply when workflow starts", "default": "Workflow started. Choose an option:"},
@@ -187,8 +188,9 @@ class TelegramTriggerNode(Node):
         allowed = settings.get("allowed_chat_ids")
         if not isinstance(allowed, list) or not allowed or any(type(x) is not int for x in allowed):
             raise ValueError("Telegram trigger needs an explicit chat ID allowlist")
-        command = str(settings.get("command") or "/recap").strip()
-        if not re.fullmatch(r"/[A-Za-z][A-Za-z0-9_]{0,31}", command):
+        match_mode = str(settings.get("match_mode") or "command")
+        command = str(settings.get("command") or "").strip()
+        if match_mode == "command" and not re.fullmatch(r"/[A-Za-z][A-Za-z0-9_]{0,31}", command):
             raise ValueError("Telegram command must look like /recap")
         payload = settings.get("__cliptora_trigger_event")
         if (
@@ -211,10 +213,10 @@ class TelegramTriggerNode(Node):
                     "Manual Telegram execution requires Test Chat ID to be in Allowed Telegram Chat IDs"
                 )
             manual_text = str(
-                settings.get("manual_test_message") or f"{command} Test"
+                settings.get("manual_test_message") or (f"{command} Test" if command else "Hello CLIPTORA")
             ).strip()
             if (
-                settings.get("match_mode") != "any"
+                match_mode != "any"
                 and not re.match(
                     rf"^{re.escape(command)}(?:@[A-Za-z0-9_]+)?(?:\s+.*)?$",
                     manual_text,
@@ -233,7 +235,7 @@ class TelegramTriggerNode(Node):
         if type(chat_id) is not int or chat_id not in allowed:
             raise ValueError("Telegram chat is not allowed")
         text = str(payload.get("text") or "").strip()
-        if settings.get("match_mode") == "any":
+        if match_mode == "any":
             film_name = text
         else:
             match = re.fullmatch(rf"{re.escape(command)}(?:@[A-Za-z0-9_]+)?(?:\s+(.+))?", text, flags=re.IGNORECASE | re.DOTALL)

@@ -14,6 +14,7 @@ class WorkflowVersion(Base):
     project_id: Mapped[int] = mapped_column(Integer, index=True, nullable=False)
     version: Mapped[int] = mapped_column(Integer, nullable=False)
     name: Mapped[str] = mapped_column(String(160), nullable=False)
+    action_label: Mapped[str] = mapped_column(String(160), nullable=False, default="Edited workflow")
     nodes_json: Mapped[str] = mapped_column(Text().with_variant(LONGTEXT(), "mysql"), nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=now)
     __table_args__ = (UniqueConstraint("workflow_id", "version", name="uq_workflow_version"),)

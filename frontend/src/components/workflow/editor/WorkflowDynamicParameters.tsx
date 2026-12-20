@@ -1,4 +1,3 @@
-
 import {
   useEffect,
   useState,
@@ -11,11 +10,24 @@ import {
   Trash2,
 } from 'lucide-react'
 import { WorkflowExpressionField } from './WorkflowExpressionField'
-import { getObject, titleize } from './WorkflowNodeFields'
+import { DynamicField, getObject, titleize } from './WorkflowNodeFields'
+import {
+  matchesSchemaCondition,
+  resolveDynamicSchema,
+  type DependencyCondition,
+  type DerivedValueDefinition,
+  type DynamicSchemaDefinition,
+} from './workflowSchemaEngine'
+import { resolveWorkflowWidget } from './workflowWidgetRegistry'
 
 export type DynamicParameterSchema = {
   type?: string
   title?: string
+  label?: string
+  boolean_align?: 'left' | 'right'
+  disabled?: boolean
+  readOnly?: boolean
+  allow_expression?: boolean
   widget?: string
   description?: string
   default?: unknown
@@ -26,7 +38,11 @@ export type DynamicParameterSchema = {
     label: string
   }>
   enum?: unknown[]
-  visible_if?: Record<string, unknown>
+  visible_if?: DependencyCondition
+  disabled_if?: DependencyCondition
+  value_from?: DerivedValueDefinition
+  clear_when_hidden?: boolean
+  dynamic_schema?: DynamicSchemaDefinition<DynamicParameterSchema>
   minimum?: number
   maximum?: number
   expression?: boolean
@@ -156,25 +172,7 @@ function visible(
   field: DynamicParameterSchema,
   values: Record<string, unknown>,
 ): boolean {
-  if (!field.visible_if) return true
-
-  return Object.entries(field.visible_if).every(
-    ([name, expected]) => {
-      const actual = normalizeValue(name, values[name])
-
-      const accepted = Array.isArray(expected)
-        ? expected
-        : [expected]
-
-      // Unknown expressions cannot determine conditional UI.
-      // Hide dependent fields until the value can be resolved.
-      if (isExpression(actual)) return false
-
-      return accepted.some(item =>
-        String(item) === String(actual),
-      )
-    },
-  )
+  return matchesSchemaCondition(field.visible_if, values)
 }
 
 function coerce(
@@ -206,43 +204,6 @@ function coerce(
   }
 
   return value
-}
-
-function BooleanParameter({
-  label,
-  value,
-  onChange,
-}: {
-  label: string
-  value: boolean
-  onChange: (value: boolean) => void
-}) {
-  return (
-    <div className="flex min-h-10 items-center gap-3">
-      <button
-        type="button"
-        role="switch"
-        aria-label={label}
-        aria-checked={value}
-        onClick={() => onChange(!value)}
-        className={`relative h-[26px] w-[48px] shrink-0 rounded-full transition-colors ${
-          value
-            ? 'bg-[#00c853]'
-            : 'bg-[#bdbdbd] dark:bg-[#66707e]'
-        }`}
-      >
-        <span
-          className={`absolute left-[3px] top-[3px] size-5 rounded-full bg-white shadow transition-transform ${
-            value ? 'translate-x-[22px]' : ''
-          }`}
-        />
-      </button>
-
-      <span className="text-[13px] text-[#333] dark:text-white">
-        {label}
-      </span>
-    </div>
-  )
 }
 
 function JsonParameter({
@@ -535,8 +496,9 @@ export function DynamicParameterField({
     value ?? defaultFor(schema),
   )
 
-  const label = schema.title ?? titleize(name)
+  const label = schema.title ?? schema.label ?? titleize(name)
   const options = optionItems(schema)
+  const widget = resolveWorkflowWidget(schema, effective)
 
   if (schema.widget === 'collection') {
     return (
@@ -551,8 +513,8 @@ export function DynamicParameterField({
   }
 
   if (
-    schema.type === 'object' ||
-    schema.type === 'array'
+    widget === 'object' ||
+    widget === 'array'
   ) {
     return (
       <JsonParameter
@@ -563,22 +525,17 @@ export function DynamicParameterField({
     )
   }
 
-  if (schema.type === 'boolean') {
+  if (widget === 'boolean') {
     return (
-      <BooleanParameter
-        label={label}
-        value={Boolean(effective)}
-        onChange={onChange}
-      />
+      <DynamicField name={name} schema={{ type: 'boolean', widget: schema.widget, title: label, description: schema.description, boolean_align: schema.boolean_align, disabled: schema.disabled, readOnly: schema.readOnly, allow_expression: schema.allow_expression ?? false }} value={effective} onChange={onChange} />
     )
   }
 
-  const select = options.length > 0 ||
-    schema.widget === 'select'
+  const select = widget === 'select'
 
   const fieldType = select
     ? 'select'
-    : schema.widget === 'textarea'
+    : widget === 'textarea'
       ? 'textarea'
       : schema.type === 'integer'
         ? 'integer'
@@ -668,13 +625,17 @@ export function WorkflowDynamicParameters({
 }: RendererProps) {
   const excluded = new Set([...blocked, ...exclude])
   const context = effectiveValues(schema, values)
+  const resolved = Object.entries(schema).map(([name, field]) => [
+    name,
+    resolveDynamicSchema(field, context) ?? field,
+  ] as const)
 
   return (
     <div
       className="space-y-5 pb-3"
       data-dynamic-parameters
     >
-      {Object.entries(schema)
+      {resolved
         .filter(([name, field]) =>
           !excluded.has(name) &&
           !name.startsWith('__') &&

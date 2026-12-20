@@ -17,7 +17,7 @@ const tools: { id:PreviewTool; label:string; icon:typeof Move }[] = [
   {id:'crop',label:'Crop',icon:Crop},
 ]
 
-export function EditorToolbar({onSave,project}:{onSave:()=>void;project:Project}){
+export function EditorToolbar({onSave,onOpenExport,project}:{onSave:()=>void;onOpenExport:()=>void;project:Project}){
  const undo=useEditor(s=>s.undo), redo=useEditor(s=>s.redo)
  const past=useEditor(s=>s.past), future=useEditor(s=>s.future)
  const addText=useEditor(s=>s.addTextClip), clipId=useEditor(s=>s.selectedClipId)
@@ -53,6 +53,6 @@ export function EditorToolbar({onSave,project}:{onSave:()=>void;project:Project}
    <span className="ml-auto hidden shrink-0 text-[10px] tabular-nums text-cl-muted dark:text-cl-dark-muted xl:block">{project.width}×{project.height}</span>
    <ProjectConfigActions project={project}/>
    <button onClick={onSave} title="Save" aria-label="Save project" className="shrink-0 rounded-md p-1.5 hover:bg-cl-panel-2 dark:hover:bg-cl-dark-panel-2"><Save size={17}/></button>
-   <button disabled title="FFmpeg export is not implemented" className="flex shrink-0 items-center gap-1 rounded-md bg-white dark:bg-cl-dark-panel px-2 py-1.5 text-[11px] font-bold text-gray-900 dark:text-white"><Download size={14}/><span className="hidden 2xl:inline">Export soon</span></button>
+   <button type="button" onClick={onOpenExport} title="Open export settings" aria-label="Open export settings" className="flex shrink-0 items-center gap-1 rounded-md bg-white dark:bg-cl-dark-panel px-2 py-1.5 text-[11px] font-bold text-gray-900 dark:text-white hover:bg-cl-panel-2 dark:hover:bg-cl-dark-panel-2"><Download size={14}/><span className="hidden 2xl:inline">Export</span></button>
  </div>
 }

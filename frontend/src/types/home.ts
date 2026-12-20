@@ -3,6 +3,7 @@ import type { WorkflowDefinition, WorkflowNode, WorkflowRun, WorkflowTemplate } 
 
 export type HomeTab = 'dashboard' | 'projects' | 'workflows'
 export type SortDirection = 'recent' | 'oldest' | 'name'
+export type HomeRun = Pick<WorkflowRun, 'id' | 'workflow_id' | 'state' | 'created_at'>
 
 export type ProjectSummary = Project & {
   media: MediaAsset[]
@@ -17,11 +18,11 @@ export type WorkflowSummary = WorkflowDefinition & {
   projectNames: string[]
   projectName: string
   triggerType: string
-  lastRun: WorkflowRun | null
+  lastRun: HomeRun | null
   runCount: number
 }
 
-export type ExecutionSummary = WorkflowRun & {
+export type ExecutionSummary = HomeRun & {
   projectId: number
   projectName: string
   workflowName: string

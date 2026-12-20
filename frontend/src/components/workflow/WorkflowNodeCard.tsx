@@ -1,4 +1,4 @@
-import { useContext, type CSSProperties } from 'react'
+import { useContext, useLayoutEffect, type CSSProperties } from 'react'
 import {
   Bot,
   Check,
@@ -14,6 +14,7 @@ import {
   Handle,
   Position,
   useEdges,
+  useUpdateNodeInternals,
   type Node as FlowNode,
   type NodeProps,
 } from '@xyflow/react'
@@ -286,7 +287,9 @@ function AgentSubNodeCard({
   data,
   selected,
   port,
+  hasInput,
 }: NodeProps<StudioFlowNode> & {
+  hasInput: boolean
   port: 'chat_model' | 'memory' | 'tool'
 }) {
   const portLabel =
@@ -313,6 +316,15 @@ function AgentSubNodeCard({
               : ''
           }`}
         >
+          {hasInput && (
+            <Handle
+              id="input"
+              type="target"
+              position={Position.Left}
+              className="!z-30 !size-[16px] !border-[2px] !border-[#9ca5b5] !bg-white dark:!bg-cl-dark-panel"
+              style={{ left: -9, top: '50%' }}
+            />
+          )}
           <Handle
             id="main"
             type="source"
@@ -401,7 +413,8 @@ function BrowserAccessoryNodeCard({
   data,
   selected,
   port,
-}: NodeProps<StudioFlowNode> & { port: string }) {
+  hasInput,
+}: NodeProps<StudioFlowNode> & { port: string; hasInput: boolean }) {
   const portLabel = port.replace('browser-', '').replace(/^./, value => value.toUpperCase())
   const displayLabel = port === 'browser-tabs'
     ? 'Browser Tabs'
@@ -419,6 +432,15 @@ function BrowserAccessoryNodeCard({
   return (
     <div className="group/browser-accessory relative flex w-[190px] cursor-grab select-none flex-col items-center overflow-visible text-center active:cursor-grabbing">
       <div className={`relative grid size-[116px] place-items-center rounded-full border-[2px] bg-white shadow-[0_3px_10px_rgba(40,52,73,0.08)] dark:bg-cl-dark-panel ${border} ${selected ? 'ring-[6px] ring-violet-200/70 dark:ring-violet-900/50' : ''}`}>
+        {hasInput && (
+          <Handle
+            id="input"
+            type="target"
+            position={Position.Left}
+            className="!z-30 !size-[16px] !border-[2px] !border-[#9ca5b5] !bg-white dark:!bg-cl-dark-panel"
+            style={{ left: -9, top: '50%' }}
+          />
+        )}
         <Handle
           id="main"
           type="source"
@@ -456,17 +478,25 @@ function StudioNodeCard(props: NodeProps<StudioFlowNode>) {
   )
 
   const attachedPort = attachedEdge?.targetHandle
+  const hasInput = edges.some(edge =>
+    edge.target === id && (edge.targetHandle == null || edge.targetHandle === 'input'),
+  )
+  const updateNodeInternals = useUpdateNodeInternals()
+
+  useLayoutEffect(() => {
+    updateNodeInternals(id)
+  }, [id, data.nodeType, attachedPort, hasInput, updateNodeInternals])
 
   if (
     attachedPort === 'chat_model' ||
     attachedPort === 'memory' ||
     attachedPort === 'tool'
   ) {
-    return <AgentSubNodeCard {...props} port={attachedPort} />
+    return <AgentSubNodeCard {...props} port={attachedPort} hasInput={hasInput} />
   }
 
   if (attachedPort && browserAccessoryPorts.has(attachedPort)) {
-    return <BrowserAccessoryNodeCard {...props} port={attachedPort} />
+    return <BrowserAccessoryNodeCard {...props} port={attachedPort} hasInput={hasInput} />
   }
 
   const CustomCard = getNodeUI(data.nodeType)?.Card

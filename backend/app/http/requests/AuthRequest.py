@@ -1,11 +1,11 @@
 from __future__ import annotations
-from datetime import datetime
-from typing import Any, Literal
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, Field, model_validator
+
+from .UserRequest import DisplayName
 
 
 class RegisterIn(BaseModel):
-    display_name: str = Field(min_length=2,max_length=120)
+    display_name: DisplayName
     email: str = Field(min_length=3,max_length=255)
     password: str = Field(min_length=10,max_length=128)
     password_confirmation: str
@@ -20,10 +20,10 @@ class LoginIn(BaseModel):
     password: str
 
 class ForgotIn(BaseModel):
-    email: str
+    email: str = Field(min_length=3, max_length=255)
 
 class ResetIn(BaseModel):
-    token: str
+    token: str = Field(min_length=1, max_length=128)
     password: str = Field(min_length=10,max_length=128)
     password_confirmation: str
     @model_validator(mode='after')

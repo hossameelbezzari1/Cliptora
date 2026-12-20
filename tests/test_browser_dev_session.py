@@ -15,6 +15,7 @@ from app.workflows.nodes.browser.Pickle import load_data, save_data
 
 def session_stub() -> BrowserDevSession:
     session = object.__new__(BrowserDevSession)
+    session.session_id = 'test-session'
     session.timeout_ms = 5000
     session.allowed_hosts = ['example.com']
     session.download_dir = Path('.')
@@ -46,6 +47,7 @@ class BrowserDevSessionTests(unittest.TestCase):
     def test_fill_command_uses_existing_page_and_records_success(self):
         session = session_stub()
         page = MagicMock()
+        page.is_closed.return_value = False
         page.url = 'https://example.com/studio'
         page.title.return_value = 'Studio'
         locator = page.locator.return_value

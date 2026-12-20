@@ -28,6 +28,10 @@ export type WorkflowNodeOutputProps = {
   mediaUrl?: string
   projectId?: number
   runId?: number
+  node?: WorkflowNode
+  working?: boolean
+  onSettingChange?: (key: string, value: unknown) => void
+  onRegenerate?: () => Promise<void>
 }
 
 export type WorkflowNodeUI = {

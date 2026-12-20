@@ -10,6 +10,7 @@ from .MediaAsset import MediaAsset
 from .UserLibraryItem import UserLibraryItem
 from .WorkflowDefinition import WorkflowDefinition
 from .WorkflowProjectLink import WorkflowProjectLink
+from .WorkflowFormDraft import WorkflowFormDraft
 from .WorkflowSource import WorkflowSource
 from .WorkflowRun import WorkflowRun
 from .WorkflowVersion import WorkflowVersion
@@ -26,4 +27,12 @@ from .BrowserAuditLog import BrowserAuditLog
 from .TelegramExecution import (
     TelegramExecutionSubscription,
     TelegramConversationSession,
+)
+from .TelegramAssistant import (
+    TelegramActivityLog,
+    TelegramBotCommand,
+    TelegramBotPermission,
+    TelegramBotProfile,
+    TelegramMessageTemplate,
+    TelegramMenu,
 )

@@ -2,8 +2,6 @@
 import {
   ArrowRight,
   FolderKanban,
-  Plus,
-  Upload,
   Workflow,
 } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
@@ -15,6 +13,7 @@ import type {
   HomeTab,
 } from '../../../types/home'
 import { fileUrl } from '../../../lib/api'
+import { RunStatus } from '../RunStatus'
 import { StatsCards } from './StatsCards'
 import { RecentExecutions } from './RecentExecutions'
 
@@ -25,18 +24,20 @@ type Props = {
   executions: ExecutionSummary[]
   loading: boolean
   onTab: (tab: HomeTab) => void
+  searching: boolean
+  onExecutions: () => void
   onNewProject: () => void
   onNewWorkflow: () => void
 }
 
 const sectionClass =
-  'h-fit min-h-0 self-start rounded-2xl border border-slate-200 bg-white p-5 dark:border-white/8 dark:bg-white/[.035]'
+  'min-w-0 rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 dark:border-white/8 dark:bg-white/[.035]'
 
 export function DashboardTab(props: Props) {
   const navigate = useNavigate()
 
   return (
-    <div className="grid auto-rows-min items-start gap-5">
+    <div className="grid min-w-0 grid-cols-1 gap-5">
 
       {/* Statistics */}
       <div className="min-w-0 self-start">
@@ -47,7 +48,7 @@ export function DashboardTab(props: Props) {
       </div>
 
       {/* Dashboard Sections */}
-      <div className="grid auto-rows-min items-start gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_22rem]">
+      <div className="grid min-w-0 grid-cols-1 gap-4 md:grid-cols-2 2xl:grid-cols-3">
 
         {/* Recent Projects */}
         <section className={sectionClass}>
@@ -107,6 +108,8 @@ export function DashboardTab(props: Props) {
                 </button>
               ))}
             </div>
+          ) : props.searching ? (
+            <NoMatch label="projects" />
           ) : (
             <Empty
               text="Create your first project"
@@ -153,12 +156,12 @@ export function DashboardTab(props: Props) {
                     </span>
                   </span>
 
-                  <span className="shrink-0 rounded-full bg-emerald-50 px-2 py-1 text-[10px] font-bold text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300">
-                    {workflow.lastRun?.state ?? 'Ready'}
-                  </span>
+                  <RunStatus state={workflow.lastRun?.state} />
                 </button>
               ))}
             </div>
+          ) : props.searching ? (
+            <NoMatch label="workflows" />
           ) : (
             <Empty
               text="Build your first workflow"
@@ -168,63 +171,23 @@ export function DashboardTab(props: Props) {
         </section>
 
         {/* Recent Executions */}
-        <div className="h-fit min-h-0 min-w-0 self-start">
+        <div className="min-w-0 md:col-span-2 2xl:col-span-1">
           <RecentExecutions
             executions={props.executions}
+            searching={props.searching}
+            onView={props.onExecutions}
             loading={props.loading}
           />
         </div>
 
       </div>
 
-      {/* Call to Action */}
-      <section className="grid h-fit auto-rows-min items-start gap-4 self-start rounded-2xl border border-violet-200 bg-violet-50 p-5 dark:border-violet-500/20 dark:bg-violet-500/8 md:grid-cols-[minmax(0,1fr)_auto]">
-
-        <div className="min-w-0">
-          <h2 className="font-display text-xl font-extrabold">
-            Turn ideas into videos with Workflows
-          </h2>
-
-          <p className="mt-1 max-w-2xl text-sm text-slate-600 dark:text-slate-300">
-            Automate analysis, editing, narration, audio and
-            export while keeping every workflow connected
-            to real project data.
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={props.onNewProject}
-            className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-violet-300 bg-white px-4 text-sm font-bold text-violet-700 dark:border-violet-500/30 dark:bg-white/5 dark:text-violet-200"
-          >
-            <Plus size={17} />
-            New project
-          </button>
-
-          <button
-            type="button"
-            onClick={props.onNewWorkflow}
-            className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-violet-600 px-4 text-sm font-bold text-white hover:bg-violet-700"
-          >
-            <Workflow size={17} />
-            Create workflow
-          </button>
-
-          <button
-            type="button"
-            onClick={() => props.onTab('projects')}
-            className="inline-flex min-h-11 items-center gap-2 rounded-xl px-3 text-sm font-bold text-slate-600 dark:text-slate-300"
-          >
-            <Upload size={17} />
-            Import media
-          </button>
-        </div>
-
-      </section>
-
     </div>
   )
+}
+
+function NoMatch({ label }: { label: string }) {
+  return <p className="py-8 text-center text-sm text-slate-600 dark:text-slate-400">No matching {label}</p>
 }
 
 function SectionTitle({
@@ -235,7 +198,7 @@ function SectionTitle({
   onView: () => void
 }) {
   return (
-    <div className="mb-2 flex items-center justify-between">
+    <div className="mb-2 flex flex-wrap items-center justify-between gap-1">
       <h2 className="font-display text-base font-extrabold">
         {title}
       </h2>
@@ -243,7 +206,8 @@ function SectionTitle({
       <button
         type="button"
         onClick={onView}
-        className="flex items-center gap-1 text-xs font-bold text-violet-600 dark:text-violet-300"
+        aria-label={`View all ${title.toLowerCase()}`}
+        className="flex items-center gap-1 text-xs font-bold text-violet-700 dark:text-violet-300"
       >
         View all
         <ArrowRight size={14} />

@@ -20,7 +20,7 @@ import shutil
 import subprocess
 import tempfile
 import time
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 from typing import Any, Callable
 
@@ -29,8 +29,10 @@ from app.workflows.storage.MediaStorage import run_media_dir
 from app.workflows.engine.InputResolver import resolve_input_path
 from app.workflows.engine.ItemExecution import LiveItemTracker
 from app.workflows.nodes.video.VideoRemix import _manifest as _validated_clip_manifest
+from app.workflows.utils.AudioTiming import audio_duration
+from app.helpers import Media as media
 
-DEFAULT_VOICE = "ar-MA-JamalNeural"
+DEFAULT_VOICE = "ar-BH-AliNeural"
 MAX_MANAGED_CHARACTERS = 200_000
 MAX_PARTS = 240
 MAX_BATCH_ITEMS = 20
@@ -353,29 +355,16 @@ def _split_text(text: str, maximum: int, mode: str, enabled: bool) -> list[str]:
 
 def _duration(path: Path) -> float | None:
     try:
-        result = subprocess.run(
-            ["ffprobe", "-v", "error", "-show_entries", "format=duration",
-             "-of", "default=noprint_wrappers=1:nokey=1", str(path)],
-            capture_output=True, text=True, timeout=20, check=True,
-        )
-        value = float(result.stdout.strip())
-        return round(value, 4) if math.isfinite(value) and value > 0 else None
-    except (OSError, subprocess.SubprocessError, ValueError):
+        return round(audio_duration(path), 4)
+    except (OSError, RuntimeError, ValueError):
         return None
 
 
 def _ffmpeg(arguments: list[str], *, timeout: int = 900, cwd: Path | None = None) -> None:
-    try:
-        result = subprocess.run(
-            ["ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error", "-y", *arguments],
-            cwd=cwd, text=True, capture_output=True, timeout=timeout, check=False,
-        )
-    except FileNotFoundError as exc:
-        raise RuntimeError("FFmpeg must be installed and available in PATH for this audio option") from exc
-    except subprocess.TimeoutExpired as exc:
-        raise RuntimeError("FFmpeg audio processing timed out") from exc
-    if result.returncode:
-        raise RuntimeError("FFmpeg audio processing failed: " + result.stderr[-1100:])
+    media.tool(
+        "ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error", "-y",
+        *arguments, timeout=timeout, cwd=cwd,
+    )
 
 
 def _subtitle_time(seconds: float, *, vtt: bool) -> str:
@@ -561,6 +550,922 @@ def _atempo_filter(speedup: float) -> str:
         remaining /= 2.0
     filters.append(f"atempo={remaining:.8f}")
     return ",".join(filters)
+
+
+_EDGE_VOICE_PATTERN = re.compile(
+    r"[a-z]{2,3}-[A-Za-z]{2,4}-[A-Za-z0-9]+Neural"
+)
+
+
+def _directed_input(outputs: dict[str, Any], input_path: str) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    """Resolve Voice Director output without changing narration text."""
+    raw: Any = None
+    if input_path:
+        raw = resolve_input_path(outputs, input_path)
+    else:
+        for candidate in reversed(list(outputs.values())):
+            if isinstance(candidate, dict) and isinstance(candidate.get("directed_narration"), list):
+                raw = candidate
+                break
+            if isinstance(candidate, list):
+                raw = candidate
+                break
+    if raw is None:
+        raise ValueError(
+            "Dynamic and Hybrid modes require directed narration from AI Voice Director"
+        )
+    envelope = raw if isinstance(raw, dict) else {}
+    rows = raw.get("directed_narration") if isinstance(raw, dict) else raw
+    if not isinstance(rows, list) and isinstance(raw, dict):
+        for key in ("segments", "items", "data"):
+            if isinstance(raw.get(key), list):
+                rows = raw[key]
+                break
+    if not isinstance(rows, list) or not rows:
+        raise ValueError("Directed narration must contain a non-empty segment list")
+    if len(rows) > MAX_PARTS:
+        raise ValueError(f"Directed narration supports at most {MAX_PARTS} segments")
+
+    result: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    for index, row in enumerate(rows, 1):
+        if not isinstance(row, dict):
+            raise ValueError(f"Directed narration segment {index} must be an object")
+        identifier = str(row.get("segment_id") or row.get("id") or "").strip()
+        if not identifier:
+            raise ValueError(f"Directed narration segment {index} has no segment_id")
+        if identifier in seen:
+            raise ValueError(f"Duplicate directed narration segment_id: {identifier}")
+        seen.add(identifier)
+        text = row.get("original_text", row.get("text"))
+        if not isinstance(text, str) or not text.strip():
+            raise ValueError(f"Directed narration segment {identifier} has no text")
+        # Voice Director promises these are identical. Refuse modified AI text when
+        # both fields exist instead of silently synthesizing a rewrite.
+        if isinstance(row.get("original_text"), str) and isinstance(row.get("text"), str):
+            if row["original_text"] != row["text"]:
+                raise ValueError(
+                    f"Directed narration segment {identifier} changed the original text"
+                )
+        result.append(dict(row, segment_id=identifier, text=text, original_text=text))
+    return result, envelope
+
+
+def _directive_number(value: Any, suffix: str) -> float | None:
+    if isinstance(value, bool) or value is None:
+        return None
+    if isinstance(value, (int, float)):
+        number = float(value)
+        return number if math.isfinite(number) else None
+    match = re.fullmatch(
+        rf"\s*([+-]?(?:\d+(?:\.\d*)?|\.\d+))\s*{re.escape(suffix)}\s*",
+        str(value), re.IGNORECASE,
+    )
+    if not match:
+        return None
+    number = float(match.group(1))
+    return number if math.isfinite(number) else None
+
+
+def _finite_optional(value: Any) -> float | None:
+    if isinstance(value, bool) or value is None:
+        return None
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return None
+    return number if math.isfinite(number) else None
+
+
+def _clamp_int(value: float, low: int, high: int) -> tuple[int, bool]:
+    rounded = int(round(value))
+    clamped = max(low, min(high, rounded))
+    return clamped, clamped != rounded
+
+
+def _directed_parameters(
+    row: dict[str, Any], cfg: dict[str, Any], mode: str,
+    base_voice: str, base_rate: int, base_pitch: int, base_volume: int,
+) -> dict[str, Any]:
+    warnings: list[str] = []
+    raw_rate = _directive_number(row.get("rate_percent"), "%")
+    if raw_rate is None:
+        raw_rate = _directive_number(row.get("rate"), "%")
+    if raw_rate is None and (row.get("rate_percent") is not None or row.get("rate") is not None):
+        warnings.append("Invalid segment rate; configured rate was used")
+    raw_pitch = _directive_number(row.get("pitch_hz"), "Hz")
+    if raw_pitch is None:
+        raw_pitch = _directive_number(row.get("pitch_directive", row.get("pitch")), "Hz")
+    if raw_pitch is None and any(row.get(key) is not None for key in ("pitch_hz", "pitch_directive", "pitch")):
+        warnings.append("Invalid segment pitch; configured pitch was used")
+    raw_volume = _directive_number(row.get("volume_percent"), "%")
+    if raw_volume is None:
+        raw_volume = _directive_number(
+            row.get("volume_directive", row.get("volume_adjustment", row.get("volume"))), "%"
+        )
+    if raw_volume is None and any(
+        row.get(key) is not None
+        for key in ("volume_percent", "volume_directive", "volume_adjustment", "volume")
+    ):
+        warnings.append("Invalid segment volume; configured volume was used")
+
+    rate_value = base_rate if raw_rate is None else raw_rate + (base_rate if mode == "hybrid" else 0)
+    pitch_value = base_pitch if raw_pitch is None else raw_pitch + (base_pitch if mode == "hybrid" else 0)
+    volume_value = base_volume if raw_volume is None else raw_volume + (base_volume if mode == "hybrid" else 100)
+    rate, rate_clamped = _clamp_int(rate_value, -100, 100)
+    pitch, pitch_clamped = _clamp_int(pitch_value, -100, 100)
+    volume, volume_clamped = _clamp_int(volume_value, 0, 200)
+    if rate_clamped:
+        warnings.append("Rate was clamped to Edge-TTS safe limits")
+    if pitch_clamped:
+        warnings.append("Pitch was clamped to Edge-TTS safe limits")
+    if volume_clamped:
+        warnings.append("Volume was clamped to Edge-TTS safe limits")
+
+    voice = str(row.get("voice") or base_voice).strip()
+    if not _EDGE_VOICE_PATTERN.fullmatch(voice):
+        warnings.append("Invalid segment voice; configured voice was used")
+        voice = base_voice
+    max_pause = _integer(cfg.get("maximum_pause_duration_ms", 5000), "Maximum Pause", 0, 30000)
+    before_raw = _finite_optional(row.get("pause_before_ms"))
+    after_raw = _finite_optional(row.get("pause_after_ms"))
+    pause_before, before_clamped = _clamp_int(before_raw or 0, 0, max_pause)
+    pause_after, after_clamped = _clamp_int(after_raw or 0, 0, max_pause)
+    if before_clamped or after_clamped:
+        warnings.append("Pause duration was clamped to the configured maximum")
+    target_duration = _finite_optional(row.get("target_duration"))
+    if target_duration is None:
+        start, end = _finite_optional(row.get("start")), _finite_optional(row.get("end"))
+        if start is not None and end is not None and end > start:
+            target_duration = end - start
+    if target_duration is not None and target_duration <= 0:
+        warnings.append("Invalid target duration was ignored")
+        target_duration = None
+    return {
+        "voice": voice, "rate": rate, "pitch": pitch, "volume": volume,
+        "pause_before_ms": pause_before, "pause_after_ms": pause_after,
+        "target_duration": round(target_duration, 4) if target_duration is not None else None,
+        "validation_warnings": warnings,
+    }
+
+
+def _edge_engine_version() -> str:
+    try:
+        from importlib.metadata import version
+        return version("edge-tts")
+    except Exception:
+        return "unknown"
+
+
+def _directed_fingerprint(row: dict[str, Any], params: dict[str, Any], cfg: dict[str, Any]) -> str:
+    payload = {
+        "version": 2, "engine": "edge-tts", "engine_version": _edge_engine_version(),
+        "text": row["text"], "voice": params["voice"], "rate": params["rate"],
+        "pitch": params["pitch"], "volume": params["volume"],
+        "pause_before_ms": params["pause_before_ms"],
+        "pause_after_ms": params["pause_after_ms"],
+        "original_requested_pause_before_ms": params.get("original_requested_pause_before_ms"),
+        "original_requested_pause_after_ms": params.get("original_requested_pause_after_ms"),
+        "target_duration": params["target_duration"],
+        "fit_to_target_duration": _flag(cfg.get("fit_to_target_duration"), True),
+        "max_target_speedup": float(cfg.get("max_target_speedup", 2.0)),
+        "boundary": "WordBoundary",
+        "connect_timeout": int(cfg.get("connect_timeout", 10)),
+        "receive_timeout": int(cfg.get("receive_timeout", 60)),
+        "synchronization_mode": str(cfg.get("synchronization_mode") or "adaptive_fit"),
+        "reduce_optional_pauses": _flag(cfg.get("reduce_optional_pauses"), True),
+        "allow_rate_regeneration": _flag(cfg.get("allow_rate_regeneration"), True),
+        "maximum_rate_adjustment_percent": int(cfg.get("maximum_rate_adjustment_percent", 12)),
+        "maximum_tempo_adjustment": float(cfg.get("maximum_tempo_adjustment", 1.15)),
+        "click_fade_ms": int(cfg.get("click_fade_ms", 5)),
+    }
+    return hashlib.sha256(
+        json.dumps(payload, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    ).hexdigest()
+
+
+def _read_directed_cache(path: Path, metadata: Path, fingerprint: str) -> dict[str, Any] | None:
+    try:
+        if path.is_symlink() or metadata.is_symlink() or not path.is_file() or not metadata.is_file():
+            return None
+        info = json.loads(metadata.read_text(encoding="utf-8"))
+        if info.get("fingerprint") != fingerprint or info.get("bytes") != path.stat().st_size:
+            return None
+        if info.get("sha256") != _file_digest(path):
+            return None
+        duration = _duration(path)
+        if duration is None:
+            return None
+        return dict(info, duration=duration)
+    except (OSError, ValueError, TypeError):
+        return None
+
+
+def _atomic_copy(source: Path, target: Path) -> None:
+    target.parent.mkdir(parents=True, exist_ok=True)
+    temporary = target.with_name(f".{target.name}.{uuid.uuid4().hex}.tmp")
+    try:
+        shutil.copyfile(source, temporary)
+        os.replace(temporary, target)
+    finally:
+        temporary.unlink(missing_ok=True)
+
+
+def _publish_directed_mp3(
+    raw: Path, target: Path, *, pause_before_ms: int, pause_after_ms: int,
+    target_duration: float | None, fit_to_target: bool, max_speedup: float,
+) -> tuple[float, float, float]:
+    """Add pauses and optionally fit speech without ever truncating narration."""
+    speech_duration = _duration(raw)
+    if speech_duration is None:
+        raise RuntimeError("Edge TTS produced unreadable segment audio")
+    with tempfile.TemporaryDirectory(prefix=".edge_directed_publish_", dir=target.parent) as folder:
+        tempdir = Path(folder)
+        processed = raw
+        speedup = 1.0
+        available = None
+        if target_duration is not None:
+            available = target_duration - (pause_before_ms + pause_after_ms) / 1000
+            if fit_to_target and available <= 0:
+                raise ValueError(
+                    "Segment pauses consume the complete target duration; reduce pauses or extend timing"
+                )
+        if fit_to_target and available is not None and available > 0 and speech_duration > available + 0.08:
+            required = speech_duration / available
+            if required > max_speedup + 1e-8:
+                raise ValueError(
+                    f"Segment needs {required:.2f}x speed to meet target duration; "
+                    f"configured maximum is {max_speedup:.2f}x"
+                )
+            speedup = min(max_speedup, required * 1.01)
+            processed = tempdir / "fitted.mp3"
+            _ffmpeg(["-i", str(raw), "-vn", "-af", _atempo_filter(speedup),
+                     "-codec:a", "libmp3lame", "-b:a", "128k", str(processed)], timeout=120)
+
+        if pause_before_ms or pause_after_ms:
+            padded = tempdir / "padded.mp3"
+            filters = f"adelay={pause_before_ms}:all=1,apad=pad_dur={pause_after_ms / 1000:.3f}"
+            _ffmpeg(["-i", str(processed), "-vn", "-af", filters,
+                     "-codec:a", "libmp3lame", "-b:a", "128k", str(padded)], timeout=120)
+            processed = padded
+        final_duration = _duration(processed)
+        if final_duration is None:
+            raise RuntimeError("Processed Edge TTS segment is unreadable")
+        if fit_to_target and target_duration is not None and final_duration > target_duration + 0.12:
+            raise ValueError(
+                f"Processed segment is {final_duration:.2f}s but target duration is {target_duration:.2f}s"
+            )
+        _atomic_copy(processed, target)
+    return final_duration, speech_duration, speedup
+
+
+def _directed_sync_plan(
+    *, mode: str, speech_duration: float, target_duration: float | None,
+    pause_before_ms: int, pause_after_ms: int, current_rate: int,
+    reduce_optional_pauses: bool, allow_rate_regeneration: bool,
+    maximum_rate_adjustment: int, maximum_tempo: float,
+) -> dict[str, Any]:
+    """Plan bounded synchronization without ever truncating speech."""
+    if mode not in {"strict_timeline", "adaptive_fit", "natural_narration", "audio_first"}:
+        raise ValueError(f"Unsupported synchronization mode: {mode}")
+    if not math.isfinite(speech_duration) or speech_duration <= 0:
+        raise ValueError("Generated speech duration must be positive")
+    before = max(0, int(pause_before_ms))
+    after = max(0, int(pause_after_ms))
+    requested_before, requested_after = before, after
+    fit_timeline = mode in {"strict_timeline", "adaptive_fit"} and target_duration is not None
+    tempo = 1.0
+    rate_adjustment = 0
+    actions: list[str] = []
+
+    if fit_timeline:
+        assert target_duration is not None
+        if not math.isfinite(target_duration) or target_duration <= 0:
+            raise ValueError("Target duration must be positive")
+        overflow = speech_duration + (before + after) / 1000 - target_duration
+        if overflow > 0 and reduce_optional_pauses:
+            removable_ms = min(before + after, int(math.ceil(overflow * 1000)))
+            take_after = min(after, removable_ms)
+            after -= take_after
+            removable_ms -= take_after
+            before -= min(before, removable_ms)
+            if before != requested_before or after != requested_after:
+                actions.append("optional_pauses_reduced")
+
+        speech_space = target_duration - (before + after) / 1000
+        required = math.inf if speech_space <= 0 else speech_duration / speech_space
+        if required > 1.001 and allow_rate_regeneration and current_rate < 100:
+            current_factor = max(0.05, 1 + current_rate / 100)
+            desired_rate = int(math.ceil((current_factor * required - 1) * 100))
+            rate_adjustment = max(
+                0, min(maximum_rate_adjustment, 100 - current_rate, desired_rate - current_rate)
+            )
+            if rate_adjustment:
+                actions.append("edge_rate_regeneration_requested")
+        if required > 1.001 and not rate_adjustment:
+            tempo = min(required, maximum_tempo)
+            if tempo > 1.001:
+                actions.append("bounded_ffmpeg_tempo")
+    expected = speech_duration / tempo + (before + after) / 1000
+    conflict = bool(fit_timeline and target_duration is not None and expected > target_duration + 0.12)
+    if conflict:
+        actions.append("unresolved_timing_conflict")
+    difference = None if target_duration is None else expected - target_duration
+    return {
+        "mode": mode,
+        "requested_pause_before_ms": requested_before,
+        "requested_pause_after_ms": requested_after,
+        "applied_pause_before_ms": before,
+        "applied_pause_after_ms": after,
+        "generated_speech_duration": round(speech_duration, 4),
+        "target_duration": round(target_duration, 4) if target_duration is not None else None,
+        "available_timeline_space": round(target_duration, 4) if target_duration is not None else None,
+        "edge_rate_adjustment_percent": rate_adjustment,
+        "ffmpeg_tempo": round(tempo, 6),
+        "expected_final_duration": round(expected, 4),
+        "timing_difference": round(difference, 4) if difference is not None else None,
+        "conflict": conflict,
+        "actions": actions,
+    }
+
+
+def _process_directed_mp3(
+    raw: Path, target: Path, *, plan: dict[str, Any], click_fade_ms: int,
+) -> dict[str, Any]:
+    """Apply bounded tempo, click prevention and exact requested silence."""
+    speech_duration = _duration(raw)
+    if speech_duration is None:
+        raise RuntimeError("Edge TTS produced unreadable segment audio")
+    tempo = float(plan["ffmpeg_tempo"])
+    processed_speech = speech_duration / tempo
+    fade_seconds = min(max(0, click_fade_ms) / 1000, processed_speech / 4)
+    filters: list[str] = []
+    if tempo > 1.001:
+        filters.append(_atempo_filter(tempo))
+    if fade_seconds > 0:
+        filters.extend([
+            f"afade=t=in:st=0:d={fade_seconds:.6f}",
+            f"afade=t=out:st={max(0, processed_speech - fade_seconds):.6f}:d={fade_seconds:.6f}",
+        ])
+    # A limiter only catches unsafe peaks; it does not flatten emotional dynamics.
+    filters.append("alimiter=limit=0.95:level=false")
+    before = int(plan["applied_pause_before_ms"])
+    after = int(plan["applied_pause_after_ms"])
+    if before:
+        filters.append(f"adelay={before}:all=1")
+    if after:
+        filters.append(f"apad=pad_dur={after / 1000:.6f}")
+    with tempfile.TemporaryDirectory(prefix=".edge_cinematic_", dir=target.parent) as folder:
+        candidate = Path(folder) / "processed.mp3"
+        _ffmpeg([
+            "-i", str(raw), "-vn", "-af", ",".join(filters),
+            "-ar", "24000", "-ac", "1", "-codec:a", "libmp3lame",
+            "-b:a", "128k", str(candidate),
+        ], timeout=180)
+        duration = _duration(candidate)
+        if duration is None:
+            raise RuntimeError("Processed Edge TTS segment is unreadable")
+        _atomic_copy(candidate, target)
+    result = dict(plan)
+    result.update({
+        "generated_speech_duration": round(speech_duration, 4),
+        "final_processed_duration": round(duration, 4),
+        "timing_difference": (
+            round(duration - float(plan["target_duration"]), 4)
+            if plan.get("target_duration") is not None else None
+        ),
+        "click_fade_ms": click_fade_ms,
+        "clipping_prevention": "peak_limiter_0.95",
+    })
+    if plan.get("target_duration") is not None and duration > float(plan["target_duration"]) + 0.12:
+        result["conflict"] = True
+        if "unresolved_timing_conflict" not in result["actions"]:
+            result["actions"].append("unresolved_timing_conflict")
+    return result
+
+
+def _merge_directed_audio(
+    segments: list[dict[str, Any]], target: Path, *, normalize: bool,
+    target_lufs: float, true_peak_db: float,
+) -> float:
+    """Mix timeline-positioned segments; gaps decode as real digital silence."""
+    if not segments:
+        raise ValueError("No directed audio segments to merge")
+    arguments: list[str] = []
+    filters: list[str] = []
+    labels: list[str] = []
+    for index, segment in enumerate(segments):
+        arguments.extend(["-i", str(segment["path"])])
+        delay = max(0, int(round(float(segment["merged_start"]) * 1000)))
+        label = f"a{index}"
+        filters.append(
+            f"[{index}:a]aresample=24000,adelay={delay}:all=1[{label}]"
+        )
+        labels.append(f"[{label}]")
+    chain = (
+        "".join(labels)
+        + f"amix=inputs={len(labels)}:duration=longest:normalize=0:dropout_transition=0"
+    )
+    if normalize:
+        chain += f",loudnorm=I={target_lufs:.2f}:LRA=11:TP={true_peak_db:.2f}"
+    chain += ",alimiter=limit=0.95:level=false[out]"
+    filters.append(chain)
+    with tempfile.TemporaryDirectory(prefix=".edge_merge_", dir=target.parent) as folder:
+        candidate = Path(folder) / "merged.mp3"
+        _ffmpeg([
+            *arguments, "-filter_complex", ";".join(filters), "-map", "[out]",
+            "-ar", "24000", "-ac", "1", "-codec:a", "libmp3lame",
+            "-b:a", "160k", str(candidate),
+        ], timeout=1800)
+        duration = _duration(candidate)
+        if duration is None:
+            raise RuntimeError("Merged cinematic narration is unreadable")
+        _atomic_copy(candidate, target)
+    return duration
+
+
+def _execute_directed_tts(
+    node: dict[str, Any], outputs: dict[str, Any], workdir: Path, mode: str,
+) -> dict[str, Any]:
+    cfg = node.get("settings") or {}
+    rows, envelope = _directed_input(outputs, str(cfg.get("directed_input_path") or "").strip())
+    provider = re.sub(r"[^a-z0-9]", "", str(envelope.get("target_tts_provider") or "auto").lower())
+    if _flag(cfg.get("validate_provider_capabilities"), True) and provider not in {
+        "", "auto", "edge", "edgetts", "microsoftedge", "microsoftedgetts",
+    }:
+        raise ValueError(
+            f"Directed narration targets {envelope.get('target_tts_provider')}; select Edge-TTS in AI Voice Director"
+        )
+
+    base_voice = _resolve_voice(cfg)
+    profile = _choice(cfg, "voice_profile", set(VOICE_PROFILES), "custom")
+    if VOICE_PROFILES[profile] is None:
+        base_rate = _integer(cfg.get("rate", 0), "Speed", -100, 100)
+        base_pitch = _integer(cfg.get("pitch", 0), "Pitch", -100, 100)
+        base_volume = _integer(cfg.get("volume", 100), "Volume", 0, 200)
+    else:
+        base_rate, base_pitch, base_volume = VOICE_PROFILES[profile]
+    concurrency = _integer(cfg.get("directed_concurrency", 3), "Directed Concurrency", 1, 8)
+    connect_timeout = _integer(cfg.get("connect_timeout", 10), "Connect Timeout", 3, 120)
+    receive_timeout = _integer(cfg.get("receive_timeout", 60), "Receive Timeout", 10, 240)
+    retry_enabled = _flag(cfg.get("retry_on_fail"), True)
+    retries = _integer(cfg.get("retry_limit_tts", 2), "Retries", 0, 5) if retry_enabled else 0
+    retry_delay = _integer(cfg.get("retry_delay_seconds", 2), "Retry Delay", 0, 30)
+    wait_for_connection = _flag(cfg.get("wait_for_connection"), False)
+    use_cache = _flag(cfg.get("cache_generated_audio"), True)
+    legacy_sync_default = (
+        "adaptive_fit" if _flag(cfg.get("fit_to_target_duration"), True)
+        else "natural_narration"
+    )
+    sync_mode = _choice(
+        cfg, "synchronization_mode",
+        {"strict_timeline", "adaptive_fit", "natural_narration", "audio_first"},
+        legacy_sync_default,
+    )
+    reduce_pauses = _flag(cfg.get("reduce_optional_pauses"), True)
+    allow_rate_regeneration = _flag(cfg.get("allow_rate_regeneration"), True)
+    maximum_rate_adjustment = _integer(
+        cfg.get("maximum_rate_adjustment_percent", 12), "Maximum Rate Adjustment", 0, 30
+    )
+    maximum_tempo = float(cfg.get("maximum_tempo_adjustment", 1.15))
+    if not math.isfinite(maximum_tempo) or not 1 <= maximum_tempo <= 2:
+        raise ValueError("Maximum Tempo Adjustment must be between 1x and 2x")
+    click_fade_ms = _integer(cfg.get("click_fade_ms", 5), "Click Fade", 0, 50)
+    merge_audio = _flag(cfg.get("merge_directed_audio"), True)
+    normalize_merged = _flag(cfg.get("normalize_merged_audio"), True)
+    target_lufs = float(cfg.get("target_loudness_lufs", -16.0))
+    true_peak_db = float(cfg.get("true_peak_db", -1.5))
+    if not math.isfinite(target_lufs) or not -24 <= target_lufs <= -10:
+        raise ValueError("Target Loudness must be between -24 and -10 LUFS")
+    if not math.isfinite(true_peak_db) or not -3 <= true_peak_db <= -0.1:
+        raise ValueError("True Peak must be between -3 and -0.1 dBTP")
+    crossfade_enabled = _flag(cfg.get("subtle_crossfades"), False)
+    crossfade_ms = _integer(cfg.get("crossfade_duration_ms", 20), "Crossfade", 0, 100)
+    fail_on_conflict = _flag(cfg.get("fail_on_timing_conflict"), False)
+    if sum(len(row["text"]) for row in rows) > MAX_MANAGED_CHARACTERS:
+        raise ValueError("Directed narration exceeds the 200,000-character safety limit")
+
+    callback = node.get("_progress_callback")
+    cancelled = node.get("_cancelled_callback")
+    node_id = _safe_name(node.get("id"), "edge_tts", 48)
+    output_dir = run_media_dir(workdir) / "audio"
+    output_dir.mkdir(parents=True, exist_ok=True)
+    segment_dir = output_dir / "voiceovers"
+    segment_dir.mkdir(parents=True, exist_ok=True)
+    workspace = Path(workdir).resolve()
+    cache_root = (
+        workspace.parent.parent / ".edge_tts_segment_cache"
+        if workspace.parent.name.lower() == "runs"
+        else workspace.parent / ".edge_tts_segment_cache"
+    )
+    if use_cache:
+        cache_root.mkdir(parents=True, exist_ok=True)
+    path_parts = str(workdir).replace("\\", "/")
+    match = re.search(r"/([0-9]+)/([0-9]+)/runs/([0-9]+)$", path_parts)
+    url_root = (
+        f"/api/v1/workflows/{match.group(2)}/runs/{match.group(3)}/audio/{node_id}"
+        if match else None
+    )
+    tracker = LiveItemTracker("edge_tts_directed_segments", [
+        {"id": row["segment_id"], "label": f"Segment {index}: {row['segment_id'][:44]}"}
+        for index, row in enumerate(rows, 1)
+    ])
+
+    def emit(stage: str, message: str, completed: int, *, force: bool = False, **extra: Any) -> None:
+        if callable(callback):
+            callback({
+                "stage": stage, "message": message,
+                "progress": round(100 * completed / len(rows), 2),
+                "processed": completed, "total": len(rows), "unit": "segments",
+                "item_execution_live": tracker.snapshot(), "force": force, **extra,
+            })
+
+    prepared: list[dict[str, Any]] = []
+    for row in rows:
+        params = _directed_parameters(
+            row, cfg, mode, base_voice, base_rate, base_pitch, base_volume,
+        )
+        params["original_requested_pause_before_ms"] = params["pause_before_ms"]
+        params["original_requested_pause_after_ms"] = params["pause_after_ms"]
+        prepared.append(params)
+
+    # A boundary pause is a single silence event. When adjacent segments ask
+    # for both "after" and "before", keep the longer intention once.
+    for index in range(1, len(rows)):
+        previous_end = _finite_optional(rows[index - 1].get("end"))
+        current_start = _finite_optional(rows[index].get("start"))
+        adjacent = (
+            previous_end is None or current_start is None
+            or abs(current_start - previous_end) <= 0.05
+        )
+        if adjacent and prepared[index - 1]["pause_after_ms"] and prepared[index]["pause_before_ms"]:
+            shared = max(
+                prepared[index - 1]["pause_after_ms"], prepared[index]["pause_before_ms"]
+            )
+            prepared[index - 1]["pause_after_ms"] = shared
+            prepared[index]["pause_before_ms"] = 0
+            prepared[index - 1]["validation_warnings"].append(
+                "Adjacent before/after pauses were coalesced into one boundary silence"
+            )
+
+    jobs: list[dict[str, Any]] = []
+    for index, (row, params) in enumerate(zip(rows, prepared)):
+        fingerprint = _directed_fingerprint(row, params, cfg)
+        safe_id = _safe_name(row["segment_id"], f"segment_{index + 1}", 64)
+        jobs.append({
+            "index": index, "row": row, "params": params, "fingerprint": fingerprint,
+            "target": segment_dir / f"{node_id}_directed_{index + 1:04d}_{safe_id}.mp3",
+            "cache_audio": cache_root / f"{fingerprint}.mp3",
+            "cache_meta": cache_root / f"{fingerprint}.json",
+        })
+
+    emit("directed_segments_ready", f"{len(rows)} directed speech segments queued", 0, force=True)
+
+    def worker(job: dict[str, Any]) -> dict[str, Any]:
+        if callable(cancelled) and cancelled():
+            raise RuntimeError("Edge TTS directed synthesis cancelled")
+        params = job["params"]
+        cached = _read_directed_cache(job["cache_audio"], job["cache_meta"], job["fingerprint"]) if use_cache else None
+        if cached is not None:
+            _atomic_copy(job["cache_audio"], job["target"])
+            return {"status": "reused", "duration": cached["duration"],
+                    "speech_duration": cached.get("speech_duration"),
+                    "speedup": cached.get("speedup", 1.0),
+                    "applied_rate": cached.get("applied_rate", params["rate"]),
+                    "timing": cached.get("timing") or {}}
+        with tempfile.TemporaryDirectory(prefix=".edge_directed_", dir=segment_dir) as folder:
+            raw = Path(folder) / "speech.mp3"
+            def synthesize(rate: int, destination: Path) -> None:
+                _generate_with_connection_recovery(
+                    lambda: _async_run(lambda: _generate(
+                    job["row"]["text"], destination, voice=params["voice"],
+                    rate=rate, pitch=params["pitch"], volume=params["volume"],
+                    boundary="WordBoundary", connect_timeout=connect_timeout,
+                    receive_timeout=receive_timeout,
+                    )),
+                    retries=retries, retry_delay=retry_delay,
+                    wait_for_connection=wait_for_connection, cancelled=cancelled,
+                )
+
+            applied_rate = params["rate"]
+            synthesize(applied_rate, raw)
+            speech_duration = _duration(raw)
+            if speech_duration is None:
+                raise RuntimeError("Edge TTS produced unreadable segment audio")
+            plan = _directed_sync_plan(
+                mode=sync_mode, speech_duration=speech_duration,
+                target_duration=params["target_duration"],
+                pause_before_ms=params["pause_before_ms"],
+                pause_after_ms=params["pause_after_ms"], current_rate=applied_rate,
+                reduce_optional_pauses=reduce_pauses,
+                allow_rate_regeneration=allow_rate_regeneration,
+                maximum_rate_adjustment=maximum_rate_adjustment,
+                maximum_tempo=maximum_tempo,
+            )
+            if plan["edge_rate_adjustment_percent"]:
+                applied_rate += int(plan["edge_rate_adjustment_percent"])
+                regenerated = Path(folder) / "speech_regenerated.mp3"
+                synthesize(applied_rate, regenerated)
+                raw = regenerated
+                speech_duration = _duration(raw)
+                if speech_duration is None:
+                    raise RuntimeError("Regenerated Edge TTS segment is unreadable")
+                plan = _directed_sync_plan(
+                    mode=sync_mode, speech_duration=speech_duration,
+                    target_duration=params["target_duration"],
+                    pause_before_ms=params["pause_before_ms"],
+                    pause_after_ms=params["pause_after_ms"], current_rate=applied_rate,
+                    reduce_optional_pauses=reduce_pauses,
+                    allow_rate_regeneration=False,
+                    maximum_rate_adjustment=maximum_rate_adjustment,
+                    maximum_tempo=maximum_tempo,
+                )
+                plan["actions"].insert(0, "edge_rate_regenerated")
+                plan["applied_edge_rate_percent"] = applied_rate
+            timing = _process_directed_mp3(
+                raw, job["target"], plan=plan, click_fade_ms=click_fade_ms,
+            )
+            duration = float(timing["final_processed_duration"])
+            speedup = float(timing["ffmpeg_tempo"])
+            if timing.get("conflict") and fail_on_conflict:
+                raise ValueError(
+                    f"Unresolved timing conflict for segment {job['row']['segment_id']}"
+                )
+        if use_cache:
+            _atomic_copy(job["target"], job["cache_audio"])
+            _atomic_json(job["cache_meta"], {
+                "fingerprint": job["fingerprint"], "bytes": job["cache_audio"].stat().st_size,
+                "sha256": _file_digest(job["cache_audio"]), "duration": duration,
+                "speech_duration": speech_duration, "speedup": speedup,
+                "applied_rate": applied_rate, "timing": timing,
+            })
+        return {"status": "generated", "duration": duration,
+                "speech_duration": speech_duration, "speedup": speedup,
+                "applied_rate": applied_rate, "timing": timing}
+
+    results: list[dict[str, Any] | None] = [None] * len(jobs)
+    completed = 0
+    with ThreadPoolExecutor(max_workers=min(concurrency, len(jobs))) as executor:
+        futures = {}
+        for job in jobs:
+            tracker.set(job["index"], "running")
+            futures[executor.submit(worker, job)] = job
+        for future in as_completed(futures):
+            job = futures[future]
+            try:
+                results[job["index"]] = future.result()
+                tracker.set(job["index"], "completed")
+            except Exception as exc:
+                tracker.set(job["index"], "failed", str(exc))
+                emit("directed_segment_failed", f"Segment {job['row']['segment_id']} failed", completed, force=True)
+                for pending in futures:
+                    pending.cancel()
+                raise
+            completed += 1
+            emit("directed_segment_completed", f"Segment {completed}/{len(jobs)} ready", completed,
+                 force=completed == len(jobs), segment_id=job["row"]["segment_id"])
+
+    directed: list[dict[str, Any]] = []
+    audio_files: list[dict[str, Any]] = []
+    for track, (job, worker_result) in enumerate(zip(jobs, results)):
+        assert worker_result is not None
+        row, params, target = job["row"], job["params"], job["target"]
+        url = f"{url_root}/{track}" if url_root else None
+        item = {
+            **row,
+            "voice": params["voice"], "rate": f"{int(worker_result['applied_rate']):+d}%",
+            "pitch": f"{params['pitch']:+d}Hz", "volume": f"{params['volume'] - 100:+d}%",
+            "rate_percent": int(worker_result["applied_rate"]), "pitch_hz": params["pitch"],
+            "volume_percent": params["volume"] - 100,
+            "pause_before_ms": worker_result["timing"].get(
+                "applied_pause_before_ms", params["pause_before_ms"]
+            ),
+            "pause_after_ms": worker_result["timing"].get(
+                "applied_pause_after_ms", params["pause_after_ms"]
+            ),
+            "target_duration": params["target_duration"],
+            "validation_status": "adjusted" if params["validation_warnings"] else "valid",
+            "validation_warnings": params["validation_warnings"],
+            "audio_path": str(target.resolve()), "audio_url": url,
+            "duration": worker_result["duration"],
+            "speech_duration": worker_result["speech_duration"],
+            "applied_speedup": worker_result["speedup"],
+            "synthesis_status": worker_result["status"],
+            "timing": worker_result["timing"],
+        }
+        directed.append(item)
+        audio = {
+            "path": str(target.resolve()), "filename": target.name, "url": url,
+            "duration": worker_result["duration"], "format": "mp3",
+            "mime_type": "audio/mpeg", "track": track,
+            "segment_id": row["segment_id"], "voice": params["voice"],
+            "emotion": row.get("emotion"), "synthesis_status": worker_result["status"],
+        }
+        audio_files.append(audio)
+
+    numeric_starts = [
+        value for value in (_finite_optional(item.get("start")) for item in directed)
+        if value is not None
+    ]
+    timeline_origin = numeric_starts[0] if numeric_starts else 0.0
+    previous_end = 0.0
+    timeline_items: list[dict[str, Any]] = []
+    timeline_conflicts: list[dict[str, Any]] = []
+    for index, (item, audio) in enumerate(zip(directed, audio_files)):
+        original_start = _finite_optional(item.get("start"))
+        original_end = _finite_optional(item.get("end"))
+        desired_start = (
+            max(0.0, original_start - timeline_origin)
+            if original_start is not None else previous_end
+        )
+        applied_crossfade = 0.0
+        if sync_mode in {"strict_timeline", "adaptive_fit"}:
+            merged_start = desired_start
+        else:
+            merged_start = max(desired_start, previous_end)
+            if (
+                index > 0 and crossfade_enabled and crossfade_ms
+                and desired_start <= previous_end + 0.01
+            ):
+                applied_crossfade = min(
+                    crossfade_ms / 1000,
+                    float(item["duration"]) / 4,
+                    float(directed[index - 1]["duration"]) / 4,
+                )
+                merged_start = max(0.0, previous_end - applied_crossfade)
+        merged_end = merged_start + float(item["duration"])
+        unauthorized_overlap = (
+            sync_mode in {"strict_timeline", "adaptive_fit"}
+            and index > 0 and merged_start < previous_end - 0.01
+        )
+        timing = dict(item.get("timing") or {})
+        timing.update({
+            "segment_id": item["segment_id"],
+            "original_start": original_start,
+            "original_end": original_end,
+            "original_target_duration": item.get("target_duration"),
+            "requested_pause_before_ms": jobs[index]["params"]["original_requested_pause_before_ms"],
+            "requested_pause_after_ms": jobs[index]["params"]["original_requested_pause_after_ms"],
+            "merged_start": round(merged_start, 4),
+            "merged_end": round(merged_end, 4),
+            "timeline_drift": round(merged_start - desired_start, 4),
+            "crossfade_ms": round(applied_crossfade * 1000, 3),
+            "unauthorized_overlap": unauthorized_overlap,
+        })
+        if unauthorized_overlap:
+            timing["conflict"] = True
+            timing.setdefault("actions", []).append("unauthorized_timeline_overlap")
+        if timing.get("conflict"):
+            timeline_conflicts.append({
+                "segment_id": item["segment_id"],
+                "reason": timing.get("actions") or ["unresolved_timing_conflict"],
+            })
+        item["timing"] = timing
+        item["timeline_duration"] = float(item["duration"])
+        audio["timeline_start"] = round(merged_start, 4)
+        audio["timeline_end"] = round(merged_end, 4)
+        timeline_items.append({
+            "path": Path(audio["path"]), "merged_start": merged_start,
+            "merged_end": merged_end, "segment_id": item["segment_id"],
+        })
+        previous_end = max(previous_end, merged_end)
+
+    merged_audio: dict[str, Any] | None = None
+    if merge_audio and not timeline_conflicts:
+        emit("merging", "Merging cinematic narration timeline", len(rows), force=True)
+        merged_path = output_dir / f"{node_id}_cinematic_narration.mp3"
+        merged_duration = _merge_directed_audio(
+            timeline_items, merged_path, normalize=normalize_merged,
+            target_lufs=target_lufs, true_peak_db=true_peak_db,
+        )
+        merged_track = len(audio_files)
+        merged_url = f"{url_root}/{merged_track}" if url_root else None
+        merged_audio = {
+            "path": str(merged_path.resolve()), "filename": merged_path.name,
+            "url": merged_url, "duration": round(merged_duration, 4),
+            "format": "mp3", "mime_type": "audio/mpeg", "track": merged_track,
+            "kind": "merged_cinematic_narration", "normalized": normalize_merged,
+            "target_loudness_lufs": target_lufs if normalize_merged else None,
+            "true_peak_db": true_peak_db,
+        }
+        audio_files.append(merged_audio)
+
+    emit("completed", "Directed Edge TTS audio is ready", len(rows), force=True)
+    generated = sum(item["synthesis_status"] == "generated" for item in directed)
+    timing_report = {
+        "mode": sync_mode,
+        "status": "conflicts" if timeline_conflicts else "synchronized",
+        "timeline_origin": round(timeline_origin, 4),
+        "segment_count": len(directed),
+        "conflict_count": len(timeline_conflicts),
+        "conflicts": timeline_conflicts,
+        "requested_pause_ms": sum(
+            item["timing"]["requested_pause_before_ms"]
+            + item["timing"]["requested_pause_after_ms"] for item in directed
+        ),
+        "applied_pause_ms": sum(
+            item["timing"].get("applied_pause_before_ms", 0)
+            + item["timing"].get("applied_pause_after_ms", 0) for item in directed
+        ),
+        "merged_duration": merged_audio["duration"] if merged_audio else None,
+        "normalization": {
+            "scope": "merged_track" if normalize_merged else "disabled",
+            "target_lufs": target_lufs if normalize_merged else None,
+            "true_peak_db": true_peak_db,
+            "preserves_relative_segment_dynamics": True,
+        },
+        "segments": [item["timing"] for item in directed],
+    }
+    clip_manifest: dict[str, Any] | None = None
+    audio_first_compatible = False
+    audio_first_note = "Audio First was not selected"
+    if sync_mode == "audio_first":
+        audio_first_note = (
+            "Connect one clip manifest with matching group_id values to adapt video timing"
+        )
+        manifest_candidates = [
+            value for value in outputs.values()
+            if isinstance(value, dict) and isinstance(value.get("clip_manifest"), dict)
+        ]
+        if manifest_candidates:
+            candidate = _validated_clip_manifest(outputs, "")
+            by_group: dict[str, dict[str, Any]] = {}
+            for item in directed:
+                group_id = str(item.get("group_id") or item.get("segment_id") or "")
+                if group_id in by_group:
+                    by_group = {}
+                    break
+                by_group[group_id] = item
+            expected = {str(group.get("group_id") or "") for group in candidate["groups"]}
+            # Timed narration produced by for-each AI nodes may retain source
+            # segment identifiers rather than remix group identifiers.  When
+            # both ordered collections have the same cardinality, chronology
+            # is an unambiguous and backwards-compatible mapping.
+            if set(by_group) != expected and len(directed) == len(candidate["groups"]):
+                by_group = {
+                    str(group.get("group_id") or ""): item
+                    for group, item in zip(candidate["groups"], directed)
+                }
+            if by_group and set(by_group) == expected:
+                for group in candidate["groups"]:
+                    group_id = str(group.get("group_id") or "")
+                    item = by_group[group_id]
+                    group["narration_text"] = item["text"]
+                    group["voiceover"] = {
+                        "group_id": group_id,
+                        "path": item["audio_path"],
+                        "filename": Path(item["audio_path"]).name,
+                        "url": item.get("audio_url"),
+                        "duration": item["duration"],
+                        "measured_duration": item["duration"],
+                        "timeline_duration": item["duration"],
+                        "mime_type": "audio/mpeg",
+                        "text": item["text"],
+                    }
+                clip_manifest = candidate
+                audio_first_compatible = True
+                audio_first_note = (
+                    "Group voiceovers attached; Video Remix can adapt visual timing explicitly"
+                )
+            else:
+                audio_first_note = (
+                    "Connected manifest group IDs do not match directed narration segment/group IDs"
+                )
+
+    result = {
+        "status": "completed_with_timing_conflicts" if timeline_conflicts else "completed",
+        "provider": "edge-tts", "voice_control_mode": mode,
+        "voice": base_voice, "text_preserved": True, "generates_audio": True,
+        "directed_narration": directed, "voiceovers": directed,
+        "audio_file": merged_audio or audio_files[0], "audio_files": audio_files,
+        "merged_audio": merged_audio, "timing_report": timing_report,
+        "segment_count": len(directed),
+        "duration": merged_audio["duration"] if merged_audio else sum(item["duration"] for item in directed),
+        "cache_stats": {"generated": generated, "reused": len(directed) - generated},
+        "audio_first_sync": {
+            "enabled": sync_mode == "audio_first",
+            "explicit": sync_mode == "audio_first",
+            "requires_video_timing_adaptation": sync_mode == "audio_first",
+            "compatible_downstream": audio_first_compatible,
+            "downstream": "video.remix audio_first" if audio_first_compatible else None,
+            "note": audio_first_note,
+            "segments": [
+                {
+                    "segment_id": item["segment_id"],
+                    "original_target_duration": item.get("target_duration"),
+                    "narration_duration": item["duration"],
+                }
+                for item in directed
+            ] if sync_mode == "audio_first" else [],
+        },
+        "provider_capabilities": {
+            "rate": True, "pitch": True, "volume": True, "pauses": "post_processed",
+            "emotion_native": False, "custom_ssml": False,
+        },
+    }
+    if clip_manifest is not None:
+        result["clip_manifest"] = clip_manifest
+    return result
 
 
 def _publish_clip_mp3(raw: Path, target: Path, clip_seconds: float,
@@ -820,6 +1725,7 @@ class EdgeTTSNode(Node):
             "input_types": ["text", "json"],
             "output_types": ["audio", "json", "text"],
             "settings": {
+                "voice_control_mode": "manual", "directed_input_path": "",
                 "input_mode": "auto", "text": "", "input_field": "auto",
                 "batch_mode": False, "batch_texts": "",
                 "voice_mode": "selected", "language": "ar", "country": "MA",
@@ -838,6 +1744,23 @@ class EdgeTTSNode(Node):
                 "connect_timeout": 10, "receive_timeout": 60,
                 "retry_on_fail": True, "retry_limit_tts": 2,
                 "retry_delay_seconds": 2, "cache_generated_audio": True,
+                "directed_concurrency": 3, "wait_for_connection": False,
+                "validate_provider_capabilities": True,
+                "fit_to_target_duration": True, "max_target_speedup": 2.0,
+                "maximum_pause_duration_ms": 5000,
+                "synchronization_mode": "adaptive_fit",
+                "reduce_optional_pauses": True,
+                "allow_rate_regeneration": True,
+                "maximum_rate_adjustment_percent": 12,
+                "maximum_tempo_adjustment": 1.15,
+                "merge_directed_audio": True,
+                "normalize_merged_audio": True,
+                "target_loudness_lufs": -16.0,
+                "true_peak_db": -1.5,
+                "click_fade_ms": 5,
+                "subtle_crossfades": False,
+                "crossfade_duration_ms": 20,
+                "fail_on_timing_conflict": False,
             },
         },
         "audio.edge_tts_clips": {
@@ -877,6 +1800,15 @@ class EdgeTTSNode(Node):
 
     parameter_fields = {
         "audio.edge_tts": {
+            "voice_control_mode": {
+                "type": "string", "title": "Voice Control Mode",
+                "enum": ["manual", "dynamic", "hybrid"],
+                "description": "Manual uses the configured controls. Dynamic applies AI Voice Director controls. Hybrid adds them to the configured base controls.",
+            },
+            "directed_input_path": {
+                "type": "string", "title": "Directed Narration Input", "widget": "upstream",
+                "accepts": ["json"], "description": "Optional path to AI Voice Director directed_narration output",
+            },
             "input_mode": {"type": "string", "title": "Input Mode", "enum": ["auto", "manual", "upstream"]},
             "text": {"type": "string", "title": "Text to Speak", "widget": "textarea"},
             "input_field": {"type": "string", "title": "Upstream JSON Field", "description": "auto or a dot path like output.text"},
@@ -925,6 +1857,34 @@ class EdgeTTSNode(Node):
             "retry_limit_tts": {"type": "integer", "title": "Retries per Segment", "minimum": 0, "maximum": 5, "group": "Advanced"},
             "retry_delay_seconds": {"type": "integer", "title": "Retry Delay (seconds)", "minimum": 0, "maximum": 30, "group": "Advanced"},
             "cache_generated_audio": {"type": "boolean", "title": "Reuse Generated Audio in This Run", "group": "Advanced"},
+            "directed_concurrency": {"type": "integer", "title": "Directed Segment Concurrency", "minimum": 1, "maximum": 8, "group": "Advanced"},
+            "wait_for_connection": {"type": "boolean", "title": "Wait for Network Recovery", "group": "Advanced"},
+            "validate_provider_capabilities": {"type": "boolean", "title": "Validate Provider Capabilities", "group": "Advanced"},
+            "fit_to_target_duration": {"type": "boolean", "title": "Fit Directed Audio to Target Duration", "group": "Advanced"},
+            "max_target_speedup": {"type": "number", "title": "Maximum Target Speedup (x)", "minimum": 1, "maximum": 4, "group": "Advanced"},
+            "maximum_pause_duration_ms": {"type": "integer", "title": "Maximum Pause Duration (ms)", "minimum": 0, "maximum": 30000, "group": "Advanced"},
+            "synchronization_mode": {
+                "type": "string", "title": "Synchronization Mode",
+                "options": [
+                    {"value": "strict_timeline", "label": "Strict Timeline"},
+                    {"value": "adaptive_fit", "label": "Adaptive Fit"},
+                    {"value": "natural_narration", "label": "Natural Narration"},
+                    {"value": "audio_first", "label": "Audio First"},
+                ],
+                "description": "Strict prevents overlap; Adaptive uses bounded fitting; Natural reports drift; Audio First explicitly delegates duration changes to video timing.",
+            },
+            "reduce_optional_pauses": {"type": "boolean", "title": "Reduce Optional Pauses Before Tempo Changes", "group": "Synchronization"},
+            "allow_rate_regeneration": {"type": "boolean", "title": "Allow One Bounded Rate Regeneration", "group": "Synchronization"},
+            "maximum_rate_adjustment_percent": {"type": "integer", "title": "Maximum Regeneration Rate Adjustment (%)", "minimum": 0, "maximum": 30, "group": "Synchronization"},
+            "maximum_tempo_adjustment": {"type": "number", "title": "Maximum FFmpeg Tempo Adjustment (x)", "minimum": 1, "maximum": 2, "group": "Synchronization"},
+            "merge_directed_audio": {"type": "boolean", "title": "Create Timeline-Aligned Merged Narration", "group": "Audio Processing"},
+            "normalize_merged_audio": {"type": "boolean", "title": "Normalize Merged Narration Loudness", "group": "Audio Processing"},
+            "target_loudness_lufs": {"type": "number", "title": "Target Loudness (LUFS)", "minimum": -24, "maximum": -10, "group": "Audio Processing"},
+            "true_peak_db": {"type": "number", "title": "Maximum True Peak (dBTP)", "minimum": -3, "maximum": -0.1, "group": "Audio Processing"},
+            "click_fade_ms": {"type": "integer", "title": "Click Prevention Fade (ms)", "minimum": 0, "maximum": 50, "group": "Audio Processing"},
+            "subtle_crossfades": {"type": "boolean", "title": "Subtle Crossfades in Natural Modes", "group": "Audio Processing"},
+            "crossfade_duration_ms": {"type": "integer", "title": "Crossfade Duration (ms)", "minimum": 0, "maximum": 100, "group": "Audio Processing"},
+            "fail_on_timing_conflict": {"type": "boolean", "title": "Fail on Unresolved Timing Conflict", "group": "Synchronization"},
         },
         "audio.edge_tts_clips": {
             "input_path": {"type": "string", "title": "Input Data", "widget": "upstream", "accepts": ["json"]},
@@ -966,6 +1926,11 @@ class EdgeTTSNode(Node):
         if operation != "audio.edge_tts":
             raise ValueError(f"Unknown Edge TTS operation: {operation}")
         cfg = node.get("settings") or {}
+        voice_control_mode = _choice(
+            cfg, "voice_control_mode", {"manual", "dynamic", "hybrid"}, "manual"
+        )
+        if voice_control_mode != "manual":
+            return _execute_directed_tts(node, outputs, workdir, voice_control_mode)
         callback = node.get("_progress_callback")
 
         def report(stage: str, message: str, progress: float | None = None, **values: Any) -> None:

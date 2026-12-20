@@ -13,6 +13,7 @@ from app.services.telegram.SessionManager import (
 
 from app.services.telegram.ConversationManager import (
     ConversationManager,
+    ConversationCancelled,
     ConversationError,
 )
 
@@ -427,7 +428,7 @@ class TelegramExecutionNode(TelegramNodeBase):
             )
 
             if reply.get("cancelled"):
-                raise ConversationError(
+                raise ConversationCancelled(
                     "Approval cancelled"
                 )
 

@@ -12,12 +12,12 @@ from pathlib import Path
 from typing import Any, Callable
 
 
-def tool(*args: str, timeout: int = 120) -> str:
+def tool(*args: str, timeout: int = 120, cwd: Path | None = None) -> str:
     """Execute a trusted local media tool with an argument list (never a shell)."""
     try:
         process = subprocess.run(
             list(args), capture_output=True, text=True, encoding="utf-8",
-            errors="replace", timeout=timeout, check=False,
+            errors="replace", timeout=timeout, check=False, cwd=cwd,
         )
     except FileNotFoundError as exc:
         raise RuntimeError(f"Missing media tool: {args[0]}. Install FFmpeg and add it to PATH") from exc

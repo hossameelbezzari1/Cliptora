@@ -6,103 +6,77 @@ import {
 } from 'react'
 
 import { createPortal } from 'react-dom'
-import { DynamicField, type FieldSchema } from './editor/WorkflowNodeFields'
+import { DynamicForm, formFieldSchema, normalizeFormFieldValue } from './editor/WorkflowNodeFields'
 
 import {
   ClipboardList,
   LoaderCircle,
   AlertCircle,
   Play,
-  Upload,
+  RotateCcw,
   X,
 } from 'lucide-react'
 
 import { api } from '../../lib/api'
-import type { MediaAsset } from '../../types'
-import { readFields, validateFormValue, type FormField, type FormValue } from './editor/form/formTypes'
+import {
+  disabledFormFields, formDefaults, formSubmissionValues, isUploadType, readFields,
+  validateFormValue, type FormField, type FormValue, type UploadedFormMedia,
+} from './editor/form/formTypes'
+import { useFormDraft } from './editor/form/useFormDraft'
 
 type Props = {
   projectId: number
   settings: Record<string, unknown>
+  draftPath?: string
   embedded?: boolean
   working?: boolean
+  controlledValues?: Record<string, FormValue>
+  onValuesChange?: (values: Record<string, FormValue>) => void
+  valuesOnly?: boolean
   onClose: () => void
   onSubmit: (
     values: Record<string, unknown>,
   ) => Promise<void>
 }
 
-/** Adapt runtime form fields to the existing WorkflowNodeEditor renderer. */
-function formFieldPresentation(field: FormField, value: FormValue | undefined) {
-  const kind = field.type || 'text'
-  const schema: FieldSchema = {
-    title: `${field.label || field.name}${field.required ? ' *' : ''}`,
-    type: kind === 'checkbox' ? 'boolean' : kind === 'number' ? 'number' : 'string',
-    allow_expression: false,
-    placeholder: field.placeholder,
-  }
-  if (kind === 'textarea') schema.widget = 'textarea'
-  if (['email', 'url', 'date'].includes(kind)) schema.format = kind
-  if (kind === 'select') {
-    // The generic renderer accepts enum values, not separate label/value pairs.
-    // Adapt display labels without changing the submitted backend values.
-    const options = (field.options ?? []).map(option => typeof option === 'string'
-      ? { label: option, value: option } : option)
-    const labels = new Set<string>([''])
-    const choices = options.map(option => {
-      const base = option.label || option.value || 'Option'
-      let label = base
-      let suffix = 2
-      while (labels.has(label)) label = `${base} (${suffix++})`
-      labels.add(label)
-      return { ...option, label }
-    })
-    schema.widget = 'select'
-    schema.enum = choices.map(option => option.label)
-    schema.default = ''
-    return {
-      schema,
-      value: choices.find(option => option.value === value)?.label ?? '',
-      decode: (next: unknown): FormValue => choices.find(option => option.label === next)?.value ?? '',
-    }
-  }
-  return {
-    schema,
-    value: kind === 'checkbox' ? value === true : kind === 'number' ? (value === '' ? null : value ?? null) : value ?? '',
-    decode: (next: unknown): FormValue => {
-      if (kind === 'checkbox') return next === true
-      if (kind === 'number') return typeof next === 'number' && Number.isFinite(next) ? next : ''
-      return typeof next === 'string' ? next : ''
-    },
-  }
-}
-
 export function FormSubmissionDialog({
   projectId,
   settings,
+  draftPath,
   embedded = false,
   working = false,
+  controlledValues,
+  onValuesChange,
+  valuesOnly = false,
   onClose,
   onSubmit,
 }: Props) {
-  const fields = readFields(settings.fields)
+  const configuredFields = readFields(settings.fields)
+  const draft = useFormDraft(draftPath, configuredFields)
+  const values = controlledValues ?? draft.values
+  const disabled = disabledFormFields(configuredFields, values)
+  const sourcesKey = draft.loading ? '[]' : JSON.stringify(configuredFields
+    .filter(f => f.option_source && !disabled.has(f.name))
+    .map(f => ({ name: f.name, source: f.option_source })))
+  const [resolved, setResolved] = useState<{key: string; options: Record<string, NonNullable<FormField['options']>>; error: string}>({ key: '', options: {}, error: '' })
+  const optionsLoading = sourcesKey !== '[]' && resolved.key !== sourcesKey
+  const optionsError = resolved.key === sourcesKey ? resolved.error : ''
+  const fields = configuredFields.map(field => field.option_source ? { ...field, options: resolved.key === sourcesKey ? resolved.options[field.name] ?? [] : [] } : field)
+  const enabledFields = fields.filter(field => !disabled.has(field.name))
   const formId = useId()
 
-  const [values, setValues] = useState<
-    Record<string, FormValue>
-  >(() =>
-    Object.fromEntries(
-      readFields(settings.fields).map(field => [
-        field.name,
-        field.default ??
-          (
-            field.type === 'checkbox'
-              ? false
-              : ''
-          ),
-      ]),
-    ),
-  )
+  function setValues(next: Record<string, FormValue>, immediate = false) {
+    if (controlledValues !== undefined) {
+      onValuesChange?.(next)
+    } else {
+      draft.update(next, immediate)
+    }
+    setError('')
+  }
+
+  function reset() {
+    setValues(formDefaults(configuredFields), true)
+  }
 
   const [submitting, setSubmitting] =
     useState(false)
@@ -119,6 +93,24 @@ export function FormSubmissionDialog({
     useRef<HTMLElement>(null)
 
   const busy = working || submitting || uploadingField !== null
+  const locked = busy || draft.loading
+
+  useEffect(() => {
+    let active = true
+    const sources = JSON.parse(sourcesKey) as Array<{ name: string; source: NonNullable<FormField['option_source']> }>
+    void Promise.all(sources.map(async ({ name, source }) => {
+      const result = await api<{options: NonNullable<FormField['options']>}>(
+        source === 'youtube_pickle_accounts' ? '/workflows/form-options/youtube-pickle-accounts' : '/workflows/form-options/database',
+        source === 'youtube_pickle_accounts' ? undefined : { method: 'POST', body: JSON.stringify(source) },
+      )
+      return [name, result.options] as const
+    })).then(entries => {
+      if (active) setResolved({ key: sourcesKey, options: Object.fromEntries(entries), error: '' })
+    }).catch(reason => {
+      if (active) setResolved({ key: sourcesKey, options: {}, error: reason instanceof Error ? reason.message : 'Unable to load options.' })
+    })
+    return () => { active = false }
+  }, [sourcesKey])
 
   const title = String(
     settings.form_title || 'Complete Form',
@@ -207,36 +199,32 @@ export function FormSubmissionDialog({
   }, [busy, onClose, embedded])
 
   function update(
-    name: string,
+    field: FormField,
     value: FormValue,
   ) {
-    setValues(previous => ({
-      ...previous,
-      [name]: value,
-    }))
-
-    setError('')
+    setValues({ ...values, [field.name]: value }, isUploadType(field.type))
   }
 
   async function uploadField(
     field: FormField,
     file: File | undefined,
   ) {
-    if (!file || busy) return
-    const expected = field.type === 'image' ? 'image' : 'video'
+    if (!file || locked || disabled.has(field.name) || !isUploadType(field.type)) return
+    if (projectId < 1) { setError('Select a project before uploading media.'); return }
+    const expected = field.type
     setUploadingField(field.name)
     setError('')
     try {
       const body = new FormData()
       body.append('file', file)
-      const media = await api<MediaAsset>(
-        `/projects/${projectId}/media`,
+      const media = await api<Omit<UploadedFormMedia, 'media_id'> & {id: number}>(
+        `/projects/${projectId}/${expected === 'file' ? 'form-files' : 'media'}`,
         { method: 'POST', body },
       )
       if (media.kind !== expected) {
         throw new Error(`Upload a valid ${expected} file.`)
       }
-      update(field.name, {
+      update(field, {
         media_id: media.id,
         name: media.name,
         kind: media.kind,
@@ -255,8 +243,11 @@ export function FormSubmissionDialog({
   }
 
   async function submit() {
-    if (busy || lock.current) return
-    const invalid = fields.map(field => validateFormValue(field, values[field.name])).find(Boolean)
+    if (locked || lock.current) return
+    if (optionsLoading) { setError('Options are still loading.'); return }
+    if (optionsError) { setError(optionsError); return }
+    const submission = formSubmissionValues(enabledFields, values)
+    const invalid = enabledFields.map(field => validateFormValue(field, submission[field.name])).find(Boolean)
     if (invalid) { setError(invalid); return }
 
     lock.current = true
@@ -264,7 +255,8 @@ export function FormSubmissionDialog({
     setError('')
 
     try {
-      await onSubmit(values)
+      draft.flush()
+      await onSubmit(submission)
       if (!embedded) onClose()
     } catch (reason) {
       setError(
@@ -286,9 +278,9 @@ export function FormSubmissionDialog({
         aria-modal={embedded ? undefined : true}
         aria-labelledby={embedded ? undefined : formId}
         aria-label={embedded ? title : undefined}
-        aria-busy={busy}
+        aria-busy={locked}
         className={embedded ? "w-full min-w-0" : `
-          w-full max-w-[440px]
+          flex max-h-[calc(100dvh-2rem)] w-full max-w-[440px] flex-col
           overflow-hidden rounded-2xl
           border border-slate-200
           bg-white shadow-2xl outline-none
@@ -296,7 +288,7 @@ export function FormSubmissionDialog({
           dark:bg-[#20242c]
         `}
       >
-        {!embedded && <header
+        {!embedded && !valuesOnly && <header
           className="
             flex items-start gap-3
             border-b border-slate-100
@@ -355,59 +347,38 @@ export function FormSubmissionDialog({
         </header>}
 
         <form
+          className={embedded ? undefined : "flex min-h-0 flex-col"}
           onSubmit={event => {
             event.preventDefault()
-            void submit()
+            if (!valuesOnly) void submit()
           }}
         >
           <div
             className={embedded ? "space-y-4" : "max-h-[65vh] space-y-4 overflow-y-auto p-4"}
           >
-            {fields.map((field, index) => {
-              const id = `${formId}-field-${index}`
-              const value = values[field.name]
-              const kind = field.type || 'text'
-
-              if (kind === 'video' || kind === 'image') {
-                return (
-                  <div key={id} className="space-y-1.5">
-                    <span className="text-xs font-medium text-slate-700 dark:text-slate-200">
-                      {field.label || field.name}{field.required && <span className="ml-1 text-red-500">*</span>}
-                    </span>
-                    <label htmlFor={id} className={`flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border border-dashed border-slate-300 px-3 text-xs text-slate-600 transition hover:border-violet-400 hover:text-violet-600 dark:border-slate-600 dark:text-slate-300 ${busy ? 'pointer-events-none opacity-50' : ''}`}>
-                      <Upload size={16} />
-                      <span className="min-w-0 flex-1 truncate">
-                        {uploadingField === field.name ? 'Uploading...' : value && typeof value === 'object' ? value.name : `Choose ${kind} file`}
-                      </span>
-                      <input
-                        id={id}
-                        type="file"
-                        required={field.required && !(value && typeof value === 'object')}
-                        disabled={busy}
-                        accept={kind === 'video' ? '.mp4,.mov,.mkv,.webm,.m4v,video/*' : '.jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp'}
-                        className="sr-only"
-                        onChange={event => {
-                          void uploadField(field, event.target.files?.[0])
-                          event.target.value = ''
-                        }}
-                      />
-                    </label>
-                  </div>
-                )
-              }
-
-              const presentation = formFieldPresentation(field, value)
-              return (
-                <fieldset key={id} disabled={busy} className="min-w-0 disabled:opacity-50">
-                  <DynamicField
-                    name={field.name}
-                    schema={presentation.schema}
-                    value={presentation.value}
-                    onChange={next => update(field.name, presentation.decode(next))}
-                  />
-                </fieldset>
-              )
-            })}
+            {draft.loading && <p role="status" className="text-xs text-slate-500">Loading saved form…</p>}
+            {(draft.loadFailed || draft.saveError) && (
+              <p role="alert" className="text-xs text-amber-700 dark:text-amber-300">
+                {draft.loadFailed ? 'Could not load the saved form. Autosave is paused.' : `Form not saved. ${draft.saveError}`}{' '}
+                <button type="button" className="underline" disabled={locked} onClick={draft.retry}>
+                  {draft.loadFailed ? 'Reload saved form' : 'Retry'}
+                </button>
+              </p>
+            )}
+            <DynamicForm
+              schema={Object.fromEntries(fields.map(field => [field.name, {
+                ...formFieldSchema(field),
+                disabled: disabled.has(field.name) || (!!field.option_source && (optionsLoading || !!optionsError)),
+                uploading: uploadingField === field.name,
+                on_upload: (file: File) => { void uploadField(field, file) },
+              }]))}
+              values={values}
+              disabled={locked}
+              onChange={(name, next) => {
+                const field = fields.find(item => item.name === name)
+                if (field) update(field, normalizeFormFieldValue(field, next))
+              }}
+            />
 
             {!fields.length && (
               <p className="text-xs text-slate-500">
@@ -436,15 +407,30 @@ export function FormSubmissionDialog({
                 </span>
               </div>
             )}
+
+            {optionsLoading && <p role="status" className="text-xs text-slate-500">Loading options...</p>}
+            {optionsError && <p role="alert" className="text-xs text-red-600">{optionsError}</p>}
+            {!optionsLoading && !optionsError && enabledFields.filter(f => f.option_source && !f.options?.length).map(f => <p key={f.name} role="status" className="text-xs text-amber-600">No options available for {f.label}.</p>)}
           </div>
 
           <footer
-            className={embedded ? "mt-4 flex justify-end gap-2" : "flex justify-end gap-2 border-t border-slate-100 px-4 py-3 dark:border-slate-700"}
+            className={embedded ? "mt-4 flex justify-end gap-2" : "flex shrink-0 flex-wrap justify-end gap-2 border-t border-slate-100 px-4 py-3 dark:border-slate-700"}
           >
+            {!embedded && draftPath && (
+              <button
+                type="button"
+                onClick={reset}
+                disabled={locked}
+                title="Clear saved values and restore defaults"
+                className="mr-auto inline-flex h-9 items-center gap-1.5 rounded-lg px-2 text-xs font-medium text-slate-500 hover:bg-slate-100 disabled:opacity-40 dark:text-slate-300 dark:hover:bg-slate-700"
+              >
+                <RotateCcw size={14} /> Reset
+              </button>
+            )}
             <button
               type="button"
-              onClick={embedded ? () => { setValues(Object.fromEntries(fields.map(field => [field.name, field.default ?? (field.type === 'checkbox' ? false : '')]))); setError('') } : onClose}
-              disabled={busy}
+              onClick={embedded ? reset : onClose}
+              disabled={embedded ? locked : busy}
               className="
                 h-9 rounded-lg border
                 border-slate-200 px-4
@@ -457,12 +443,12 @@ export function FormSubmissionDialog({
                 dark:hover:bg-slate-700
               "
             >
-              {embedded ? "Reset" : "Cancel"}
+              {valuesOnly ? "Reset to defaults" : embedded ? "Reset" : "Cancel"}
             </button>
 
-            <button
+            {!valuesOnly && <button
               type="submit"
-              disabled={busy}
+              disabled={locked}
               className="
                 inline-flex h-9 items-center
                 justify-center gap-2 rounded-lg
@@ -483,7 +469,7 @@ export function FormSubmissionDialog({
               )}
 
               {busy ? 'Starting...' : embedded ? 'Test submission' : submitLabel}
-            </button>
+            </button>}
           </footer>
         </form>
       </section>

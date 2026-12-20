@@ -1,5 +1,7 @@
 """Offline smoke tests: AI provider functionality lives in native CLIPTORA nodes."""
 from pathlib import Path
+import json
+import importlib
 import pytest
 
 from app.workflows.nodes.ai.Gemini import GeminiNode
@@ -29,6 +31,51 @@ def test_gemini_message_dispatch(monkeypatch):
     }))
     result = _execute('ai.gemini', GeminiNode, {'action':'message_model', 'prompt':'hello'})
     assert result['text'] == 'mock text'
+
+
+def test_gemini_message_supports_search_and_url_context(monkeypatch):
+    module = importlib.import_module('app.workflows.nodes.ai.Gemini')
+    captured = {}
+
+    class Response:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return None
+
+        def read(self, _limit):
+            return json.dumps({
+                'candidates': [{
+                    'content': {'parts': [{'text': 'Grounded movie research'}]},
+                    'finishReason': 'STOP',
+                }],
+                'usageMetadata': {},
+            }).encode()
+
+    def urlopen(request, timeout):
+        captured['body'] = json.loads(request.data)
+        captured['timeout'] = timeout
+        return Response()
+
+    monkeypatch.setattr(module, 'resolve_api_key', lambda _provider: 'test-key')
+    monkeypatch.setattr(module.urllib.request, 'urlopen', urlopen)
+
+    result = GeminiNode._request(
+        'gemini-3.8-flash',
+        {
+            'built_in_tools': ['google_search', 'url_context'],
+            'max_output_tokens': 512,
+        },
+        'Research https://example.com/movie',
+        '',
+    )
+
+    assert result['text'] == 'Grounded movie research'
+    assert captured['body']['tools'] == [
+        {'googleSearch': {}},
+        {'urlContext': {}},
+    ]
 
 
 def test_gemini_expression_message_resolves_ai_batch_items(monkeypatch):

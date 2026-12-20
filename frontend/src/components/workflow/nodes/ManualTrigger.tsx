@@ -20,7 +20,7 @@ function ManualClickIcon() {
       height="68"
       fill="none"
       aria-hidden="true"
-      className="pointer-events-none"
+      className="pointer-events-none dark:invert"
     >
       <path d="M77 28C62 11 36 11 21 28 5 45 8 70 25 84" stroke="#303030" strokeWidth="6.5" strokeLinecap="round" />
       <path d="M68 43C59 31 42 30 32 40 23 50 23 65 32 75" stroke="#303030" strokeWidth="6.5" strokeLinecap="round" />
@@ -48,22 +48,22 @@ function ManualTriggerCard({ id, data, selected }: NodeProps<StudioFlowNode>) {
 
   return (
     <div className="group/manual relative flex w-[190px] cursor-grab select-none flex-col items-center overflow-visible text-center active:cursor-grabbing">
-      <button
+      {execution && <button
         type="button"
         aria-label="Execute workflow"
-        title={execution ? 'Execute the workflow through FastAPI' : 'Connect workflow execution in WorkflowCanvas.tsx'}
-        disabled={!execution || execution.disabled}
+        title="Execute workflow"
+        disabled={execution.disabled}
         onPointerDown={event => event.stopPropagation()}
         onClick={event => {
           event.preventDefault()
           event.stopPropagation()
-          if (execution && !execution.disabled) execution.execute()
+          if (!execution.disabled) execution.execute()
         }}
         className="nodrag nopan absolute right-[calc(100%+10px)] top-[33px] z-30 flex h-[43px] items-center gap-2 whitespace-nowrap rounded-full bg-[#f8fafc] dark:bg-[#252525] px-4 text-[14px] font-semibold text-gray-900 dark:text-white shadow-sm transition-colors hover:bg-[#f8fafc] dark:hover:bg-[#393939] focus-visible:outline focus-visible:outline-2 focus-visible:outline-violet-500 disabled:cursor-not-allowed disabled:opacity-50"
       >
         {running ? <LoaderCircle size={18} strokeWidth={2.2} className="animate-spin" /> : <FlaskConical size={19} strokeWidth={2.2} />}
-        Execute workflow
-      </button>
+        <span className="hidden sm:inline">Execute workflow</span>
+      </button>}
 
       {data.pinned && (
         <span title="Pinned node" className="pointer-events-none absolute left-[30px] top-[4px] z-30 grid size-5 place-items-center rounded-full bg-white dark:bg-cl-dark-panel text-[#666] dark:text-[#b8bec7] shadow-sm">

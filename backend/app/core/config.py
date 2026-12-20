@@ -1,5 +1,8 @@
 from functools import lru_cache
 from pathlib import Path
+from typing import Literal
+
+from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 class Settings(BaseSettings):
@@ -10,12 +13,19 @@ class Settings(BaseSettings):
     max_upload_mb: int = 250
     storage_dir: str = '../storage'
     frontend_origin: str = 'http://localhost:5173'
+    smtp_host: str = ''
+    smtp_port: int = Field(default=587, ge=1, le=65535)
+    smtp_security: Literal['starttls', 'ssl'] = 'starttls'
+    smtp_from: str = ''
+    smtp_username: str = ''
+    smtp_password: SecretStr = SecretStr('')
+    allow_local_reset_links: bool = False
     cliptora_telegram_bot_token: str = ''
     model_config = SettingsConfigDict(env_file=str(Path(__file__).resolve().parents[2] / '.env'), extra='ignore')
 
     @property
     def production(self) -> bool:
-        return self.environment.lower() == 'production'
+        return self.environment.strip().lower() == 'production'
 
     @property
     def storage_path(self) -> Path:

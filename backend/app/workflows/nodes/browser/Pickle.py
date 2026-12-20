@@ -19,8 +19,9 @@ from app.workflows.engine.Node import Node
 from app.workflows.engine.InputResolver import resolve_input_path
 
 
-PROJECT_ROOT = Path(__file__).resolve().parents[4]
+PROJECT_ROOT = Path(__file__).resolve().parents[5]
 STORAGE_ROOT = PROJECT_ROOT / "storage" / "pickle"
+LEGACY_STORAGE_ROOT = PROJECT_ROOT / "backend" / "storage" / "pickle"
 
 MAX_FILE_SIZE = 32 * 1024 * 1024
 
@@ -67,6 +68,15 @@ def storage_root() -> Path:
     return STORAGE_ROOT.resolve()
 
 
+def storage_roots() -> list[Path]:
+    roots = [storage_root()]
+    if LEGACY_STORAGE_ROOT.exists():
+        if LEGACY_STORAGE_ROOT.is_symlink():
+            raise ValueError("Invalid legacy storage directory")
+        roots.append(LEGACY_STORAGE_ROOT.resolve())
+    return roots
+
+
 def account_path(
     platform: str,
     account: str,
@@ -85,6 +95,14 @@ def account_path(
 
     if not path.resolve().is_relative_to(root):
         raise ValueError("Invalid storage path")
+
+    if not path.exists():
+        for legacy_root in storage_roots()[1:]:
+            legacy_path = legacy_root / path.name
+            if legacy_path.is_symlink():
+                raise ValueError("Symbolic links are not allowed")
+            if legacy_path.is_file() and legacy_path.resolve().is_relative_to(legacy_root):
+                return legacy_path
 
     return path
 
@@ -941,7 +959,7 @@ class PickleNode(Node):
     @staticmethod
     def list_files(cfg: dict) -> dict:
 
-        root = storage_root()
+        roots = storage_roots()
 
         platform_filter = str(
             cfg.get("platform_filter") or ""
@@ -954,7 +972,11 @@ class PickleNode(Node):
 
         files = []
 
-        for path in sorted(root.glob("*.pkl")):
+        seen = set()
+        for path in (path for root in roots for path in sorted(root.glob("*.pkl"))):
+
+            if path.name in seen:
+                continue
 
             if path.is_symlink():
                 continue
@@ -967,6 +989,7 @@ class PickleNode(Node):
             ):
                 continue
 
+            seen.add(path.name)
             files.append(file_info(path))
 
         return {

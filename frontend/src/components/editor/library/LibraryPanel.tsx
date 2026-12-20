@@ -112,12 +112,11 @@ export function LibraryPanel({
       const result =
         await probeMediaDuration(asset)
 
-      if (result.measured) {
-        setDuration(
-          asset.id,
-          result.duration,
-        )
+      if (!result.measured || result.duration <= 0) {
+        throw new Error(`Could not read the duration of “${asset.name}”. The media was not added to the timeline.`)
       }
+
+      setDuration(asset.id, result.duration)
 
       addMediaClip(
         asset,

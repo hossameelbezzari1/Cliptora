@@ -318,9 +318,7 @@ class WorkflowExecutionService(WorkflowService):
             source_id = body.source_id
 
         try:
-            from app.workflows.nodes.FormTrigger import (
-                validate_submission,
-            )
+            from app.services.WorkflowFormOptions import validate_run_form
 
             if mode not in _RECOVERY:
 
@@ -374,9 +372,10 @@ class WorkflowExecutionService(WorkflowService):
                                 "Form submission is too large."
                             )
 
-                        values = validate_submission(
+                        values = validate_run_form(
                             cfg.get("fields", []),
                             body.form_values,
+                            db, user.id, project_id,
                         )
 
                         cfg["__cliptora_form_submission"] = {
@@ -384,9 +383,10 @@ class WorkflowExecutionService(WorkflowService):
                         }
 
                     elif cfg.get("test_mode") is True:
-                        validate_submission(
+                        cfg["test_values"] = validate_run_form(
                             cfg.get("fields", []),
                             cfg.get("test_values", {}),
+                            db, user.id, project_id,
                         )
 
                     else:
@@ -529,19 +529,25 @@ class WorkflowExecutionService(WorkflowService):
         project_id: int,
         db: Session = Depends(wf_db),
         user: User = Depends(current_user),
+        summary: bool = False,
     ):
         authorize(db, project_id, user.id)
 
-        rows = db.scalars(
-            select(WorkflowRun).where(
-                WorkflowRun.user_id == user.id,
-                WorkflowRun.project_id == project_id,
-            ).order_by(
-                WorkflowRun.id.desc()
-            ).limit(30)
-        ).all()
-
-        return [_view(row) for row in rows]
+        query = select(WorkflowRun).where(
+            WorkflowRun.user_id == user.id,
+            WorkflowRun.project_id == project_id,
+        ).order_by(WorkflowRun.id.desc()).limit(30)
+        if summary:
+            # The workspace needs no node results or serialized workflow snapshots.
+            columns = query.with_only_columns(
+                WorkflowRun.id, WorkflowRun.workflow_id, WorkflowRun.state, WorkflowRun.created_at,
+            )
+            return [
+                {"id": row.id, "workflow_id": row.workflow_id, "state": row.state,
+                 "created_at": row.created_at.isoformat() if row.created_at else None}
+                for row in db.execute(columns)
+            ]
+        return [_view(row) for row in db.scalars(query)]
 
     def run_detail(
         self,

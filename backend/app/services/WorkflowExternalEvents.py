@@ -21,14 +21,28 @@ from app.models import (
 )
 from app.workflows.storage.MediaStorage import project_media_dir, run_media_dir
 from app.workflows.utils.SourceSelection import SOURCE_NODE_TYPES
-from app.workflows.engine.Validation import validate_workflow
+from app.workflows.engine.Validation import execution_nodes, validate_workflow
 from app.workflows.storage.WorkflowArtifactStore import load_artifact
 
-ACTIVE = ("queued", "running", "cancelling")
+ACTIVE = ("queued", "running", "waiting_input", "cancelling")
 TRIGGERS = {
     "timeline": "core.timeline_trigger",
     "telegram": "core.telegram_trigger",
 }
+
+
+def telegram_montage_nodes(nodes: list[dict], event: dict) -> list[dict]:
+    """Limit a #montage_only request to the project render and its dependencies."""
+    text = str(event.get("original_text") or event.get("text") or event.get("caption") or "")
+    if "#montage_only" not in text.casefold().split():
+        return nodes
+    projects = [n for n in nodes if n["type"] == "core.project_context"]
+    if len(projects) != 1:
+        raise HTTPException(422, "Montage only requires a single project node.")
+    selected = execution_nodes(nodes, projects[0]["id"])
+    if any(n["type"].startswith(("publish.", "browser.", "pickle.")) for n in selected):
+        raise HTTPException(422, "Cannot isolate the montage from publishing.")
+    return selected
 
 
 def launch_external_event(
@@ -101,7 +115,16 @@ def launch_external_event(
 
             if node["type"] in TRIGGER_TYPES
 
+            and (node.get("settings") or {}).get("enabled") is True
+
         ]
+
+        if not roots and allow_synthetic_trigger:
+            candidates = [node for node in nodes if not node.get("depends_on")]
+            if len(candidates) == 1 and candidates[0]["type"] == "core.manual_trigger":
+                candidates[0]["type"] = "core.telegram_trigger"
+                candidates[0]["settings"] = {**(candidates[0].get("settings") or {}), "enabled": True}
+                roots = candidates
 
         requested = event.get(
 
@@ -226,6 +249,8 @@ def launch_external_event(
     root["retry_limit"] = 0
     # Enforce the normal workflow schema on the generated run snapshot.
     nodes = validate_workflow(nodes)
+    if assistant_turn:
+        nodes = telegram_montage_nodes(nodes, event)
 
     run = WorkflowRun(
         user_id=definition.user_id,

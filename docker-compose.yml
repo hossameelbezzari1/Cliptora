@@ -33,7 +33,7 @@ services:
     restart: unless-stopped
 
     environment:
-      ENVIRONMENT: development
+      ENVIRONMENT: ${CLIPTORA_ENVIRONMENT:-development}
 
       DATABASE_URL: mysql+pymysql://root:${MYSQL_ROOT_PASSWORD:-cliptora-local-db}@mysql:3306/cliptora_v2?charset=utf8mb4
       SECRET_KEY: ${CLIPTORA_SECRET_KEY:-cliptora-local-session-secret-change-me}
@@ -43,7 +43,13 @@ services:
 
       STORAGE_DIR: /workspace/storage
 
-      FRONTEND_ORIGIN: http://localhost:5173
+      FRONTEND_ORIGIN: ${FRONTEND_ORIGIN:-http://localhost:5173}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_SECURITY: ${SMTP_SECURITY:-starttls}
+      SMTP_FROM: ${SMTP_FROM:-}
+      SMTP_USERNAME: ${SMTP_USERNAME:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
 
       WORKFLOW_QUEUE: local
       CLIPTORA_WORKFLOW_ROOT: /workspace/storage/workflows

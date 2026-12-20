@@ -1,20 +1,24 @@
 import {
 
   useEffect,
+  useLayoutEffect,
 
   useRef,
 
   useState,
 
   type ReactNode,
+  type DragEvent,
 
 } from 'react'
 
 import {
 
-  Check,
 
   ChevronDown,
+  GripVertical,
+  Upload,
+  X,
 
   MoreVertical,
 
@@ -26,15 +30,35 @@ import { modelsForGeminiAction } from '../geminiModels'
 
 import { modelsForOpenAIAction } from '../openAIModels'
 
+import {
+  matchesSchemaCondition,
+  reconcileSchemaRecord,
+  resolveDynamicSchema,
+  type DependencyCondition,
+  type DerivedValueDefinition,
+  type DynamicSchemaDefinition,
+} from './workflowSchemaEngine'
+
+import { TagsInput } from '../../ui/TagsInput'
+import { formDefault, isUploadType, normalizeOption, type FormField, type FormValue, type UploadedFormMedia } from './form/formTypes'
+import { resolveBooleanWidget, resolveWorkflowWidget } from './workflowWidgetRegistry'
+
 export type FieldSchema = {
 
   type?: string
 
   title?: string
+  label?: string
+  boolean_align?: 'left' | 'right'
+  disabled?: boolean
 
   description?: string
 
   enum?: unknown[]
+  options?: { label: string; value: string }[]
+  media_kind?: UploadedFormMedia['kind']
+  on_upload?: (file: File) => void
+  uploading?: boolean
 
   default?: unknown
 
@@ -48,8 +72,10 @@ export type FieldSchema = {
   additionalProperties?: boolean
   widget?: string
   allow_expression?: boolean
-  visible_if?: Record<string, unknown>
-  disabled_if?: Record<string, unknown>
+  visible_if?: DependencyCondition
+  disabled_if?: DependencyCondition
+  clear_when_hidden?: boolean
+  value_from?: DerivedValueDefinition
   placeholder?: string
   readOnly?: boolean
   minItems?: number
@@ -58,14 +84,25 @@ export type FieldSchema = {
   item_title?: string
   item_subtitle?: string
   add_label?: string
+  appearance?: { divider?: boolean; border?: boolean; background?: boolean; density?: 'compact' | 'comfortable' }
+  drag?: { enabled?: boolean; handle?: boolean; animation?: boolean; duration?: number; drop_indicator?: boolean; auto_scroll?: boolean; preserve_scroll?: boolean }
   sortable?: boolean
   duplicable?: boolean
   collapsible?: boolean
-  dynamic_schema?: {
-    depends_on: string
-    cases: Record<string, FieldSchema>
+  dynamic_schema?: DynamicSchemaDefinition<FieldSchema>
+  editor_modes?: {
+    default?: 'visual' | 'json'
+    available?: ('visual' | 'json')[]
+    json?: {
+      editable?: boolean
+      copyable?: boolean
+      pasteable?: boolean
+      formattable?: boolean
+      validate?: boolean
+      indent?: number
+      apply_mode?: 'manual' | 'automatic'
+    }
   }
-
 }
 
 type FieldMode = 'fixed' | 'expression'
@@ -209,15 +246,13 @@ function FieldToolbar({
 
             onClick={() => setMenuOpen(!menuOpen)}
 
-            className={`flex size-8 items-center justify-center rounded-full transition-colors ${
-
-              menuOpen
+            className={`flex size-8 items-center justify-center rounded-full transition-colors ${menuOpen
 
                 ? 'bg-[#e7e7e7] text-[#222] dark:bg-[#4b5563] dark:text-white'
 
                 : 'text-[#666] hover:bg-[#eeeeee] dark:text-[#cbd5e1] dark:hover:bg-[#374151]'
 
-            }`}
+              }`}
 
           >
 
@@ -287,15 +322,13 @@ function FieldToolbar({
 
               onClick={() => onModeChange(item)}
 
-              className={`h-[30px] rounded-[9px] px-3 text-[12px] font-medium transition-all ${
-
-                mode === item
+              className={`h-[30px] rounded-[9px] px-3 text-[12px] font-medium transition-all ${mode === item
 
                   ? 'bg-white text-[#222] shadow-sm dark:bg-[#4b5563] dark:text-white'
 
                   : 'text-[#656565] hover:text-[#222] dark:text-[#c4cad4] dark:hover:text-white'
 
-              }`}
+                }`}
 
             >
 
@@ -482,49 +515,18 @@ function useFieldMode(
 }
 
 export function matchesCondition(
-  condition: Record<string, unknown> | undefined,
+  condition: DependencyCondition | undefined,
   scope: Record<string, unknown>,
 ): boolean {
-  if (!condition) return true
-
-  return Object.entries(condition).every(
-    ([key, expected]) => {
-      const actual = scope[key]
-
-      if (Array.isArray(expected)) {
-        return expected.includes(actual)
-      }
-
-      return actual === expected
-    },
-  )
+  return matchesSchemaCondition(condition, scope)
 }
 
 export function resolveFieldSchema(
   schema: FieldSchema | undefined,
   scope: Record<string, unknown>,
 ): FieldSchema | undefined {
-  if (!schema) return undefined
-
-  let resolved: FieldSchema = { ...schema }
-
-  if (schema.dynamic_schema) {
-    const dependency = scope[
-      schema.dynamic_schema.depends_on
-    ]
-
-    const variant =
-      schema.dynamic_schema.cases[
-        String(dependency ?? '')
-      ]
-
-    if (variant) {
-      resolved = {
-        ...resolved,
-        ...variant,
-      }
-    }
-  }
+  const resolved = resolveDynamicSchema(schema, scope)
+  if (!resolved) return undefined
 
   if (resolved.options_from) {
     const options = scope[resolved.options_from]
@@ -562,6 +564,106 @@ function visualInitial(schema?: FieldSchema): unknown {
 }
 
 
+/** Shared boolean control for fixed fields, expression fields and settings. */
+export function BooleanControl({ checked, onChange, label, widget, disabled = false }: {
+  checked: boolean
+  onChange: (checked: boolean) => void
+  label: string
+  widget?: string
+  disabled?: boolean
+}) {
+  if (resolveBooleanWidget(widget) === 'checkbox') {
+    return <input type="checkbox" aria-label={label} checked={checked} disabled={disabled}
+      onChange={event => onChange(event.target.checked)}
+      className="size-4 shrink-0 accent-violet-600 disabled:cursor-not-allowed disabled:opacity-50" />
+  }
+  return <button type="button" role="switch" aria-label={label} aria-checked={checked} disabled={disabled}
+    onClick={() => onChange(!checked)}
+    className={`relative h-6 w-11 shrink-0 rounded-full transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-500 disabled:cursor-not-allowed disabled:opacity-50 ${checked ? 'bg-[#9461fc]' : 'bg-[#e9edf2] dark:bg-[#555f6e]'}`}>
+    <span className={`absolute left-[3px] top-[3px] size-[18px] rounded-full bg-white shadow-sm transition-transform ${checked ? 'translate-x-5' : ''}`} />
+  </button>
+}
+
+/** Shared handle-only sorting and FLIP animation for collection widgets. */
+export function useCollectionMove(count: number, schema?: FieldSchema) {
+  const serial = useRef(0)
+  const ids = useRef<number[]>([])
+  while (ids.current.length < count) ids.current.push(serial.current++)
+  if (ids.current.length > count) ids.current.length = count
+  const rows = useRef(new Map<number, HTMLElement>())
+  const before = useRef<Map<number, DOMRect> | null>(null)
+  const source = useRef<number | null>(null)
+  const [target, setTarget] = useState<{ id: number; after: boolean } | null>(null)
+  const [dragging, setDragging] = useState<number | null>(null)
+  const enabled = schema?.sortable !== false && schema?.drag?.enabled !== false && schema?.drag?.handle !== false && !schema?.disabled && !schema?.readOnly
+  const duration = Math.max(0, Math.min(1000, schema?.drag?.duration ?? 200))
+  const capture = () => { before.current = new Map(Array.from(rows.current, ([id, el]) => [id, el.getBoundingClientRect()])) }
+  useLayoutEffect(() => {
+    const previous = before.current
+    before.current = null
+    if (!previous || schema?.drag?.animation === false || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    rows.current.forEach((el, id) => {
+      const old = previous.get(id)
+      if (!old) return
+      const delta = old.top - el.getBoundingClientRect().top
+      if (Math.abs(delta) > 1) el.animate?.([{ transform: `translateY(${delta}px)` }, { transform: 'translateY(0)' }], { duration, easing: 'ease-out' })
+    })
+  })
+  const end = () => { source.current = null; setTarget(null); setDragging(null) }
+  const move = (from: number, to: number) => {
+    if (from === to || from < 0 || to < 0 || from >= count || to >= count) return false
+    capture()
+    const [id] = ids.current.splice(from, 1)
+    ids.current.splice(to, 0, id)
+    return true
+  }
+  const insert = (index: number) => { capture(); ids.current.splice(index, 0, serial.current++) }
+  const remove = (index: number) => { capture(); ids.current.splice(index, 1) }
+  const handle = (index: number) => ({
+    draggable: enabled,
+    onDragStart: (event: DragEvent<HTMLButtonElement>) => {
+      if (!enabled) { event.preventDefault(); return }
+      event.stopPropagation()
+      source.current = ids.current[index]
+      setDragging(source.current)
+      event.dataTransfer.effectAllowed = 'move'
+      event.dataTransfer.setData('text/plain', String(source.current))
+      const row = rows.current.get(source.current)
+      if (row) event.dataTransfer.setDragImage(row, 20, 20)
+    },
+    onDragEnd: end,
+  })
+  const row = (index: number, reorder: (from: number, to: number) => void) => {
+    const id = ids.current[index]
+    return {
+      ref: (element: HTMLDivElement | null) => { if (element) rows.current.set(id, element); else rows.current.delete(id) },
+      onDragOver: (event: DragEvent<HTMLDivElement>) => {
+        if (!enabled || source.current === null) return
+        event.preventDefault(); event.stopPropagation(); event.dataTransfer.dropEffect = 'move'
+        const rect = event.currentTarget.getBoundingClientRect()
+        const after = event.clientY > rect.top + rect.height / 2
+        setTarget(previous => previous?.id === id && previous.after === after ? previous : { id, after })
+        if (schema?.drag?.auto_scroll !== false) {
+          let parent = event.currentTarget.parentElement
+          while (parent && parent.scrollHeight <= parent.clientHeight) parent = parent.parentElement
+          if (parent) { const bounds = parent.getBoundingClientRect(); if (event.clientY < bounds.top + 36) parent.scrollTop -= 12; else if (event.clientY > bounds.bottom - 36) parent.scrollTop += 12 }
+        }
+      },
+      onDrop: (event: DragEvent<HTMLDivElement>) => {
+        if (source.current === null) return
+        event.preventDefault(); event.stopPropagation()
+        const from = ids.current.indexOf(source.current)
+        const rect = event.currentTarget.getBoundingClientRect()
+        const insertion = index + (event.clientY > rect.top + rect.height / 2 ? 1 : 0)
+        const to = Math.max(0, Math.min(count - 1, insertion - (from < insertion ? 1 : 0)))
+        end(); if (from >= 0 && from !== to) reorder(from, to)
+      },
+      className: `relative min-w-0 ${schema?.appearance?.divider !== false ? 'border-b border-slate-200 dark:border-slate-700' : ''} ${schema?.appearance?.border ? 'rounded-lg border border-slate-200 dark:border-slate-700' : ''} ${schema?.appearance?.background ? 'bg-slate-50 dark:bg-slate-800/40' : ''} ${dragging === id ? 'opacity-50' : ''} ${schema?.drag?.drop_indicator !== false && target?.id === id && dragging !== id ? (target.after ? 'after:absolute after:bottom-0 after:inset-x-0 after:h-0.5 after:bg-violet-500' : 'before:absolute before:top-0 before:inset-x-0 before:h-0.5 before:bg-violet-500') : ''}`,
+    }
+  }
+  return { ids: ids.current, enabled, handle, row, move, insert, remove }
+}
+
 function VisualValueEditor({
   value,
   onChange,
@@ -576,16 +678,13 @@ function VisualValueEditor({
   const [collapsed, setCollapsed] =
     useState<Record<number, boolean>>({})
 
-  const type = schema?.type ?? (
-    Array.isArray(value)
-      ? 'array'
-      : value !== null && typeof value === 'object'
-        ? 'object'
-        : typeof value === 'boolean'
-          ? 'boolean'
-          : typeof value === 'number'
-            ? 'number'
-            : 'string'
+  const collection = useCollectionMove(Array.isArray(value) ? value.length : 0, schema)
+  const widget = resolveWorkflowWidget(schema, value)
+  const type = widget === 'text' ? 'string' : widget
+
+  if (widget === 'tags') return (
+    <TagsInput value={String(value ?? '')} onChange={onChange} label={schema?.title}
+      placeholder={schema?.placeholder} disabled={schema?.disabled || schema?.readOnly} />
   )
 
   if (depth > 32) {
@@ -594,6 +693,26 @@ function VisualValueEditor({
         Maximum safe nesting depth reached.
       </span>
     )
+  }
+
+  if (widget === 'media_upload') {
+    const kind = schema?.media_kind ?? 'video'
+    const filename = getObject(value).name
+    const accept = kind === 'video' ? '.mp4,.mov,.mkv,.webm,.m4v,video/*'
+      : kind === 'image' ? '.jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp' : undefined
+    const disabled = !schema?.on_upload || schema.disabled || schema.readOnly || schema.uploading
+    return <div className="flex items-center rounded-lg border border-dashed border-slate-300 text-xs text-slate-600 focus-within:border-violet-500 dark:border-slate-600 dark:text-slate-300">
+      <label className="flex min-h-11 min-w-0 flex-1 cursor-pointer items-center gap-2 px-3">
+        <Upload size={16} />
+        <span className="min-w-0 flex-1 truncate">{schema?.uploading ? 'Uploading...' : typeof filename === 'string' ? filename : kind === 'file' ? 'Choose file' : `Choose ${kind} file`}</span>
+        <input type="file" aria-label={schema?.title ?? `Upload ${kind}`} className="sr-only" disabled={disabled} accept={accept}
+          onChange={event => { const file = event.target.files?.[0]; if (file) schema?.on_upload?.(file); event.target.value = '' }} />
+      </label>
+      {typeof filename === 'string' && <button type="button" disabled={disabled} aria-label={`Remove ${filename}`}
+        title="Remove from form" className="mr-1 rounded p-2 hover:bg-slate-100 dark:hover:bg-slate-700" onClick={() => onChange(null)}>
+        <X size={15} />
+      </button>}
+    </div>
   }
 
   if (type === 'array') {
@@ -615,7 +734,7 @@ function VisualValueEditor({
       const [item] = next.splice(index, 1)
       next.splice(destination, 0, item)
 
-      setCollapsed({})
+      if (!collection.move(index, destination)) return
       onChange(next)
     }
 
@@ -645,21 +764,12 @@ function VisualValueEditor({
 
           const closed =
             schema?.collapsible === true &&
-            collapsed[index] === true
+            collapsed[collection.ids[index]] === true
 
           return (
-            <div
-              key={index}
-              className="
-                min-w-0 overflow-hidden
-                rounded-xl border border-[#e5e7eb]
-                dark:border-[#374151]
-              "
-            >
-              <div className="
-                flex min-w-0 items-center
-                gap-2 p-3
-              ">
+            <div key={collection.ids[index]} {...collection.row(index, (from, to) => move(from, to - from))}>
+              <div className="flex min-w-0 items-center gap-2 py-2">
+                {schema?.sortable && collection.enabled && <button type="button" {...collection.handle(index)} title="Drag to reorder" aria-label={`Drag ${title}`} className="cursor-grab p-1 text-slate-400 active:cursor-grabbing"><GripVertical size={16} /></button>}
                 <button
                   type="button"
                   disabled={!schema?.collapsible}
@@ -670,7 +780,7 @@ function VisualValueEditor({
                   onClick={() =>
                     setCollapsed(previous => ({
                       ...previous,
-                      [index]: !closed,
+                      [collection.ids[index]]: !closed,
                     }))
                   }
                 >
@@ -729,7 +839,7 @@ function VisualValueEditor({
                     (schema?.minItems ?? 0)
                   }
                   onClick={() => {
-                    setCollapsed({})
+                    collection.remove(index)
                     onChange(
                       items.filter(
                         (_, i) => i !== index,
@@ -743,9 +853,7 @@ function VisualValueEditor({
 
               {!closed && (
                 <div className="
-                  space-y-2 border-t
-                  border-[#e5e7eb] p-3
-                  dark:border-[#374151]
+                  space-y-2 pb-3 pl-6
                 ">
                   <VisualValueEditor
                     depth={depth + 1}
@@ -777,7 +885,7 @@ function VisualValueEditor({
                           structuredClone(item),
                         )
 
-                        setCollapsed({})
+                        collection.insert(index + 1)
                         onChange(next)
                       }}
                     >
@@ -797,12 +905,7 @@ function VisualValueEditor({
             ${lightButton}
             w-full border-dashed
           `}
-          onClick={() =>
-            onChange([
-              ...items,
-              visualInitial(schema?.items),
-            ])
-          }
+          onClick={() => { collection.insert(items.length); onChange([...items, visualInitial(schema?.items)]) }}
         >
           + {schema?.add_label ?? 'Add item'}
         </button>
@@ -831,9 +934,9 @@ function VisualValueEditor({
       schema?.additionalProperties === false
         ? Object.keys(fixed)
         : [...new Set([
-            ...Object.keys(fixed),
-            ...Object.keys(entries),
-          ])]
+          ...Object.keys(fixed),
+          ...Object.keys(entries),
+        ])]
 
     return (
       <div className="min-w-0 space-y-3">
@@ -886,7 +989,7 @@ function VisualValueEditor({
                       text-xs text-red-500
                     "
                     onClick={() => {
-                      const next = {...entries}
+                      const next = { ...entries }
                       delete next[key]
                       onChange(next)
                     }}
@@ -903,12 +1006,12 @@ function VisualValueEditor({
                   entries[key] ??
                   visualInitial(field)
                 }
-                onChange={next =>
-                  onChange({
+                onChange={next => onChange(
+                  reconcileSchemaRecord(fixed, {
                     ...entries,
                     [key]: next,
-                  })
-                }
+                  }),
+                )}
               />
 
               {field?.description && (
@@ -953,11 +1056,12 @@ function VisualValueEditor({
   }
 
   if (
-    schema?.enum ||
+    widget === 'select' ||
     schema?.options_from
   ) {
     return (
       <select
+        aria-label={schema?.title}
         className={inputClass}
         value={String(value ?? '')}
         onChange={event =>
@@ -971,7 +1075,7 @@ function VisualValueEditor({
       >
         <option value="">Choose...</option>
 
-        {(schema?.enum ?? []).map(
+        {schema?.options ? schema.options.map(option => <option key={option.value} value={option.value}>{option.label}</option>) : (schema?.enum ?? []).map(
           (option, index) => (
             <option
               key={index}
@@ -985,42 +1089,19 @@ function VisualValueEditor({
     )
   }
 
-  if (type === 'boolean') {
-    return (
-      <button
-        type="button"
-        role="switch"
-        aria-label={schema?.title ?? 'Toggle'}
-        aria-checked={value === true}
-        onClick={() => onChange(value !== true)}
-        className={`
-          relative h-6 w-11 shrink-0
-          rounded-full transition-colors
-          ${
-            value === true
-              ? 'bg-[#9461fc]'
-              : 'bg-[#e9edf2] dark:bg-[#555f6e]'
-          }
-        `}
-      >
-        <span className={`
-          absolute left-[3px] top-[3px]
-          size-[18px] rounded-full
-          bg-white shadow-sm
-          transition-transform
-          ${value === true ? 'translate-x-5' : ''}
-        `} />
-      </button>
-    )
+  if (widget === 'boolean') {
+    return <BooleanControl widget={schema?.widget} label={schema?.title ?? schema?.label ?? 'Toggle'}
+      checked={value === true} disabled={schema?.readOnly === true || schema?.disabled === true} onChange={onChange} />
   }
 
-  if (schema?.widget === 'textarea') {
+  if (widget === 'textarea') {
     return (
       <textarea
+        aria-label={schema?.title}
         rows={4}
         className={`${inputClass} resize-y`}
         value={String(value ?? '')}
-        placeholder={schema.placeholder}
+        placeholder={schema?.placeholder}
         onChange={event =>
           onChange(event.target.value)
         }
@@ -1028,25 +1109,26 @@ function VisualValueEditor({
     )
   }
 
-  const numeric =
-    type === 'integer' || type === 'number'
+  const numeric = widget === 'number'
 
   const htmlType = numeric
     ? 'number'
     : ['date', 'email', 'url', 'color', 'time']
-        .includes(schema?.format ?? '')
+      .includes(schema?.format ?? '')
       ? schema?.format
       : 'text'
 
   return (
     <input
       type={htmlType}
+      aria-label={schema?.title}
+      disabled={schema?.disabled || schema?.readOnly}
       className={inputClass}
       value={String(value ?? '')}
       placeholder={schema?.placeholder}
       min={schema?.minimum}
       max={schema?.maximum}
-      step={type === 'integer' ? 1 : 'any'}
+      step={schema?.type === 'integer' ? 1 : 'any'}
       onChange={event => {
         const raw = event.target.value
 
@@ -1062,17 +1144,17 @@ function VisualValueEditor({
   )
 }
 
-export function JsonField({label, value, onChange, schema}: {
+export function JsonField({ label, value, onChange, schema }: {
   label: string
   value: unknown
   onChange: (value: unknown) => void
   schema?: FieldSchema
 }) {
-  const {mode, changeMode, reset} = useFieldMode(value, visualInitial(schema), onChange)
+  const { mode, changeMode, reset } = useFieldMode(value, visualInitial(schema), onChange)
   return <div className="group/field min-w-0 space-y-2">
-    <FieldToolbar label={label} mode={mode} onModeChange={changeMode} onReset={reset}/>
-    {mode === 'expression' ? <ExpressionEditor value={value} onChange={onChange} multiline/> :
-      <VisualValueEditor value={value} schema={schema} onChange={onChange}/>}
+    <FieldToolbar label={label} mode={mode} onModeChange={changeMode} onReset={reset} />
+    {mode === 'expression' ? <ExpressionEditor value={value} onChange={onChange} multiline /> :
+      <VisualValueEditor value={value} schema={schema} onChange={onChange} />}
   </div>
 }
 
@@ -1098,14 +1180,26 @@ export function DynamicField({
 
 }) {
 
-  const label = schema?.title ?? titleize(name)
+  const label = schema?.title ?? schema?.label ?? titleize(name)
 
   if (schema?.allow_expression === false) {
+    const fixedSchema = { ...schema, title: label }
+    if (resolveWorkflowWidget(schema, value) === 'boolean') {
+      return (
+        <fieldset disabled={schema.readOnly === true || schema.disabled === true} className={`flex min-w-0 items-center gap-3 disabled:opacity-60 ${schema.boolean_align === 'left' || (resolveBooleanWidget(schema.widget) === 'checkbox' && schema.boolean_align !== 'right') ? 'flex-row-reverse' : ''}`}>
+          <div className="min-w-0 flex-1">
+            <span className="block text-[13px] font-medium text-[#303030] dark:text-[#f3f4f6]">{label}</span>
+            {schema.description && <p className="mt-1 text-[11px] leading-4 text-[#888] dark:text-[#b8bec7]">{schema.description}</p>}
+          </div>
+          <VisualValueEditor schema={fixedSchema} value={value ?? visualInitial(schema)} onChange={onChange} />
+        </fieldset>
+      )
+    }
     return (
       <div className="min-w-0 space-y-2">
         <SectionLabel>{label}</SectionLabel>
 
-        <fieldset disabled={schema.readOnly === true}>
+        <fieldset disabled={schema.readOnly === true || schema.disabled === true}>
           <VisualValueEditor
             schema={schema}
             value={
@@ -1146,7 +1240,7 @@ function ExpressionEnabledDynamicField({
   value: unknown
   onChange: (value: unknown) => void
 }) {
-  const label = schema?.title ?? titleize(name)
+  const label = schema?.title ?? schema?.label ?? titleize(name)
 
   const type = schema?.type ?? (
 
@@ -1319,73 +1413,16 @@ function ExpressionEnabledDynamicField({
 
   }
 
-  if (type === 'boolean') {
-
-    return (
-
-      <div className="group/field min-w-0">
-
-        <div className="flex min-h-10 min-w-0 items-center gap-3">
-          {!showExpression && (
-
-            <button
-
-              type="button"
-
-              role="switch"
-
-              aria-label={label}
-
-              aria-checked={Boolean(effective)}
-
-              onClick={() => onChange(!effective)}
-
-              className={`relative h-6 w-11 shrink-0 rounded-full transition-colors ${
-
-                effective
-
-                  ? 'bg-[#9461fc]'
-
-                  : 'bg-[#e9edf2] dark:bg-[#555f6e]'
-
-              }`}
-
-            >
-
-              <span className={`absolute left-[3px] top-[3px] size-[18px] rounded-full bg-white shadow-sm transition-transform ${
-
-                effective ? 'translate-x-5' : ''
-
-              }`} />
-
-              {Boolean(effective) && (
-
-                <Check
-
-                  size={10}
-
-                  strokeWidth={3}
-
-                  className="absolute left-[6px] top-[7px] text-violet-600"
-
-                />
-
-              )}
-
-            </button>
-
-
-
-          )}
-          {toolbar}
-        </div>
-        {showExpression && <div className="mt-2">{expressionControl}</div>}
-        {description}
-
+  if (type === 'boolean' || resolveWorkflowWidget(schema, effective) === 'boolean') {
+    const left = schema?.boolean_align === 'left' || (schema?.boolean_align !== 'right' && resolveBooleanWidget(schema?.widget) === 'checkbox')
+    const disabled = schema?.disabled === true || schema?.readOnly === true
+    return <fieldset disabled={disabled} className="group/field min-w-0 disabled:opacity-60">
+      <div className={`flex min-h-10 min-w-0 items-center gap-3 ${left ? '' : 'flex-row-reverse'}`}>
+        {!showExpression && <BooleanControl widget={schema?.widget} label={label} checked={effective === true} onChange={onChange} disabled={disabled} />}
+        <div className="min-w-0 flex-1">{toolbar}{description}</div>
       </div>
-
-    )
-
+      {showExpression && <div className="mt-2">{expressionControl}</div>}
+    </fieldset>
   }
 
   if (['prompt', 'system_prompt', 'image_urls'].includes(name)) {
@@ -1646,4 +1683,50 @@ export function ProviderModelField({
 
   )
 
+}
+
+/** Schema-driven forms for settings and other fixed-value UI. */
+export function DynamicForm({ schema, values, onChange, disabled = false, className = 'space-y-4' }: {
+  schema: Record<string, FieldSchema>
+  values: Record<string, unknown>
+  onChange: (name: string, value: unknown) => void
+  disabled?: boolean
+  className?: string
+}) {
+  const scope = { ...Object.fromEntries(Object.entries(schema).map(([name, field]) => [name, field.default])), ...values }
+  return <div className={className}>
+    {Object.entries(schema).map(([name, original]) => {
+      const field = resolveFieldSchema(original, scope) ?? original
+      if (!matchesCondition(field.visible_if, scope)) return null
+      const locked = disabled || field.disabled === true || field.readOnly === true || (!!field.disabled_if && matchesCondition(field.disabled_if, scope))
+      return <fieldset key={name} disabled={locked} className="min-w-0 disabled:opacity-60">
+        <DynamicField name={name} schema={{ ...field, allow_expression: field.allow_expression ?? false }} value={scope[name]} onChange={next => { if (!locked) onChange(name, next) }} />
+      </fieldset>
+    })}
+  </div>
+}
+
+/** Translate stored form field definitions into the shared field schema. */
+export function formFieldSchema(field: FormField): FieldSchema {
+  const kind = field.type
+  return {
+    title: `${field.label || field.name}${field.required ? ' *' : ''}`,
+    description: field.description,
+    type: kind === 'checkbox' ? 'boolean' : kind === 'number' ? 'number' : isUploadType(kind) ? 'object' : 'string',
+    widget: kind === 'checkbox' ? (field.widget ?? 'toggle') : kind === 'textarea' ? 'textarea' : kind === 'tags' ? 'tags' : kind === 'select' ? 'select' : isUploadType(kind) ? 'media_upload' : undefined,
+    boolean_align: field.boolean_align,
+    placeholder: field.placeholder,
+    default: formDefault(field),
+    format: ['email', 'url', 'date'].includes(kind) ? kind : undefined,
+    options: kind === 'select' ? (field.options ?? []).map(normalizeOption) : undefined,
+    media_kind: isUploadType(kind) ? kind : undefined,
+    allow_expression: false,
+  }
+}
+
+export function normalizeFormFieldValue(field: FormField, value: unknown): FormValue {
+  if (field.type === 'checkbox') return value === true
+  if (field.type === 'number') return typeof value === 'number' && Number.isFinite(value) ? value : null
+  if (isUploadType(field.type)) return value && typeof value === 'object' ? value as FormValue : null
+  return typeof value === 'string' ? value : ''
 }

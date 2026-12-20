@@ -1,6 +1,8 @@
 import {
   forwardRef,
+  lazy,
   memo,
+  Suspense,
   useCallback,
   useEffect,
   useImperativeHandle,
@@ -10,8 +12,6 @@ import {
   type PointerEvent as ReactPointerEvent,
 } from 'react'
 import { ViewportPortal } from '@xyflow/react'
-import ReactMarkdown from 'react-markdown'
-import remarkGfm from 'remark-gfm'
 import {
   AlignCenter,
   AlignLeft,
@@ -36,6 +36,8 @@ import {
   Trash2,
   X,
 } from 'lucide-react'
+
+const NoteMarkdown = lazy(() => import('./NoteMarkdown'))
 
 export type StickyCanvasNote = {
   id: string
@@ -621,9 +623,9 @@ function NoteItem({
               [&_pre]:my-2 [&_pre]:overflow-x-auto [&_pre]:rounded-lg [&_pre]:bg-black/10 [&_pre]:p-2 [&_pre]:text-left [&_pre_code]:bg-transparent
               [&_hr]:my-3 [&_hr]:border-[#d1d5db] dark:border-[#666]/30 [&_table]:my-2 [&_table]:w-full [&_table]:text-left [&_th]:border [&_th]:p-1 [&_td]:border [&_td]:p-1
               [&_input]:mr-1 [&_img]:mx-auto [&_img]:max-h-36 [&_img]:max-w-full [&_img]:rounded-md`}>
-              <ReactMarkdown remarkPlugins={[remarkGfm]} skipHtml components={{
-                a: ({ href, children }) => <a href={href} rel="noopener noreferrer" target="_blank" onPointerDown={event => event.stopPropagation()} onDoubleClick={event => event.stopPropagation()}>{children}</a>,
-              }}>{note.content}</ReactMarkdown>
+              <Suspense fallback={<span className="whitespace-pre-wrap">{note.content}</span>}>
+                <NoteMarkdown content={note.content} />
+              </Suspense>
             </div>
           </div>
         )}

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from app.services.telegram.ConversationManager import (
     ConversationManager,
+    ConversationCancelled,
     ConversationError,
 )
 
@@ -162,6 +163,17 @@ MENU_FIELDS = {
 
 
 FIELDS = {
+    "telegram.send_message": {
+        "chat_id": CHAT,
+        "message": textarea_field(
+            "Message",
+            "Workflow completed successfully.",
+        ),
+        "disable_notification": boolean_field(
+            "Silent Notification", False
+        ),
+    },
+
     "telegram.ask_question": {
         "chat_id": CHAT,
         "question": textarea_field(
@@ -239,6 +251,10 @@ FIELDS = {
 
 
 SPECS = {
+    "telegram.send_message": (
+        "Telegram Send Message",
+        "send",
+    ),
     "telegram.ask_question": (
         "Telegram Ask Question",
         "message-circle-question",
@@ -316,6 +332,8 @@ class TelegramInteractionsNode(TelegramNodeBase):
         config,
         node,
         question=None,
+        session_key=None,
+        retain_completed=False,
     ):
 
         attempts = int(
@@ -344,11 +362,12 @@ class TelegramInteractionsNode(TelegramNodeBase):
                 chat,
                 "text",
                 config.get("wait_seconds", 300),
+                session_key=str(session_key or node.get("id") or ""),
             )
 
             try:
 
-                if question:
+                if question and not ConversationManager.has_response(session):
 
                     self._send(
                         client,
@@ -357,14 +376,25 @@ class TelegramInteractionsNode(TelegramNodeBase):
                         KeyboardBuilder.force_reply(),
                     )
 
-                reply = ConversationManager.wait(
-                    session,
-                    node.get("_cancelled_callback"),
-                    node.get("_progress_callback"),
-                )
+                try:
+                    reply = ConversationManager.wait(
+                        session,
+                        node.get("_cancelled_callback"),
+                        node.get("_progress_callback"),
+                    )
+                except ConversationError:
+                    if retain_completed:
+                        ConversationManager.close_run_sessions(
+                            f"{node.get('id') or 'collect'}:"
+                        )
+                    raise
 
                 if reply.get("cancelled"):
-                    raise ConversationError(
+                    if retain_completed:
+                        ConversationManager.close_run_sessions(
+                            f"{node.get('id') or 'collect'}:"
+                        )
+                    raise ConversationCancelled(
                         "User cancelled conversation"
                     )
 
@@ -398,9 +428,14 @@ class TelegramInteractionsNode(TelegramNodeBase):
                 ):
 
                     if attempt + 1 >= attempts:
+                        if retain_completed:
+                            ConversationManager.close_run_sessions(
+                                f"{node.get('id') or 'collect'}:"
+                            )
                         raise ConversationError(
                             "Maximum response attempts reached"
                         ) from None
+                    ConversationManager.discard(session)
 
                 else:
 
@@ -415,9 +450,8 @@ class TelegramInteractionsNode(TelegramNodeBase):
 
             finally:
 
-                ConversationManager.close(
-                    session
-                )
+                if not retain_completed:
+                    ConversationManager.close(session)
 
             question = config.get(
                 "invalid_message",
@@ -471,21 +505,23 @@ class TelegramInteractionsNode(TelegramNodeBase):
             "callback",
             config.get("wait_seconds", 300),
             KeyboardBuilder.choices(items),
+            session_key=str(node.get("id") or ""),
         )
 
         sent = None
 
         try:
 
-            sent = self._send(
-                client,
-                chat,
-                message,
-                KeyboardBuilder.inline(
-                    items,
-                    session,
-                ),
-            )
+            if not ConversationManager.has_response(session):
+                sent = self._send(
+                    client,
+                    chat,
+                    message,
+                    KeyboardBuilder.inline(
+                        items,
+                        session,
+                    ),
+                )
 
             reply = ConversationManager.wait(
                 session,
@@ -494,7 +530,7 @@ class TelegramInteractionsNode(TelegramNodeBase):
             )
 
             if reply.get("cancelled"):
-                raise ConversationError(
+                raise ConversationCancelled(
                     "User cancelled conversation"
                 )
 
@@ -613,6 +649,19 @@ class TelegramInteractionsNode(TelegramNodeBase):
             config.get("chat_id")
         )
 
+        if operation == "telegram.send_message":
+            result = client.call(
+                "sendMessage",
+                {
+                    "chat_id": chat,
+                    "text": text_value(config.get("message")),
+                    "disable_notification": bool(
+                        config.get("disable_notification", False)
+                    ),
+                },
+            )
+            return self.response("sendMessage", result)
+
         if operation in (
             "telegram.ask_question",
             "telegram.wait_for_reply",
@@ -718,7 +767,9 @@ class TelegramInteractionsNode(TelegramNodeBase):
                 "welcome_message"
             )
 
-            if welcome:
+            first_name = InputValidator.name(fields[0].get("name"))
+            first_session_key = f"{node.get('id') or 'collect'}:{first_name}"
+            if welcome and not ConversationManager.run_session_exists(first_session_key):
                 self._send(
                     client, chat, welcome
                 )
@@ -752,6 +803,8 @@ class TelegramInteractionsNode(TelegramNodeBase):
                     },
                     node,
                     question,
+                    session_key=f"{node.get('id') or 'collect'}:{name}",
+                    retain_completed=True,
                 )
 
                 values[name] = reply["value"]
@@ -766,6 +819,10 @@ class TelegramInteractionsNode(TelegramNodeBase):
                     chat,
                     completion,
                 )
+
+            ConversationManager.close_run_sessions(
+                f"{node.get('id') or 'collect'}:"
+            )
 
             return {
                 "ok": True,

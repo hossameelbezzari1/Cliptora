@@ -1439,14 +1439,14 @@ class VideoRemixNode(Node):
         elif action in {'merge', 'preview'}:
             if action == 'preview':
                 sync = None
-                if cfg.get('require_group_voiceovers', True) and any(
+                if cfg.get('require_group_voiceovers') is True and any(
                     not isinstance(group.get('voiceover'), dict)
                     for group in manifest['groups']
                 ):
                     raise ValueError(
                         'Audio-first Preview requires one Edge-TTS MP3 per group'
                     )
-                if cfg.get('audio_first', True):
+                if cfg.get('audio_first') is True:
                     manifest, sync = _match_montage_to_audio(
                         manifest,
                         source_duration=_source_video_duration(source),

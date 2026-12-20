@@ -145,6 +145,16 @@ def _interpolate(value: str, outputs: dict) -> str:
     return result
 
 
+def _interpolate_target(value: Any, outputs: dict) -> Any:
+    if isinstance(value, str):
+        return _interpolate(value, outputs)
+    if isinstance(value, dict):
+        return {key: _interpolate_target(item, outputs) for key, item in value.items()}
+    if isinstance(value, list):
+        return [_interpolate_target(item, outputs) for item in value]
+    return value
+
+
 def _playwright_storage_state(cfg: dict[str, Any], outputs: dict[str, Any]) -> dict[str, Any] | None:
     path = str(cfg.get("storage_state_input") or "").strip()
     if not path:
@@ -583,7 +593,7 @@ class BrowserAutomationNode(Node):
                 for index, action in enumerate(actions):
                     check_verification()
                     command = action["command"]
-                    target = action.get("target")
+                    target = _interpolate_target(action.get("target"), outputs)
                     if live:
                         live.update(status='running', step=index, message=f'Executing {command}', url=page.url)
                         live.command_started(index + 1, command, target)

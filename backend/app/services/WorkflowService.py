@@ -37,7 +37,7 @@ from fastapi.responses import FileResponse
 
 from pydantic import BaseModel, Field
 
-from sqlalchemy import BigInteger, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint, inspect, select, text
+from sqlalchemy import BigInteger, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint, delete, inspect, select, text
 
 from sqlalchemy.dialects.mysql import LONGTEXT
 
@@ -47,7 +47,7 @@ from app.core.Database import Base, SessionLocal, engine, get_db
 
 from app.core.Security import current_user
 
-from app.models import MediaAsset, Project, User
+from app.models import MediaAsset, Project, User, WorkflowFormDraft
 
 from app.workflows.engine.Validation import execution_nodes, validate_workflow
 from app.workflows.engine.Catalog import preset_templates, tool_catalog
@@ -84,6 +84,7 @@ def ensure_schema() -> None:
             tables = [
                 WorkflowDefinition.__table__,
                 WorkflowProjectLink.__table__,
+                WorkflowFormDraft.__table__,
                 WorkflowSource.__table__,
                 WorkflowRun.__table__,
                 WorkflowVersion.__table__,
@@ -93,6 +94,13 @@ def ensure_schema() -> None:
             if "current_version" not in columns:
                 with engine.begin() as connection:
                     connection.execute(text("ALTER TABLE workflow_definitions ADD COLUMN current_version INT NOT NULL DEFAULT 1"))
+            version_columns = {column["name"] for column in inspect(engine).get_columns("workflow_versions")}
+            if "action_label" not in version_columns:
+                with engine.begin() as connection:
+                    connection.execute(text(
+                        "ALTER TABLE workflow_versions "
+                        "ADD COLUMN action_label VARCHAR(160) NOT NULL DEFAULT 'Edited workflow'"
+                    ))
             source_columns = {column["name"] for column in inspect(engine).get_columns("workflow_sources")}
             if "media_id" not in source_columns:
                 with engine.begin() as connection:
@@ -223,8 +231,8 @@ def view_definition(row):
     return WorkflowResource.definition(row)
 
 
-def snapshot(db: Session, row: WorkflowDefinition) -> None:
-    WorkflowRepository(db).snapshot(row)
+def snapshot(db: Session, row: WorkflowDefinition, action_label: str = "Edited workflow") -> None:
+    WorkflowRepository(db).snapshot(row, action_label)
 
 
 def view_source(row):
@@ -411,8 +419,31 @@ def process_run(run_id: int) -> None:
             session.refresh(row)
             return row.state == "cancelling"
 
-        with execution_owner(row.user_id):
-            output = run_graph(json.loads(row.workflow_json), source, workspace, update, cancelled, reusable)
+        from app.services.telegram.ExecutionIdentity import execution_identity
+        from app.services.telegram.ConversationManager import (
+            ConversationCancelled,
+            ConversationPending,
+        )
+        try:
+            with execution_owner(row.user_id), execution_identity(row.id):
+                output = run_graph(json.loads(row.workflow_json), source, workspace, update, cancelled, reusable)
+        except ConversationPending:
+            session.rollback()
+            row = session.get(WorkflowRun, run_id)
+            if row is not None:
+                row.state = "waiting_input"
+                row.error = None
+                session.commit()
+            return
+        except ConversationCancelled:
+            session.rollback()
+            row = session.get(WorkflowRun, run_id)
+            if row is not None:
+                row.state = "cancelled"
+                row.error = None
+                row.finished_at = now()
+                session.commit()
+            return
         session.refresh(row)
         row.state = output["status"]
         row.progress = 100 if row.state == "completed" else row.progress
@@ -467,7 +498,7 @@ from app.models import (
     WorkflowSource,
     WorkflowVersion,
 )
-from app.http.requests.WorkflowRequest import BrowserDevCommand, BrowserDevStart, DefinitionBody, StartRun, TelegramTestRequest
+from app.http.requests.WorkflowRequest import BrowserDevCommand, BrowserDevStart, DefinitionBody, StartRun, TelegramTestRequest, WorkflowEditBody
 from app.repositories.WorkflowRepository import WorkflowRepository
 
 
@@ -585,7 +616,7 @@ class WorkflowService:
         db.add(row)
         db.flush()
         sync_definition_projects(db, row, project_ids)
-        snapshot(db, row)
+        snapshot(db, row, body.action_label or "Created workflow")
         db.commit()
         db.refresh(row)
         return view_definition(row)
@@ -611,14 +642,151 @@ class WorkflowService:
         if not content_changed and not links_changed:
             return view_definition(row)
         if content_changed:
+            db.execute(delete(WorkflowVersion).where(
+                WorkflowVersion.workflow_id == row.id,
+                WorkflowVersion.version > row.current_version,
+            ))
             row.current_version += 1
             row.name, row.nodes_json, row.updated_at = body.name.strip(), next_json, now()
-            snapshot(db, row)
+            snapshot(db, row, body.action_label or "Saved workflow")
         if links_changed:
             sync_definition_projects(db, row, sorted(target_project_ids))
         db.commit()
         db.refresh(row)
         return view_definition(row)
+
+    @staticmethod
+    def _history_payload(db: Session, row: WorkflowDefinition) -> dict[str, Any]:
+        versions = db.scalars(select(WorkflowVersion).where(
+            WorkflowVersion.workflow_id == row.id,
+            WorkflowVersion.user_id == row.user_id,
+        ).order_by(WorkflowVersion.version.desc()).limit(100)).all()
+        can_undo = db.scalar(select(WorkflowVersion.id).where(
+            WorkflowVersion.workflow_id == row.id,
+            WorkflowVersion.user_id == row.user_id,
+            WorkflowVersion.version < row.current_version,
+        ).limit(1)) is not None
+        can_redo = db.scalar(select(WorkflowVersion.id).where(
+            WorkflowVersion.workflow_id == row.id,
+            WorkflowVersion.user_id == row.user_id,
+            WorkflowVersion.version > row.current_version,
+        ).limit(1)) is not None
+        return {
+            "cursor": row.current_version,
+            "can_undo": can_undo,
+            "can_redo": can_redo,
+            "entries": [
+                {
+                    "id": item.id,
+                    "version": item.version,
+                    "action_label": item.action_label,
+                    "created_at": item.created_at.isoformat(),
+                    "applied": item.version <= row.current_version,
+                    "current": item.version == row.current_version,
+                }
+                for item in versions
+            ],
+        }
+
+    @staticmethod
+    def _locked_definition(
+        db: Session, definition_id: int, user_id: int, project_id: int,
+    ) -> WorkflowDefinition:
+        row = db.scalar(
+            select(WorkflowDefinition)
+            .join(WorkflowProjectLink, WorkflowProjectLink.workflow_id == WorkflowDefinition.id)
+            .where(
+                WorkflowDefinition.id == definition_id,
+                WorkflowDefinition.user_id == user_id,
+                WorkflowProjectLink.user_id == user_id,
+                WorkflowProjectLink.project_id == project_id,
+            )
+            .with_for_update()
+        )
+        if row is None:
+            raise HTTPException(404, "Workflow not found in this project")
+        return row
+
+    def definition_edit_history(
+        self, project_id: int, definition_id: int,
+        db: Session = Depends(wf_db), user: User = Depends(current_user),
+    ):
+        authorize(db, project_id, user.id)
+        row = owned_definition(db, definition_id, user.id, project_id)
+        return self._history_payload(db, row)
+
+    def record_definition_edit(
+        self, project_id: int, definition_id: int, body: WorkflowEditBody,
+        db: Session = Depends(wf_db), user: User = Depends(current_user),
+    ):
+        authorize(db, project_id, user.id)
+        row = self._locked_definition(db, definition_id, user.id, project_id)
+        try:
+            nodes = validate_workflow(body.nodes, allow_empty=True)
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from exc
+        next_name = body.name.strip()
+        next_json = json.dumps(nodes, ensure_ascii=False)
+        if row.name == next_name and row.nodes_json == next_json:
+            return {"definition": view_definition(row), **self._history_payload(db, row)}
+
+        db.execute(delete(WorkflowVersion).where(
+            WorkflowVersion.workflow_id == row.id,
+            WorkflowVersion.version > row.current_version,
+        ))
+        row.current_version += 1
+        row.name = next_name
+        row.nodes_json = next_json
+        row.updated_at = now()
+        snapshot(db, row, body.action_label.strip())
+        db.flush()
+        db.commit()
+        db.refresh(row)
+        return {"definition": view_definition(row), **self._history_payload(db, row)}
+
+    def move_definition_edit_history(
+        self, project_id: int, definition_id: int, direction: str,
+        db: Session = Depends(wf_db), user: User = Depends(current_user),
+    ):
+        authorize(db, project_id, user.id)
+        row = self._locked_definition(db, definition_id, user.id, project_id)
+        target_version = row.current_version + (-1 if direction == "undo" else 1)
+        target = db.scalar(select(WorkflowVersion).where(
+            WorkflowVersion.workflow_id == row.id,
+            WorkflowVersion.user_id == user.id,
+            WorkflowVersion.version == target_version,
+        ))
+        if target is None:
+            raise HTTPException(409, f"Nothing to {direction}")
+
+        row.current_version = target.version
+        row.name = target.name
+        row.nodes_json = target.nodes_json
+        row.updated_at = now()
+        db.commit()
+        db.refresh(row)
+        return {"definition": view_definition(row), **self._history_payload(db, row)}
+
+    def set_definition_edit_cursor(
+        self, project_id: int, definition_id: int, version: int,
+        db: Session = Depends(wf_db), user: User = Depends(current_user),
+    ):
+        authorize(db, project_id, user.id)
+        row = self._locked_definition(db, definition_id, user.id, project_id)
+        target = db.scalar(select(WorkflowVersion).where(
+            WorkflowVersion.workflow_id == row.id,
+            WorkflowVersion.user_id == user.id,
+            WorkflowVersion.version == version,
+        ))
+        if target is None:
+            raise HTTPException(404, "Workflow edit was not found")
+        row.current_version = target.version
+        row.name = target.name
+        row.nodes_json = target.nodes_json
+        row.updated_at = now()
+        db.commit()
+        db.refresh(row)
+        return {"definition": view_definition(row), **self._history_payload(db, row)}
 
     @staticmethod
     def _browser_dev_nodes(row: WorkflowDefinition, browser_node_id: str):
@@ -1168,7 +1336,7 @@ class WorkflowService:
         db.add(row)
         db.flush()
         sync_definition_projects(db, row, [project_id])
-        snapshot(db, row)
+        snapshot(db, row, "Duplicated workflow")
         db.commit()
         db.refresh(row)
         return view_definition(row)
@@ -1181,6 +1349,7 @@ class WorkflowService:
             WorkflowVersion.user_id == user.id,
         ).order_by(WorkflowVersion.version.desc())).all()
         return [{"id": item.id, "version": item.version, "name": item.name,
+                 "action_label": item.action_label,
                  "nodes": json.loads(item.nodes_json), "created_at": item.created_at.isoformat()} for item in rows]
 
     def restore_version(self, project_id: int, definition_id: int, version: int, db: Session = Depends(wf_db), user: User = Depends(current_user)):
@@ -1193,9 +1362,13 @@ class WorkflowService:
         ))
         if old is None:
             raise HTTPException(404, "Workflow version not found")
+        db.execute(delete(WorkflowVersion).where(
+            WorkflowVersion.workflow_id == row.id,
+            WorkflowVersion.version > row.current_version,
+        ))
         row.current_version += 1
         row.name, row.nodes_json, row.updated_at = old.name, old.nodes_json, now()
-        snapshot(db, row)
+        snapshot(db, row, f"Restored version {version}")
         db.commit()
         return view_definition(row)
 
@@ -1348,7 +1521,7 @@ class WorkflowService:
                 WorkflowRun.user_id == user.id,
                 WorkflowRun.project_id == project_id,
                 WorkflowRun.workflow_id == definition.id,
-                WorkflowRun.state.in_(("queued", "running", "cancelling")),
+                WorkflowRun.state.in_(("queued", "running", "waiting_input", "cancelling")),
             ).order_by(WorkflowRun.id.desc()).limit(1)
         )
         if active_run is not None:
@@ -1426,7 +1599,7 @@ class WorkflowService:
     def cancel_run(self, project_id: int, run_id: int, db: Session = Depends(wf_db), user: User = Depends(current_user)):
         authorize(db, project_id, user.id)
         row = owner(db, WorkflowRun, run_id, user.id, project_id)
-        if row.state == "queued":
+        if row.state in {"queued", "waiting_input"}:
             row.state = "cancelled"
             row.finished_at = now()
             db.commit()

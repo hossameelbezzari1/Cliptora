@@ -22,6 +22,17 @@ class DefinitionBody(BaseModel):
     name: str = Field(min_length=2, max_length=160)
     nodes: list[dict[str, Any]]
     project_ids: list[int] | None = Field(default=None, min_length=1)
+    action_label: str | None = Field(default=None, min_length=1, max_length=160)
+
+
+class WorkflowEditBody(BaseModel):
+    name: str = Field(min_length=2, max_length=160)
+    nodes: list[dict[str, Any]]
+    action_label: str = Field(min_length=1, max_length=160)
+
+
+class FormDraftBody(BaseModel):
+    values: dict[str, Any] = Field(max_length=100)
 
 
 class StartRun(BaseModel):

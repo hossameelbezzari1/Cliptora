@@ -67,6 +67,7 @@ def test_upgrade_builds_independent_agent_and_form_architecture():
         "agent_memory": "memory", "agent_tools": "tool",
     }
     assert by_id["unified_input"]["depends_on"] == ["telegram_ai_agent", "core_form_trigger"]
+    assert by_id["if_local_video"]["when"] == "input_ready"
     assert by_id["gemini_movie_research"]["depends_on"] == ["unified_input", "import_media"]
     assert by_id["gemini_movie_research"]["when"] == "always"
     assert "telegram_collect_inputs" not in str(upgraded)
@@ -104,6 +105,19 @@ def test_upgrade_builds_independent_agent_and_form_architecture():
     actions = by_id["browser_commands"]["settings"]["actions"]
     assert any(action.get("value") == "{{ validate_publication_assets.thumbnail_path }}" for action in actions)
     assert any(action.get("value") == "{{ validate_publication_assets.metadata.tags_text }}" for action in actions)
+
+
+def test_telegram_montage_only_stops_before_publishing_without_editing_the_workflow():
+    from app.services.WorkflowExternalEvents import telegram_montage_nodes
+
+    nodes = prepare_nodes(_base_nodes())
+    before = copy.deepcopy(nodes)
+    selected = telegram_montage_nodes(nodes, {"text": "واخا بدا المونتاج بلا نشر #montage_only"})
+    types = {node["type"] for node in selected}
+    assert {"core.telegram_trigger", "ai.agent", "core.project_context"} <= types
+    assert not any(kind.startswith(("publish.", "browser.", "pickle.")) for kind in types)
+    assert nodes == before
+    assert telegram_montage_nodes(nodes, {"text": "سلام"}) == nodes
 
 
 def test_upgrade_is_idempotent():

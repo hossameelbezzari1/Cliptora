@@ -67,15 +67,20 @@ export async function fetchWorkflowTypeCatalog(
   baseUrl = '/api/v1',
   signal?: AbortSignal,
 ): Promise<WorkflowTypeCatalogResponse> {
-  // Use CLIPTORA's authenticated API client for the normal application route.
-  if (baseUrl === '/api/v1') return api<WorkflowTypeCatalogResponse>('/workflow-type-catalog', { signal })
-  const response = await fetch(endpoint(baseUrl, 'workflow-type-catalog'), {
-    method: 'GET',
-    cache: 'no-store',
-    credentials: 'include',
-    signal,
-  })
-  return parseResponse<WorkflowTypeCatalogResponse>(response)
+  const catalog = baseUrl === '/api/v1'
+    ? await api<WorkflowTypeCatalogResponse>('/workflow-type-catalog', { signal })
+    : await parseResponse<WorkflowTypeCatalogResponse>(await fetch(endpoint(baseUrl, 'workflow-type-catalog'), {
+      method: 'GET',
+      cache: 'no-store',
+      credentials: 'include',
+      signal,
+    }))
+
+  // Leave the last valid catalog in place if a refresh returns an unexpected payload.
+  if (!Array.isArray(catalog?.nodes) || catalog.nodes.some(node => typeof node?.node_type !== 'string')) {
+    throw new Error('The workflow type catalog could not be read. Try refreshing it.')
+  }
+  return catalog
 }
 
 /** Unknown/runtime_check statuses require runtime verification; do not auto-convert. */

@@ -256,6 +256,7 @@ const NODE_ICON_COLORS: Record<string, string> = {
   'ai.summary': '#9333ea',
   'ai.agent': '#9333ea',
   'ai.chat_model': '#7c3aed',
+  'ai.voice_director': '#d97706',
 
   'caption.generate': '#0891b2',
   'video.render': '#475569',

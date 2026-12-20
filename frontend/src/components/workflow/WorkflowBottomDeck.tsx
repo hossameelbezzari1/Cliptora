@@ -14,6 +14,21 @@ export function WorkflowBottomDeck({ studio }: { studio: WorkflowStudioState }) 
   const [previewTab, setPreviewTab] = useState<'video' | 'montage' | 'browser'>('video')
   const videoRef = useRef<HTMLVideoElement>(null)
   const activeNode = nodes.find(node => node.id === run?.current_node)
+  const executionTitle = (() => {
+    switch (run?.state) {
+      case 'running': {
+        const current = catalog.find(item => item.type === activeNode?.type)?.label ?? run.current_node
+        return current ? `Processing ${current}…` : 'Running workflow…'
+      }
+      case 'queued': return 'Waiting to start'
+      case 'waiting_input': return 'Waiting for input'
+      case 'cancelling': return 'Cancelling execution…'
+      case 'cancelled': return 'Execution cancelled'
+      case 'completed': return 'Workflow completed'
+      case 'failed': return 'Execution failed'
+      default: return 'Ready to run workflow'
+    }
+  })()
   const results = Object.entries(displayedResults)
   const includesBrowser = nodes.some(node => node.type === 'ai.agent' || node.type.startsWith('browser.'))
   // Workflow run summaries contain counts, not the actual cut_plan/voiceover paths.
@@ -64,13 +79,13 @@ export function WorkflowBottomDeck({ studio }: { studio: WorkflowStudioState }) 
   }, [run?.id, includesBrowser])
 
   return (
-    <section className={`flex shrink-0 overflow-hidden border-t border-[#e5e7eb] dark:border-[#374151] bg-white dark:bg-cl-dark-panel text-[#252525] dark:text-[#f3f4f6] ${previewTab === 'montage' && remixPreview ? 'h-[340px] 2xl:h-[380px]' : 'h-[245px] 2xl:h-[275px]'}`}>
+    <section className={`flex max-h-[48dvh] shrink-0 overflow-hidden border-t border-[#e5e7eb] dark:border-[#374151] bg-white dark:bg-cl-dark-panel text-[#252525] dark:text-[#f3f4f6] ${previewTab === 'montage' && remixPreview ? 'h-[340px] 2xl:h-[380px]' : 'h-[245px] 2xl:h-[275px]'}`}>
       <div className="flex min-w-0 flex-[1.15] flex-col border-r border-[#e5e7eb] dark:border-[#374151]">
-        <div className="flex h-10 shrink-0 items-center gap-3 border-b border-[#ededed] dark:border-[#374151] px-3">
+        <div className="flex h-10 shrink-0 items-center justify-between gap-1 overflow-x-auto border-b border-[#ededed] px-2 sm:justify-start sm:gap-3 sm:px-3 dark:border-[#374151] max-sm:[&>button]:px-1">
           {(['execution', 'logs', 'results', 'audio', 'browser'] as const).map(value => (
             <button key={value} type="button" onClick={() => setTab(value)} className={`h-full border-b-2 px-2 text-[11px] font-semibold capitalize ${tab === value ? 'border-violet-200 dark:border-violet-600 text-violet-700 dark:text-violet-300' : 'border-transparent text-[#858585] dark:text-[#b8bec7] hover:text-[#444] dark:hover:text-[#f3f4f6]'}`}>{value}</button>
           ))}
-          <span className="ml-auto text-[11px] text-[#858585] dark:text-[#b8bec7]">{run ? `Run #${run.id}` : 'No active run'}</span>
+          <span className="ml-auto hidden text-[11px] text-[#858585] sm:block dark:text-[#b8bec7]">{run ? `Run #${run.id}` : 'No active run'}</span>
         </div>
 
         {tab === 'execution' && (
@@ -87,12 +102,12 @@ export function WorkflowBottomDeck({ studio }: { studio: WorkflowStudioState }) 
                 )
               })}
             </div>
-            <div className="flex min-w-0 flex-1 flex-col justify-center gap-3 p-4">
+            <div className="flex min-w-0 flex-1 flex-col gap-3 overflow-y-auto p-4 [&>*]:shrink-0">
               <div className="flex items-center gap-3">
                 <div className="grid size-14 shrink-0 place-items-center rounded-full border-[6px] border-violet-100 dark:border-violet-900/70 bg-white dark:bg-cl-dark-panel text-sm font-bold text-violet-700 dark:text-violet-300">{run?.progress ?? 0}%</div>
                 <div className="min-w-0">
                   <h3 className="truncate text-sm font-semibold text-[#242424] dark:text-[#f3f4f6]">
-                    {run?.state === 'running' ? `Processing ${catalog.find(item => item.type === activeNode?.type)?.label ?? run.current_node}…` : run?.state === 'completed' ? 'Workflow completed' : run?.state === 'failed' ? 'Execution failed' : 'Ready to run workflow'}
+                    {executionTitle}
                   </h3>
                   <p className="mt-1 text-[11px] text-[#858585] dark:text-[#b8bec7]">{run ? `${completedNodes} of ${nodes.length} nodes completed` : 'Select a source and run the workflow.'}</p>
                 </div>
@@ -100,7 +115,7 @@ export function WorkflowBottomDeck({ studio }: { studio: WorkflowStudioState }) 
               <div className="h-1.5 overflow-hidden rounded-full bg-[#ececec] dark:bg-[#1f2937]"><div className="h-full rounded-full bg-violet-600 transition-[width] duration-300" style={{ width: `${Math.max(0, Math.min(run?.progress ?? 0, 100))}%` }} /></div>
               {activeNode && <NodeProgress run={run} nodeId={activeNode.id} variant="compact" label={catalog.find(item => item.type === activeNode.type)?.label ?? activeNode.id} />}
               <div className="flex flex-wrap justify-end gap-2">
-                <button type="button" className={btn} disabled={!run || !['queued', 'running'].includes(run.state)} onClick={() => void cancel()}>Cancel</button>
+                <button type="button" className={btn} disabled={!run || !['queued', 'running', 'waiting_input'].includes(run.state)} onClick={() => void cancel()}>Cancel</button>
                 <button type="button" className={btn} onClick={() => setTab('logs')}>View details</button>
               </div>
             </div>

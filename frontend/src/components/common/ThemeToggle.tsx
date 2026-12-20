@@ -12,7 +12,7 @@ const choices: Array<{
   { value: 'system', label: 'System', icon: Monitor },
 ]
 
-export function ThemeToggle({ compact = false }: { compact?: boolean }) {
+export function ThemeToggle({ compact = false, showMobileLabel = false }: { compact?: boolean; showMobileLabel?: boolean }) {
   const { theme, resolvedTheme, setTheme } = useTheme()
   const [open, setOpen] = useState(false)
   const rootRef = useRef<HTMLDivElement>(null)
@@ -52,6 +52,7 @@ export function ThemeToggle({ compact = false }: { compact?: boolean }) {
         className="theme-control inline-flex h-10 items-center justify-center gap-2 rounded-xl border border-cl-line dark:border-cl-dark-line bg-cl-panel dark:bg-cl-dark-panel px-3 text-cl-muted dark:text-cl-dark-muted transition-colors hover:bg-cl-panel-2 dark:hover:bg-cl-dark-panel-2 hover:text-[var(--cl-text)]"
       >
         <CurrentIcon size={17} />
+        {compact && showMobileLabel && <span className="text-xs font-semibold capitalize lg:hidden">Theme · {theme}</span>}
         {!compact && <span className="text-xs font-semibold capitalize">{theme}</span>}
       </button>
 

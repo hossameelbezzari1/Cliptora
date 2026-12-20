@@ -58,6 +58,14 @@ class BotClient:
         "setMyCommands",
         "getMyCommands",
         "deleteMyCommands",
+        "setChatMenuButton",
+        "getChatMenuButton",
+        "setMyName",
+        "getMyName",
+        "setMyDescription",
+        "getMyDescription",
+        "setMyShortDescription",
+        "getMyShortDescription",
 
         # Messages
 

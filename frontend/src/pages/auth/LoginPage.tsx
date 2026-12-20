@@ -18,7 +18,6 @@ import {
   LoaderCircle,
   Lock as LockKeyRound,
   Mail,
-  ShieldCheck,
 } from 'lucide-react'
 
 import { AuthLayout } from '../../layouts/AuthLayout'
@@ -79,8 +78,6 @@ export function LoginPage() {
           'Your login was accepted, but the session could not be verified. Please check your browser cookies.'
         )
       }
-
-      navigate(redirectTo, { replace: true })
     } catch (err) {
       setError(
         err instanceof Error
@@ -112,16 +109,16 @@ export function LoginPage() {
   }
 
   const inputClass = [
-    'h-[52px] w-full rounded-xl border',
+    'h-12 w-full rounded-xl border',
     'border-[#e4e7ed] bg-[#f9fafc]',
-    'pl-11 pr-4 text-[14px] font-medium',
-    'text-[#202938] placeholder:text-[#a0a8b5]',
+    'pl-11 text-base sm:text-sm font-medium',
+    'text-[#202938] placeholder:text-slate-500',
     'outline-none transition-all duration-200',
     'hover:border-[#cfd4df]',
     'focus:border-violet-500 focus:bg-white',
     'focus:ring-4 focus:ring-violet-500/10',
     'dark:border-[#363e4d] dark:bg-[#252c39]',
-    'dark:text-[#f1f3f7] dark:placeholder:text-[#7d8798]',
+    'dark:text-[#f1f3f7] dark:placeholder:text-slate-400',
     'dark:hover:border-[#525d71]',
     'dark:focus:border-violet-400',
     'dark:focus:bg-[#202633]',
@@ -130,9 +127,14 @@ export function LoginPage() {
   return (
     <AuthLayout
       title="Welcome back"
-      subtitle="Sign in to continue creating with CLIPTORA."
+      subtitle="Sign in to your Cliptora workspace."
     >
       <div className="w-full">
+        {(location.state?.passwordReset || location.state?.registered) && (
+          <p role="status" className="mb-5 rounded-xl bg-emerald-50 p-3 text-sm text-emerald-800 dark:bg-emerald-500/10 dark:text-emerald-300">
+            {location.state.passwordReset ? 'Password updated. Sign in with your new password.' : 'Account created. Sign in to continue.'}
+          </p>
+        )}
         <form
           onSubmit={submit}
           aria-busy={busy}
@@ -171,7 +173,7 @@ export function LoginPage() {
                   if (error) setError('')
                 }}
                 placeholder="you@example.com"
-                className={inputClass}
+                className={`${inputClass} pr-4`}
               />
             </div>
           </div>
@@ -188,7 +190,7 @@ export function LoginPage() {
 
               <Link
                 to="/forgot-password"
-                className="text-[12px] font-semibold text-violet-600 transition-colors hover:text-violet-800 hover:underline dark:text-violet-400 dark:hover:text-violet-300"
+                className="text-[12px] font-semibold text-violet-700 transition-colors hover:text-violet-800 hover:underline dark:text-violet-300 dark:hover:text-violet-300"
               >
                 Forgot password?
               </Link>
@@ -254,7 +256,7 @@ export function LoginPage() {
           <button
             type="submit"
             disabled={busy}
-            className="group relative flex h-[52px] w-full items-center justify-center gap-2 overflow-hidden rounded-xl bg-gradient-to-r from-[#7c3aed] to-[#6d28d9] px-5 text-[14px] font-bold text-white shadow-[0_6px_18px_rgba(124,58,237,0.2)] transition-all duration-200 hover:from-[#6d28d9] hover:to-[#5b21b6] hover:shadow-[0_8px_22px_rgba(124,58,237,0.3)] active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-500 disabled:cursor-not-allowed disabled:opacity-65 disabled:shadow-none"
+            className="group relative flex h-12 w-full items-center justify-center gap-2 overflow-hidden rounded-xl bg-gradient-to-r from-[#7c3aed] to-[#6d28d9] px-5 text-[14px] font-bold text-white shadow-[0_6px_18px_rgba(124,58,237,0.2)] transition-all duration-200 hover:from-[#6d28d9] hover:to-[#5b21b6] hover:shadow-[0_8px_22px_rgba(124,58,237,0.3)] active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-500 disabled:cursor-not-allowed disabled:opacity-65 disabled:shadow-none"
           >
             {busy ? (
               <>
@@ -266,7 +268,7 @@ export function LoginPage() {
               </>
             ) : (
               <>
-                <span>Sign in to your account</span>
+                <span>Sign in</span>
 
                 <ArrowRight
                   size={18}
@@ -278,27 +280,18 @@ export function LoginPage() {
         </form>
 
         {/* Footer */}
-        <div className="mt-7 border-t border-[#e8eaf0] pt-6 dark:border-[#343b49]">
-          <p className="text-center text-[13px] text-[#7b8493] dark:text-[#a4adbd]">
-            New to CLIPTORA?{' '}
+        <div className="mt-5 border-t border-cl-line pt-5 dark:border-[#343b49]">
+          <p className="text-center text-sm text-slate-600 dark:text-[#a4adbd]">
+            New to Cliptora?{' '}
             <Link
               to="/register"
-              className="font-bold text-violet-600 transition-colors hover:text-violet-800 hover:underline dark:text-violet-400 dark:hover:text-violet-300"
+              className="font-bold text-violet-700 transition-colors hover:text-violet-800 hover:underline dark:text-violet-300 dark:hover:text-violet-300"
             >
               Create an account
             </Link>
           </p>
         </div>
 
-        <div className="mt-7 flex items-center justify-center gap-2 text-[#98a2b3] dark:text-[#7f8999]">
-          <ShieldCheck
-            size={15}
-            aria-hidden="true"
-          />
-          <span className="text-[11px]">
-            Secure authentication · Private workspace
-          </span>
-        </div>
       </div>
     </AuthLayout>
   )

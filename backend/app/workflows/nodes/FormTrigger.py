@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import math
 import re
+from collections.abc import Callable
 from datetime import date
 from typing import Any
 
@@ -10,6 +11,8 @@ from app.workflows.engine.Node import Node
 
 FORM_TYPE = "core.form_trigger"
 
+UPLOAD_TYPES = {"video", "image", "file"}
+
 FIELD_TYPES = {
     "text",
     "textarea",
@@ -17,16 +20,54 @@ FIELD_TYPES = {
     "email",
     "url",
     "date",
+    "tags",
     "select",
     "checkbox",
-    "video",
-    "image",
+    *UPLOAD_TYPES,
 }
+
+
+def _disabled_fields(fields: list, values: dict) -> set[str]:
+    by_name = {
+        field["name"]: field for field in fields
+        if isinstance(field, dict) and isinstance(field.get("name"), str)
+    }
+    rules = {}
+    for name, field in by_name.items():
+        condition = field.get("disabled_if")
+        # Match the legacy Movie Recap form until its first edit in the builder.
+        if (name == "telegram_chat_id" and "disabled_if" not in field
+                and by_name.get("notify_telegram", {}).get("type") in ("checkbox", "toggle")):
+            condition = {"notify_telegram": False}
+        if condition is None:
+            continue
+        if not isinstance(condition, dict) or len(condition) != 1:
+            raise ValueError(f"Invalid toggle condition for {name}.")
+        parent, state = next(iter(condition.items()))
+        if not isinstance(state, bool) or by_name.get(parent, {}).get("type") not in ("checkbox", "toggle"):
+            raise ValueError(f"Invalid controlling field for {name}.")
+        rules[name] = (parent, state)
+
+    disabled = set()
+    for name in rules:
+        current = name
+        visited = set()
+        while current in rules:
+            if current in visited:
+                raise ValueError(f"Circular field dependency for {name}.")
+            visited.add(current)
+            parent, state = rules[current]
+            if (values.get(parent, by_name[parent].get("default")) is True) == state:
+                disabled.add(name)
+            current = parent
+    return disabled
 
 
 def validate_submission(
     fields: list,
     values: dict,
+    *,
+    resolve_options: Callable[[Any], list] | None = None,
 ) -> dict[str, Any]:
 
     if not isinstance(fields, list):
@@ -40,6 +81,7 @@ def validate_submission(
 
     result = {}
     names = set()
+    disabled = _disabled_fields(fields, values)
 
     for field in fields:
 
@@ -49,6 +91,10 @@ def validate_submission(
         name = str(field.get("name") or "").strip()
         label = str(field.get("label") or name)
         kind = str(field.get("type") or "text")
+        if kind == "toggle":
+            kind = "checkbox"
+        if kind == "text" and name in ("tags", "hashtags"):
+            kind = "tags"
 
         if not re.fullmatch(
             r"[A-Za-z][A-Za-z0-9_]{0,63}",
@@ -69,6 +115,9 @@ def validate_submission(
             raise ValueError(
                 f"Unsupported field type: {kind}"
             )
+
+        if name in disabled:
+            continue
 
         value = values.get(
             name,
@@ -129,7 +178,7 @@ def validate_submission(
                     f"{label} must be checked."
                 )
 
-        elif kind in {"video", "image"}:
+        elif kind in UPLOAD_TYPES:
 
             if not isinstance(value, dict):
                 raise ValueError(
@@ -178,7 +227,20 @@ def validate_submission(
                     f"{label} is too long."
                 )
 
-            if kind == "email":
+            if kind == "tags":
+                tags = {}
+                for tag in re.split(r"[,،\r\n]+", value):
+                    tag = tag.strip()
+                    if tag:
+                        tags.setdefault(tag.lower(), tag)
+                value = ", ".join(tags.values())
+                if not value and required:
+                    raise ValueError(f"{label} is required.")
+                if len(value) > 20000:
+                    raise ValueError(f"{label} is too long.")
+                value = value or None
+
+            elif kind == "email":
                 if not re.fullmatch(
                     r"[^@\s]+@[^@\s]+\.[^@\s]+",
                     value,
@@ -217,6 +279,8 @@ def validate_submission(
             elif kind == "select":
 
                 options = field.get("options", [])
+                if field.get("option_source") and resolve_options is not None:
+                    options = resolve_options(field["option_source"])
 
                 if not isinstance(options, list):
                     raise ValueError(
@@ -296,6 +360,91 @@ class FormTriggerNode(Node):
                 "test_values": {},
             },
 
+            "editor": {
+                "execute_tab": "preview",
+
+                "tabs": [
+                    {
+                        "id": "form",
+                        "label": "Form",
+                        "icon": "list",
+
+                        "fields": [
+                            "form_title",
+                            "form_description",
+                            "submit_label",
+                            "success_message",
+                            "fields",
+                            "enabled",
+                            "or_trigger",
+                        ],
+                    },
+
+                    {
+                        "id": "json",
+                        "label": "JSON",
+                        "icon": "braces",
+
+                        "panels": [
+                            {
+                                "widget": "json_editor",
+
+                                "value_from": "fields",
+                                "schema_from": "fields",
+
+                                "title": "Form Fields JSON",
+
+                                "description": (
+                                    "Edit, copy or import "
+                                    "form fields as JSON."
+                                ),
+
+                                "editable": True,
+                                "copyable": True,
+                                "pasteable": True,
+                                "formattable": True,
+                                "validate": True,
+
+                                "indent": 2,
+                                "height": 500,
+
+                                "apply_mode": "manual",
+                            },
+                        ],
+                    },
+
+                    {
+                        "id": "preview",
+                        "label": "Preview",
+                        "icon": "eye",
+
+                        "panels": [
+                            {
+                                "widget": "submission_form",
+
+                                "fields_from": "fields",
+                                "title_from": "form_title",
+                                "description_from": "form_description",
+                                "submit_label_from": "submit_label",
+                                "enabled_from": "enabled",
+
+                                "return_tab": "form",
+                            },
+                        ],
+                    },
+
+                    {
+                        "id": "testing",
+                        "label": "Test Mode",
+                        "icon": "flask-conical",
+
+                        "fields": [
+                            "test_mode",
+                            "test_values",
+                        ],
+                    },
+                ],
+            },
             "input_types": [],
 
             "output_types": ["json"],
@@ -353,6 +502,7 @@ class FormTriggerNode(Node):
             "enabled": {
                 "type": "boolean",
                 "title": "Enabled",
+                "widget": "toggle",
                 "default": True,
                 "allow_expression": False,
             },
@@ -365,11 +515,15 @@ class FormTriggerNode(Node):
             "fields": {
                 "type": "array",
                 "title": "Form Fields",
+                "widget": "form_field_collection",
+                "values_key": "test_values",
                 "allow_expression": False,
                 "item_title": "label",
                 "item_subtitle": "name",
                 "add_label": "Add Form Field",
                 "sortable": True,
+                "appearance": {"border": False, "divider": True, "background": False, "density": "compact"},
+                "drag": {"enabled": True, "handle": True, "animation": True, "duration": 200, "drop_indicator": True, "auto_scroll": True},
                 "duplicable": False,
                 "collapsible": True,
                 "maxItems": 100,
@@ -394,9 +548,35 @@ class FormTriggerNode(Node):
                             "enum": sorted(FIELD_TYPES),
                             "default": "text",
                         },
+                        "widget": {
+                            "type": "string", "title": "Widget",
+                            "enum": ["toggle", "checkbox"], "default": "toggle",
+                            "visible_if": {"type": "checkbox"}, "allow_expression": False,
+                        },
+                        "boolean_align": {
+                            "type": "string", "title": "Control Alignment",
+                            "enum": ["left", "right"], "default": "right",
+                            "visible_if": {"type": "checkbox"}, "allow_expression": False,
+                        },
+                        "description": {
+                            "type": "string", "title": "Description", "default": "",
+                            "allow_expression": False,
+                        },
                         "required": {
                             "type": "boolean",
+                            "title": "Required field",
+                            "description": "Require a value before submission.",
+                            "widget": "toggle",
+                            "boolean_align": "right",
+                            "allow_expression": False,
                             "default": False,
+                        },
+                        "disabled_if": {
+                            "type": "object",
+                            "title": "Disable when",
+                            "description": "Match the state of one checkbox or toggle.",
+                            "additionalProperties": {"type": "boolean"},
+                            "allow_expression": False,
                         },
                         "placeholder": {
                             "type": "string",
@@ -405,6 +585,7 @@ class FormTriggerNode(Node):
                                     "text",
                                     "textarea",
                                     "number",
+                                    "tags",
                                     "email",
                                     "url",
                                 ]
@@ -434,6 +615,10 @@ class FormTriggerNode(Node):
                                         "type": "string",
                                         "widget": "textarea",
                                     },
+                                    "tags": {
+                                        "type": "string",
+                                        "widget": "tags",
+                                    },
                                     "number": {
                                         "type": "number"
                                     },
@@ -458,6 +643,9 @@ class FormTriggerNode(Node):
                                     "image": {
                                         "type": "object"
                                     },
+                                    "file": {
+                                        "type": "object"
+                                    },
                                     "select": {
                                         "type": "string",
                                         "options_from": "options",
@@ -470,7 +658,10 @@ class FormTriggerNode(Node):
             },
             "test_mode": {
                 "type": "boolean",
-                "title": "Test Mode",
+                "title": "Enable Test Mode",
+                "widget": "toggle",
+                "boolean_align": "right",
+                "description": "Run with predefined values instead of opening the live form.",
                 "default": False,
                 "group": "Testing",
                 "allow_expression": False,
@@ -478,6 +669,8 @@ class FormTriggerNode(Node):
             "test_values": {
                 "type": "object",
                 "title": "Test Values",
+                "widget": "submission_values",
+                "fields_from": "fields",
                 "group": "Testing",
                 "allow_expression": False,
                 "visible_if": {

@@ -13,7 +13,26 @@ class TelegramInputError(ValueError):
 
 class MessageParser:
 
-    KEY = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,79}")
+    KEY = re.compile(r"[^\W\d][\w -]{0,79}", re.UNICODE)
+
+    ALIASES = {
+        "movie": "movie_title", "film": "movie_title", "movie title": "movie_title",
+        "film title": "movie_title", "فيلم": "movie_title", "اسم الفيلم": "movie_title",
+        "title": "title", "titre": "title", "العنوان": "title", "عنوان": "title",
+        "description": "description", "وصف": "description", "الوصف": "description",
+        "language": "language", "langue": "language", "اللغة": "language", "لغة": "language",
+        "platform": "platform", "plateforme": "platform", "المنصة": "platform", "منصة": "platform",
+        "account": "account_name", "account name": "account_name", "compte": "account_name",
+        "الحساب": "account_name", "حساب": "account_name",
+        "visibility": "visibility", "visibilité": "visibility", "الظهور": "visibility",
+        "tags": "tags", "mots clés": "tags", "وسوم": "tags",
+        "hashtags": "hashtags", "هاشتاغ": "hashtags",
+    }
+
+    @classmethod
+    def canonical_key(cls, value: str) -> str:
+        normalized = re.sub(r"\s+", " ", value.strip()).casefold()
+        return cls.ALIASES.get(normalized, normalized.replace(" ", "_"))
 
     @staticmethod
     def split_command(text: str):
@@ -35,6 +54,7 @@ class MessageParser:
     def key_value(cls, text: str) -> dict:
 
         result = {}
+        current = None
 
         for line in text.splitlines():
 
@@ -45,10 +65,16 @@ class MessageParser:
 
             key = key.strip()
 
-            if not separator or not cls.KEY.fullmatch(key):
-                raise TelegramInputError(
-                    "Expected a named field in Key: Value format"
-                )
+            if not separator:
+                if current is None:
+                    raise TelegramInputError("Expected a named field in Key: Value format")
+                result[current] = f"{result[current]}\n{line.strip()}".strip()
+                continue
+
+            if not cls.KEY.fullmatch(key):
+                raise TelegramInputError("Expected a named field in Key: Value format")
+
+            key = cls.canonical_key(key)
 
             if key in result:
                 raise TelegramInputError(
@@ -56,6 +82,7 @@ class MessageParser:
                 )
 
             result[key] = value.strip()
+            current = key
 
         return result
 
@@ -127,6 +154,12 @@ class MessageParser:
         command, arguments = cls.split_command(text)
 
         mode = settings.get("input_format", "text")
+
+        if mode == "text" and ":" in arguments:
+            meaningful = [line for line in arguments.splitlines() if line.strip()]
+            named = [line.partition(":")[0].strip() for line in meaningful if ":" in line]
+            if len(named) >= 2 or any(cls.canonical_key(name) in set(cls.ALIASES.values()) for name in named):
+                mode = "key_value"
 
         if mode == "key_value":
 

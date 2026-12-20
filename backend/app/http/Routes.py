@@ -27,6 +27,9 @@ from app.http.controllers.WorkflowExternalController import (
 from app.http.controllers.BrowserBridgeController import (
     router as browser_bridge_router,
 )
+from app.http.controllers.TelegramAssistantController import (
+    router as telegram_assistant_router,
+)
 
 from app.core.Security import current_user
 from app.workflows.engine.ListNodes import get_nodes, get_families
@@ -49,6 +52,7 @@ for child in (
     credentials_router,
     workflow_external_router,
     browser_bridge_router,
+    telegram_assistant_router,
 ):
     router.include_router(child)
 

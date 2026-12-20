@@ -9,10 +9,23 @@ import time
 from contextlib import closing
 
 from app.workflows.utils.Credentials import credential_field
+from app.services.telegram.ExecutionIdentity import current_run_id
 
 
 class ConversationError(RuntimeError):
     pass
+
+
+class ConversationCancelled(ConversationError):
+    """The Telegram user explicitly cancelled the active interaction."""
+
+
+class ConversationPending(RuntimeError):
+    """Signal that a workflow must release its worker until Telegram replies."""
+
+    def __init__(self, run_id: int):
+        super().__init__("Waiting for Telegram response")
+        self.run_id = int(run_id)
 
 
 def bot_key():
@@ -56,7 +69,7 @@ def ensure_table(db):
     db.execute("""
         CREATE TABLE IF NOT EXISTS conversations (
             id TEXT PRIMARY KEY,
-            chat_id INTEGER NOT NULL UNIQUE,
+            chat_id INTEGER NOT NULL,
             kind TEXT NOT NULL,
             created_at REAL NOT NULL,
             expires_at REAL NOT NULL,
@@ -64,12 +77,56 @@ def ensure_table(db):
             response_json TEXT
         )
     """)
+    columns = {row[1] for row in db.execute("PRAGMA table_info(conversations)")}
+    if "run_id" not in columns:
+        db.execute("ALTER TABLE conversations ADD COLUMN run_id INTEGER")
+    if "session_key" not in columns:
+        db.execute("ALTER TABLE conversations ADD COLUMN session_key TEXT NOT NULL DEFAULT ''")
+    schema_row = db.execute(
+        "SELECT sql FROM sqlite_master WHERE type='table' AND name='conversations'"
+    ).fetchone()
+    schema_sql = str(schema_row[0] if schema_row else "").upper()
+    if "CHAT_ID INTEGER NOT NULL UNIQUE" in schema_sql:
+        db.execute("ALTER TABLE conversations RENAME TO conversations_legacy")
+        db.execute("""
+            CREATE TABLE conversations (
+                id TEXT PRIMARY KEY,
+                chat_id INTEGER NOT NULL,
+                kind TEXT NOT NULL,
+                created_at REAL NOT NULL,
+                expires_at REAL NOT NULL,
+                choices_json TEXT NOT NULL DEFAULT '{}',
+                response_json TEXT,
+                run_id INTEGER,
+                session_key TEXT NOT NULL DEFAULT ''
+            )
+        """)
+        db.execute("""
+            INSERT INTO conversations
+            (id,chat_id,kind,created_at,expires_at,choices_json,response_json,run_id,session_key)
+            SELECT id,chat_id,kind,created_at,expires_at,choices_json,response_json,run_id,session_key
+            FROM conversations_legacy
+        """)
+        db.execute("DROP TABLE conversations_legacy")
+    db.execute("""
+        CREATE UNIQUE INDEX IF NOT EXISTS uq_conversations_active_chat
+        ON conversations(chat_id) WHERE response_json IS NULL
+    """)
+    db.execute("""
+        CREATE TABLE IF NOT EXISTS conversation_messages (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            conversation_id TEXT NOT NULL,
+            direction TEXT NOT NULL,
+            payload_json TEXT NOT NULL,
+            created_at REAL NOT NULL
+        )
+    """)
 
 
 class ConversationManager:
 
     @staticmethod
-    def open(chat_id, kind, seconds, choices=None):
+    def open(chat_id, kind, seconds, choices=None, session_key=""):
 
         if type(chat_id) is not int or chat_id <= 0:
             raise ConversationError(
@@ -90,6 +147,8 @@ class ConversationManager:
 
         ident = secrets.token_hex(12)
         now = time.time()
+        run_id = current_run_id()
+        session_key = str(session_key or "")[:100]
 
         with closing(connect()) as db:
             with db:
@@ -100,6 +159,15 @@ class ConversationManager:
                     (now,),
                 )
 
+                if run_id is not None:
+                    existing = db.execute(
+                        "SELECT id FROM conversations WHERE run_id=? AND session_key=? "
+                        "AND chat_id=? AND expires_at>? ORDER BY created_at DESC LIMIT 1",
+                        (int(run_id), session_key, chat_id, now),
+                    ).fetchone()
+                    if existing:
+                        return existing[0]
+
                 try:
 
                     db.execute(
@@ -108,9 +176,9 @@ class ConversationManager:
                         (
                             id, chat_id, kind,
                             created_at, expires_at,
-                            choices_json
+                            choices_json, run_id, session_key
                         )
-                        VALUES (?, ?, ?, ?, ?, ?)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
                         """,
                         (
                             ident,
@@ -122,6 +190,8 @@ class ConversationManager:
                                 choices or {},
                                 ensure_ascii=False,
                             ),
+                            int(run_id) if run_id is not None else None,
+                            session_key,
                         ),
                     )
 
@@ -141,8 +211,48 @@ class ConversationManager:
             with db:
 
                 db.execute(
-                    "DELETE FROM conversations WHERE id=?",
-                    (ident,),
+                    "DELETE FROM conversations WHERE id=? "
+                    "AND (response_json IS NOT NULL OR expires_at<=?)",
+                    (ident, time.time()),
+                )
+
+    @staticmethod
+    def has_response(ident):
+        with closing(connect()) as db:
+            row = db.execute(
+                "SELECT response_json FROM conversations WHERE id=?",
+                (ident,),
+            ).fetchone()
+        return bool(row and row[0] is not None)
+
+    @staticmethod
+    def discard(ident):
+        with closing(connect()) as db:
+            with db:
+                db.execute("DELETE FROM conversations WHERE id=?", (ident,))
+
+    @staticmethod
+    def run_session_exists(session_key):
+        run_id = current_run_id()
+        if run_id is None:
+            return False
+        with closing(connect()) as db:
+            row = db.execute(
+                "SELECT 1 FROM conversations WHERE run_id=? AND session_key=? LIMIT 1",
+                (int(run_id), str(session_key or "")[:100]),
+            ).fetchone()
+        return row is not None
+
+    @staticmethod
+    def close_run_sessions(session_key_prefix=""):
+        run_id = current_run_id()
+        if run_id is None:
+            return
+        with closing(connect()) as db:
+            with db:
+                db.execute(
+                    "DELETE FROM conversations WHERE run_id=? AND session_key LIKE ?",
+                    (int(run_id), f"{str(session_key_prefix)[:90]}%"),
                 )
 
     @staticmethod
@@ -194,6 +304,10 @@ class ConversationManager:
                     "eta_seconds": remaining,
                 })
 
+            run_id = current_run_id()
+            if run_id is not None:
+                raise ConversationPending(run_id)
+
             time.sleep(0.5)
 
 
@@ -240,7 +354,7 @@ def route_update(db, update):
 
     row = db.execute(
         """
-        SELECT id, kind, created_at, choices_json
+        SELECT id, kind, created_at, choices_json, run_id
         FROM conversations
         WHERE chat_id=?
           AND response_json IS NULL
@@ -252,7 +366,7 @@ def route_update(db, update):
     if not row:
         return False
 
-    session_id, expected, created, choices_json = row
+    session_id, expected, created, choices_json, run_id = row
 
     text = str(message.get("text") or "").strip()
 
@@ -330,4 +444,11 @@ def route_update(db, update):
         ),
     )
 
-    return result.rowcount == 1
+    if result.rowcount == 1:
+        db.execute(
+            "INSERT INTO conversation_messages "
+            "(conversation_id,direction,payload_json,created_at) VALUES (?,?,?,?)",
+            (session_id, "incoming", json.dumps(response, ensure_ascii=False), time.time()),
+        )
+
+    return int(run_id) if result.rowcount == 1 and type(run_id) is int else (result.rowcount == 1)

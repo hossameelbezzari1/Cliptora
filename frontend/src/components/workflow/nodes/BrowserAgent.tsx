@@ -1,7 +1,7 @@
 import { Globe2 } from 'lucide-react'
 
 import { BrowserProviderCard } from '../BrowserProviderCard'
-import { WorkflowSchemaParameters } from '../editor/WorkflowSchemaParameters'
+import { WorkflowSchemaParameters } from '../editor/LazyWorkflowSchemaParameters'
 import type { WorkflowNodeParametersProps, WorkflowNodeUI } from '../nodeTypes'
 
 function Parameters(props: WorkflowNodeParametersProps) {

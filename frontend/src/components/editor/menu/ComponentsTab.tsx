@@ -240,7 +240,7 @@ export function ComponentsTab({
         search={builtinSearch}
         onSearchChange={setSearch}
 
-        placeholder="Search..."
+        placeholder="Search components..."
 
         filter={{
           value: activeCategory,

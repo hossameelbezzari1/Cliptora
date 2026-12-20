@@ -11,13 +11,7 @@ from types import SimpleNamespace
 
 BACKEND = Path(__file__).resolve().parents[1] / 'backend'
 sys.path.insert(0, str(BACKEND))
-# Reuse only needs the run media location. Patch the real storage module during
-# import so the test does not leave a partial fake module in sys.modules.
-media = importlib.import_module('app.workflows.storage.MediaStorage')
-original_run_media_dir = media.run_media_dir
-media.run_media_dir = lambda folder: Path(folder) / 'media'
-reuse = importlib.import_module('app.workflows.storage.Reuse')
-media.run_media_dir = original_run_media_dir
+from app.workflows.storage import Reuse as reuse
 
 def node(ident, deps=(), *, cache=True, kind='test.node', settings=None):
     return {'id': ident, 'type': kind, 'depends_on': list(deps),
@@ -28,12 +22,15 @@ class ExecuteStepTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
-        self.runs = Path(self.tmp.name) / 'runs'
+        self.runs = Path(self.tmp.name) / '1' / '1' / 'runs'
         self.old = self.runs / '12'
         self.new = self.runs / '13'
         self.old.mkdir(parents=True)
         self.new.mkdir()
         self.records = {}
+        original_media_dir = reuse.run_media_dir
+        reuse.run_media_dir = lambda folder: Path(folder) / 'media'
+        self.addCleanup(setattr, reuse, 'run_media_dir', original_media_dir)
         original = reuse.load_record
         reuse.load_record = lambda *, run_id, node_id: self.records.get(
             (run_id, node_id)
@@ -370,6 +367,7 @@ class EngineStrictTests(unittest.TestCase):
         def bound(n):
             yield
         cred.bind_for_node = bound
+        cred.credential_field = lambda *_args, **_kwargs: None
         self.previous = {}
         for name, mod in {
             'app.core.AppLogging':app_log, 'app.workflows.engine.Validation':val,

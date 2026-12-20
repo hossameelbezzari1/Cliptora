@@ -1,16 +1,20 @@
 const ROOT = '/api/v1'
-let csrf = ''
+let csrf: Promise<string> | undefined
 
 export class ApiError extends Error {
   constructor(public status: number, message: string) {super(message)}
 }
 
-async function csrfToken(): Promise<string> {
-  if (csrf) return csrf
-  const response = await fetch(`${ROOT}/auth/csrf`, {credentials:'include'})
-  if (!response.ok) throw new ApiError(response.status,'Cannot initialize secure session.')
-  const result = await response.json()
-  csrf = result.csrf_token
+export function csrfToken(): Promise<string> {
+  csrf ??= fetch(`${ROOT}/auth/csrf`, {credentials:'include', cache:'no-store'})
+    .then(async response => {
+      if (!response.ok) throw new ApiError(response.status,'Cannot initialize secure session.')
+      return (await response.json()).csrf_token as string
+    })
+    .catch(error => {
+      csrf = undefined
+      throw error
+    })
   return csrf
 }
 
@@ -31,7 +35,7 @@ export async function api<T>(path:string, options:RequestInit = {}):Promise<T> {
   if (!response.ok) throw new ApiError(response.status,errorMessage(result.detail))
   return result as T
 }
-export function resetCsrf(){csrf=''}
+export function resetCsrf(){csrf=undefined}
 export function fileUrl(mediaId:number){return `${ROOT}/media/${mediaId}/file`}
 export { currentLink } from './url'
 export function formatTime(seconds:number){const s=Math.max(0,Math.floor(seconds));return `${String(Math.floor(s/60)).padStart(2,'0')}:${String(s%60).padStart(2,'0')}`}

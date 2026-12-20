@@ -17,6 +17,7 @@ class WorkflowRepository:
             raise HTTPException(404, "Item not found")
         return row
 
-    def snapshot(self, row):
+    def snapshot(self, row, action_label: str = "Edited workflow"):
         self.db.add(WorkflowVersion(workflow_id=row.id, user_id=row.user_id, project_id=row.project_id,
-                                    version=row.current_version, name=row.name, nodes_json=row.nodes_json))
+                                    version=row.current_version, name=row.name,
+                                    action_label=action_label[:160], nodes_json=row.nodes_json))

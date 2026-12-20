@@ -1,5 +1,28 @@
-import { Aperture } from 'lucide-react'
+import type { ReactNode } from 'react'
 import { Logo } from '../components/common/Logo'
 import { ThemeToggle } from '../components/common/ThemeToggle'
-import type { ReactNode } from 'react'
-export function AuthLayout({ title, subtitle, children }: { title: string; subtitle: string; children: ReactNode }) { return <main className="relative grid min-h-screen place-items-center overflow-hidden bg-cl-bg dark:bg-cl-dark-bg px-5 py-24 before:pointer-events-none before:absolute before:-top-48 before:-left-52 before:h-96 before:w-96 before:rounded-full before:bg-cl-purple/20 before:blur-3xl after:pointer-events-none after:absolute after:-right-48 after:-bottom-48 after:h-96 after:w-96 after:rounded-full after:bg-cl-cyan/10 after:blur-3xl"><div className="absolute top-6 left-6 z-10"><Logo /></div><div className="absolute right-6 top-6 z-20"><ThemeToggle compact /></div><section className="relative z-10 w-full max-w-[500px] rounded-[30px] border border-cl-line dark:border-cl-dark-line bg-cl-panel dark:bg-cl-dark-panel px-7 py-10 shadow-2xl sm:px-10"><div className="mx-auto mb-5 grid h-12 w-12 place-items-center rounded-2xl bg-cl-purple/15 text-cl-purple"><Aperture size={23} /></div><header className="mb-8 text-center"><p className="mb-2 text-[10px] font-extrabold tracking-[.24em] text-[#af7cff]">CLIPTORA WORKSPACE</p><h1 className="font-display text-[29px] font-extrabold">{title}</h1><p className="mt-2 text-sm text-cl-muted dark:text-cl-dark-muted">{subtitle}</p></header>{children}</section><p className="absolute bottom-5 text-center text-xs text-[#66696f] dark:text-[#b8bec7]">Private projects · Secure sessions · Non-destructive editing</p></main> }
+
+type Props = { title: string; subtitle: string; children: ReactNode }
+
+export function AuthLayout({ title, subtitle, children }: Props) {
+  return (
+    <div className="flex min-h-dvh flex-col bg-[radial-gradient(ellipse_at_top_left,var(--color-violet-100),transparent_50%)] bg-cl-bg dark:bg-cl-dark-bg dark:bg-[radial-gradient(ellipse_at_top_left,#281d40,transparent_50%)]">
+      <header className="flex items-center justify-between px-4 py-4 sm:px-8 sm:py-5">
+        <Logo />
+        <ThemeToggle compact />
+      </header>
+      <main className="grid flex-1 grid-cols-1 place-items-center px-3 py-3 sm:px-6 sm:py-6">
+        <section className="w-full min-w-0 max-w-[480px] rounded-3xl border border-cl-line bg-cl-panel p-5 shadow-[0_16px_55px_-25px_rgba(58,32,100,.28)] sm:p-9 dark:border-cl-dark-line dark:bg-cl-dark-panel">
+          <header className="mb-6">
+            <h1 className="font-display text-2xl font-extrabold tracking-tight sm:text-3xl">{title}</h1>
+            <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">{subtitle}</p>
+          </header>
+          {children}
+        </section>
+      </main>
+      <footer className="px-4 py-5 text-center text-xs text-slate-600 dark:text-slate-400">
+        Cliptora · AI Video Editor
+      </footer>
+    </div>
+  )
+}

@@ -9,9 +9,10 @@ import { useEditor } from '../../stores/editorStore'
 import { mediaName } from '../editor/library/mediaLibraryUtils'
 import type {
   WorkflowCatalogItem, WorkflowDefinition, WorkflowNode, WorkflowRun,
-  WorkflowSource, WorkflowTemplate, WorkflowVersion,
+  WorkflowEditHistory, WorkflowSource, WorkflowTemplate, WorkflowVersion,
 } from './workflowTypes'
 import type { StudioFlowNode } from './WorkflowNodeCard'
+import { liveWorkflowRun } from './runHistory'
 import { clone, defaultRetryLimit, errorMessage, preferredNode, uid } from './workflowUtils'
 import type { DteSchema } from './types/dteContracts'
 import { previewTypedLink } from './types/workflowConnectionTypes'
@@ -63,6 +64,57 @@ const workflowSnapshot = (name: string, nodes: WorkflowNode[]) =>
 
 const sameNodes = (left: WorkflowNode[], right: WorkflowNode[]) =>
   JSON.stringify(left) === JSON.stringify(right)
+
+const nodeLabel = (node: WorkflowNode | undefined) =>
+  String(
+    node?.settings?.__cliptora_ui_label ??
+    node?.settings?.label ??
+    node?.id ??
+    'node',
+  )
+
+const describeNodeChange = (
+  previous: WorkflowNode[],
+  next: WorkflowNode[],
+) => {
+  const previousById = new Map(previous.map(node => [node.id, node]))
+  const nextById = new Map(next.map(node => [node.id, node]))
+  const added = next.filter(node => !previousById.has(node.id))
+  const removed = previous.filter(node => !nextById.has(node.id))
+
+  if (added.length === 1 && removed.length === 0) {
+    return `Added ${nodeLabel(added[0])}`
+  }
+
+  if (removed.length === 1 && added.length === 0) {
+    return `Removed ${nodeLabel(removed[0])}`
+  }
+
+  const changed = next.filter(node => {
+    const before = previousById.get(node.id)
+    return before && JSON.stringify(before) !== JSON.stringify(node)
+  })
+
+  if (changed.length === 1 && added.length === 0 && removed.length === 0) {
+    const node = changed[0]
+    const before = previousById.get(node.id)
+
+    if (JSON.stringify(before?.depends_on) !== JSON.stringify(node.depends_on)) {
+      return `Changed connections for ${nodeLabel(node)}`
+    }
+
+    if (JSON.stringify(before?.position) !== JSON.stringify(node.position)) {
+      return `Moved ${nodeLabel(node)}`
+    }
+
+    return `Updated ${nodeLabel(node)}`
+  }
+
+  const count = added.length + removed.length + changed.length
+  return count > 1
+    ? `Updated workflow (${count} changes)`
+    : 'Updated workflow'
+}
 
 const selectedRunKey = (projectId: number, workflowId: number) =>
   `cliptora.workflow.selected-run.${projectId}.${workflowId}`
@@ -235,6 +287,191 @@ const sourceIdFromNodes = (nodes: WorkflowNode[]): number | null => {
   return null
 }
 
+/** Shared presentation adapter for the editor and historical executions. */
+export function buildWorkflowPresentation({ nodes, catalog, sources, run, selectedId, displayedResults = run?.results ?? {}, displayedResultRunId = () => run?.id ?? 0, artifactItemCounts = {}, failedStepNodeId }: {
+  nodes: WorkflowNode[]
+  catalog: WorkflowCatalogItem[]
+  sources: WorkflowSource[]
+  run: WorkflowRun | null
+  selectedId: string | null
+  displayedResults?: WorkflowRun['results']
+  displayedResultRunId?: (nodeId: string) => number
+  artifactItemCounts?: Record<string, number | null>
+  failedStepNodeId?: string
+}): StudioFlowNode[] {
+  return nodes.map((node, index) => {
+        const result = displayedResults[node.id]
+
+        const status: StudioFlowNode['data']['status'] =
+          result?.state === 'completed'
+            ? 'done'
+            : result?.state === 'failed' ||
+              (run?.state === 'failed' &&
+                (
+                  run.current_node === node.id ||
+                  (
+                    failedStepNodeId === node.id
+                  )
+                ))
+              ? 'failed'
+              : run?.state === 'running' &&
+                run.current_node === node.id
+                ? 'running'
+                : 'waiting'
+
+        const resultRunId = displayedResultRunId(node.id)
+        const key = resultRunId ? `${resultRunId}:${node.id}` : ''
+        const artifactCount = artifactItemCounts[key] ?? null
+
+        const output = outputPresentation(
+          result,
+          node.type,
+          artifactCount,
+        )
+
+        const count = output.count
+
+        const executionLabel = output.execution
+          ? `${output.execution}${
+              output.executionTotal !== null
+                ? ` (${output.executionTotal})`
+                : ''
+            }`
+          : null
+
+        const outputMode = executionLabel
+          ? `${output.shape} · ${executionLabel}`
+          : output.shape
+
+        const customLabel =
+          typeof node.settings.__cliptora_ui_label === 'string' &&
+          node.settings.__cliptora_ui_label.trim()
+            ? node.settings.__cliptora_ui_label
+            : catalog.find(item => item.type === node.type)?.label ??
+              node.type
+
+        const subtitle =
+          node.type === 'core.video_source'
+            ? sources.find(
+                item => item.id === node.settings.source_id,
+              )?.filename ?? 'Select a video'
+            : node.type === 'pickle.load' && typeof node.settings.platform === 'string' && node.settings.platform.trim()
+              ? node.settings.platform.trim()
+            : node.type === 'browser.commands' && Array.isArray(node.settings.actions)
+              ? `${node.settings.actions.length} action${node.settings.actions.length === 1 ? '' : 's'}`
+            : node.type === 'browser.live_preview'
+              ? 'Managed pages'
+            : node.type === 'browser.error_handler'
+              ? `${Number(node.settings.retries ?? 0)} retr${Number(node.settings.retries ?? 0) === 1 ? 'y' : 'ies'}`
+            : node.depends_on.length
+              ? `${node.depends_on.length} connected input${
+                  node.depends_on.length === 1 ? '' : 's'
+                }`
+              : 'Start workflow here'
+
+        const meta =
+          result?.state === 'completed'
+            ? count !== null
+              ? `${count} ${count === 1 ? 'item' : 'items'}`
+              : 'Result ready'
+            : node.when === 'always'
+              ? 'Ready'
+              : `If ${node.when}`
+
+        const browserProvider = (
+          node.type === 'browser.playwright' ||
+          node.type === 'browser.extension'
+        ) ? (() => {
+          const connected = node.depends_on
+            .map(id => nodes.find(item => item.id === id))
+            .filter((item): item is WorkflowNode => Boolean(item))
+          const connectedActions = connected.flatMap(item =>
+            item.type === 'browser.commands' && Array.isArray(item.settings.actions)
+              ? item.settings.actions as Array<Record<string, unknown>>
+              : [],
+          )
+          const ownActions = Array.isArray(node.settings.actions)
+            ? node.settings.actions as Array<Record<string, unknown>>
+            : []
+          const actions = [...ownActions, ...connectedActions]
+          const openedTabs = actions.filter(action => action.command === 'new_tab').length
+          const selectedTabs = actions.reduce((maximum, action) => {
+            const tab = typeof action.tab === 'number' ? action.tab : Number(action.tab)
+            return Number.isFinite(tab) ? Math.max(maximum, tab + 1) : maximum
+          }, 1)
+          const resultTabs = Number(result?.tab_count ?? result?.tabs_count)
+          const tabCount = Number.isFinite(resultTabs) && resultTabs > 0
+            ? resultTabs
+            : Math.max(1 + openedTabs, selectedTabs)
+          const sessionNode = connected.find(item => item.type === 'pickle.load')
+          const sessionPlatform = typeof sessionNode?.settings.platform === 'string'
+            ? sessionNode.settings.platform.trim()
+            : ''
+          const recoveryNode = connected.find(item => item.type === 'browser.error_handler')
+          const retries = typeof recoveryNode?.settings.retries === 'number'
+            ? recoveryNode.settings.retries
+            : Number(recoveryNode?.settings.retries ?? 0)
+          const browser = typeof node.settings.browser_channel === 'string' && node.settings.browser_channel
+            ? node.settings.browser_channel
+            : typeof node.settings.browser === 'string'
+              ? node.settings.browser
+              : 'Chrome'
+          const providerLabel = node.type === 'browser.extension'
+            ? 'Browser Agent · Chrome / Edge'
+            : `Playwright · ${browser === 'chromium' ? 'Chromium' : browser}`
+          const stateLabel = status === 'failed'
+            ? 'Needs attention'
+            : status === 'running'
+              ? `Running · ${tabCount} tab${tabCount === 1 ? '' : 's'}`
+              : `Ready · ${tabCount} tab${tabCount === 1 ? '' : 's'}`
+
+          return {
+            providerLabel,
+            session: sessionNode ? sessionPlatform || 'Pickle loaded' : 'Fresh session',
+            tabs: `${tabCount} page${tabCount === 1 ? '' : 's'}`,
+            commands: `${actions.length} action${actions.length === 1 ? '' : 's'}`,
+            recovery: recoveryNode
+              ? retries > 0 ? `${retries} retr${retries === 1 ? 'y' : 'ies'}` : 'Enabled'
+              : 'Dynamic',
+            status: stateLabel,
+          }
+        })() : undefined
+
+        return {
+          id: node.id,
+          type: 'studio',
+          draggable:
+            node.settings.__cliptora_ui_pinned !== true,
+          position: node.position ?? {
+            x: 80 + (index % 3) * 260,
+            y: 60 + Math.floor(index / 3) * 150,
+          },
+          data: {
+            label: customLabel,
+            pinned:
+              node.settings.__cliptora_ui_pinned === true,
+            note:
+              node.settings.__cliptora_ui_note_visible === true &&
+              typeof node.settings.__cliptora_ui_notes === 'string'
+                ? node.settings.__cliptora_ui_notes
+                : undefined,
+            nodeType: node.type,
+            subtitle,
+            meta,
+            settings: node.settings,
+            outputMode:
+              result?.state === 'completed'
+                ? outputMode
+                : undefined,
+            status,
+            run,
+            browserProvider,
+          },
+          selected: selectedId === node.id,
+        }
+      })
+}
+
 export function useWorkflowStudio({
   projectId,
   initialWorkflowId = null,
@@ -253,7 +490,17 @@ export function useWorkflowStudio({
   const [runs, setRuns] = useState<WorkflowRun[]>([])
   const [versions, setVersions] = useState<WorkflowVersion[]>([])
   const [activeId, setActiveId] = useState<number | null>(null)
-  const [name, setName] = useState(initialName)
+  const activeIdRef = useRef<number | null>(null)
+  const [name, setNameState] = useState(initialName)
+  const nameRef = useRef(initialName)
+  const [editHistory, setEditHistory] = useState<WorkflowEditHistory['entries']>([])
+  const [historyCanUndo, setHistoryCanUndo] = useState(false)
+  const [historyCanRedo, setHistoryCanRedo] = useState(false)
+  const editQueue = useRef<Promise<void>>(Promise.resolve())
+  const editPersisting = useRef(0)
+  const pendingNameEdit = useRef<{ name: string; label: string } | null>(null)
+  const nameEditTimer = useRef<number | null>(null)
+  const [persistenceVersion, setPersistenceVersion] = useState(0)
 
   const [nodes, setNodesState] = useState<WorkflowNode[]>(() => clone(initialNodes))
   const nodesRef = useRef<WorkflowNode[]>(clone(initialNodes))
@@ -269,6 +516,8 @@ export function useWorkflowStudio({
   const [jsonError, setJsonError] = useState<string | null>(null)
   const [sourceId, setSourceId] = useState<number | null>(null)
   const [run, setRun] = useState<WorkflowRun | null>(null)
+  const activeWorkflowRun = useMemo(() => liveWorkflowRun(runs, activeId, run), [runs, activeId, run])
+  const runRef = useRef<WorkflowRun | null>(null)
   const [stepDisplayBaseline, setStepDisplayBaseline] =
     useState<StepDisplayBaseline | null>(null)
 
@@ -283,6 +532,8 @@ export function useWorkflowStudio({
   const [error, setError] = useState<string | null>(null)
   const [message, setMessage] = useState('')
   const [page, setPage] = useState<Mode>('nodes')
+  const [autoRefresh, setAutoRefresh] = useState(true)
+  const pollingEnabled = page === 'nodes' || autoRefresh
 
   const [liveLoopView, setLiveLoopView] = useState(() => {
     try {
@@ -311,11 +562,10 @@ export function useWorkflowStudio({
 
   const [libraryOpen, setLibraryOpen] = useState(() => {
     try {
-      return window.localStorage.getItem(
-        'cliptora.workflow.libraryOpen',
-      ) !== 'false'
+      const saved = window.localStorage.getItem('cliptora.workflow.libraryOpen')
+      return saved === null ? initialWorkflowId === null : saved === 'true'
     } catch {
-      return true
+      return initialWorkflowId === null
     }
   })
 
@@ -340,7 +590,111 @@ export function useWorkflowStudio({
     setPendingForm(null)
   }
 
-  const activeIdRef = useRef<number | null>(null)
+  const applyHistoryPayload = useCallback((payload: WorkflowEditHistory) => {
+    setEditHistory(payload.entries)
+    setHistoryCanUndo(payload.can_undo)
+    setHistoryCanRedo(payload.can_redo)
+  }, [])
+
+  const replaceName = useCallback((next: string) => {
+    nameRef.current = next
+    setNameState(next)
+  }, [])
+
+  const applyHistoryDefinition = useCallback((definition: WorkflowDefinition) => {
+    const replacement = clone(definition.nodes)
+    replaceName(definition.name)
+    nodesRef.current = replacement
+    setNodesState(replacement)
+    nodeHistory.current = { past: [], future: [] }
+    lastSavedSnapshot.current = workflowSnapshot(definition.name, replacement)
+    failedAutoSaveSnapshot.current = ''
+    setDefinitions(previous => [
+      definition,
+      ...previous.filter(item => item.id !== definition.id),
+    ])
+    setHistoryVersion(version => version + 1)
+  }, [replaceName])
+
+  const recordEdit = useCallback((
+    label: string,
+    snapshotName: string,
+    snapshotNodes: WorkflowNode[],
+  ): Promise<void> => {
+    const definitionId = activeIdRef.current
+    if (definitionId === null) return Promise.resolve()
+
+    const submittedNodes = clone(snapshotNodes)
+    const submittedName = snapshotName.trim() || 'Untitled Workflow'
+    editPersisting.current += 1
+    setHistoryCanRedo(false)
+
+    editQueue.current = editQueue.current
+      .catch(() => undefined)
+      .then(async () => {
+        const payload = await api<WorkflowEditHistory>(
+          `/workflows/${projectId}/definitions/${definitionId}/edits`,
+          {
+            method: 'POST',
+            body: JSON.stringify({
+              name: submittedName,
+              nodes: submittedNodes,
+              action_label: label,
+            }),
+          },
+        )
+        if (activeIdRef.current === definitionId) {
+          applyHistoryPayload(payload)
+        }
+        if (payload.definition && activeIdRef.current === definitionId) {
+          lastSavedSnapshot.current = workflowSnapshot(
+            payload.definition.name,
+            payload.definition.nodes,
+          )
+          setDefinitions(previous => [
+            payload.definition!,
+            ...previous.filter(item => item.id !== definitionId),
+          ])
+        }
+        nodeHistory.current = { past: [], future: [] }
+        setHistoryVersion(version => version + 1)
+      })
+      .catch(reason => setError(errorMessage(reason)))
+      .finally(() => {
+        editPersisting.current = Math.max(0, editPersisting.current - 1)
+        setPersistenceVersion(version => version + 1)
+      })
+
+    return editQueue.current
+  }, [applyHistoryPayload, projectId])
+
+  const flushPendingNameEdit = useCallback(() => {
+    if (nameEditTimer.current !== null) {
+      window.clearTimeout(nameEditTimer.current)
+      nameEditTimer.current = null
+    }
+    const pending = pendingNameEdit.current
+    pendingNameEdit.current = null
+    return pending
+      ? recordEdit(pending.label, pending.name, nodesRef.current)
+      : editQueue.current
+  }, [recordEdit])
+
+  const setName: Dispatch<SetStateAction<string>> = useCallback(value => {
+    const previous = nameRef.current
+    const next = typeof value === 'function' ? value(previous) : value
+    if (next === previous) return
+
+    replaceName(next)
+    pendingNameEdit.current = {
+      name: next,
+      label: `Typed workflow name “${next.trim() || 'Untitled Workflow'}”`,
+    }
+    if (nameEditTimer.current !== null) window.clearTimeout(nameEditTimer.current)
+    nameEditTimer.current = window.setTimeout(() => {
+      void flushPendingNameEdit()
+    }, 450)
+  }, [flushPendingNameEdit, replaceName])
 
   const setNodes: Dispatch<SetStateAction<WorkflowNode[]>> =
     useCallback(value => {
@@ -353,16 +707,13 @@ export function useWorkflowStudio({
       if (sameNodes(previous, next)) return
 
       nodeHistory.current.past.push(clone(previous))
-
-      if (nodeHistory.current.past.length > 100) {
-        nodeHistory.current.past.shift()
-      }
-
+      if (nodeHistory.current.past.length > 100) nodeHistory.current.past.shift()
       nodeHistory.current.future = []
       nodesRef.current = next
       setNodesState(next)
+      void recordEdit(describeNodeChange(previous, next), nameRef.current, next)
       setHistoryVersion(version => version + 1)
-    }, [])
+    }, [recordEdit])
 
   const setNodesTransient: Dispatch<SetStateAction<WorkflowNode[]>> =
     useCallback(value => {
@@ -398,41 +749,61 @@ export function useWorkflowStudio({
     }
 
     nodeHistory.current.future = []
+    void recordEdit(
+      describeNodeChange(before, nodesRef.current),
+      nameRef.current,
+      nodesRef.current,
+    )
     setHistoryVersion(version => version + 1)
-  }, [])
+  }, [recordEdit])
 
-  const undo = useCallback(() => {
-    const previous = nodeHistory.current.past.pop()
-    if (!previous) return
+  const moveHistory = useCallback(async (direction: 'undo' | 'redo') => {
+    const definitionId = activeIdRef.current
+    if (definitionId === null) return
+    await flushPendingNameEdit()
+    await editQueue.current
+    try {
+      const payload = await api<WorkflowEditHistory>(
+        `/workflows/${projectId}/definitions/${definitionId}/edits/${direction}`,
+        { method: 'POST' },
+      )
+      applyHistoryPayload(payload)
+      if (payload.definition) applyHistoryDefinition(payload.definition)
+      setMessage(direction === 'undo' ? 'Change undone.' : 'Change redone.')
+    } catch (reason) {
+      setError(errorMessage(reason))
+    }
+  }, [applyHistoryDefinition, applyHistoryPayload, flushPendingNameEdit, projectId])
 
-    nodeHistory.current.future.push(clone(nodesRef.current))
+  const undo = useCallback(() => void moveHistory('undo'), [moveHistory])
+  const redo = useCallback(() => void moveHistory('redo'), [moveHistory])
 
-    const replacement = clone(previous)
-    nodesRef.current = replacement
-    setNodesState(replacement)
-    setHistoryVersion(version => version + 1)
-  }, [])
-
-  const redo = useCallback(() => {
-    const next = nodeHistory.current.future.pop()
-    if (!next) return
-
-    nodeHistory.current.past.push(clone(nodesRef.current))
-
-    const replacement = clone(next)
-    nodesRef.current = replacement
-    setNodesState(replacement)
-    setHistoryVersion(version => version + 1)
-  }, [])
+  const moveToEdit = useCallback(async (version: number) => {
+    const definitionId = activeIdRef.current
+    if (definitionId === null) return
+    await flushPendingNameEdit()
+    await editQueue.current
+    try {
+      const payload = await api<WorkflowEditHistory>(
+        `/workflows/${projectId}/definitions/${definitionId}/edits/${version}`,
+        { method: 'POST' },
+      )
+      applyHistoryPayload(payload)
+      if (payload.definition) applyHistoryDefinition(payload.definition)
+      setMessage(`Moved to edit ${version}.`)
+    } catch (reason) {
+      setError(errorMessage(reason))
+    }
+  }, [applyHistoryDefinition, applyHistoryPayload, flushPendingNameEdit, projectId])
 
   const canUndo = useMemo(
-    () => nodeHistory.current.past.length > 0,
-    [historyVersion],
+    () => historyCanUndo || nodeHistory.current.past.length > 0,
+    [historyCanUndo, historyVersion],
   )
 
   const canRedo = useMemo(
-    () => nodeHistory.current.future.length > 0,
-    [historyVersion],
+    () => historyCanRedo,
+    [historyCanRedo],
   )
 
   useEffect(() => {
@@ -642,7 +1013,7 @@ export function useWorkflowStudio({
     const persistedId = savedRunId(projectId, workflowId)
     const persisted = matching.find(item => item.id === persistedId)
     const active = matching.find(item =>
-      ['queued', 'running', 'cancelling'].includes(item.state),
+      ['queued', 'running', 'waiting_input', 'cancelling'].includes(item.state),
     )
     const richest = [...matching].sort((left, right) => {
       const completed = (item: WorkflowRun) => Object.values(
@@ -733,7 +1104,10 @@ export function useWorkflowStudio({
       )
 
       setActiveId(requested.id)
-      setName(requested.name)
+      setEditHistory([])
+      setHistoryCanUndo(false)
+      setHistoryCanRedo(false)
+      replaceName(requested.name)
       replaceNodes(requested.nodes)
       setSelectedId(preferredNode(requested.nodes))
       setSourceId(sourceIdFromNodes(requested.nodes))
@@ -743,6 +1117,11 @@ export function useWorkflowStudio({
         `/workflows/${projectId}/definitions/${requested.id}/versions`,
       )
         .then(setVersions)
+        .catch(err => setError(errorMessage(err)))
+      void api<WorkflowEditHistory>(
+        `/workflows/${projectId}/definitions/${requested.id}/edits`,
+      )
+        .then(applyHistoryPayload)
         .catch(err => setError(errorMessage(err)))
     } else if (initialWorkflowId) {
       setRun(null)
@@ -754,7 +1133,9 @@ export function useWorkflowStudio({
     projectId,
     initialWorkflowId,
     replaceNodes,
+    replaceName,
     restoreRun,
+    applyHistoryPayload,
   ])
 
   useEffect(() => {
@@ -771,10 +1152,12 @@ export function useWorkflowStudio({
     }
   }, [reload])
 
-  const refreshRuns = useCallback(async () => {
+  const refreshRuns = useCallback(async (signal?: AbortSignal) => {
     const rows = await api<WorkflowRun[]>(
       `/workflows/${projectId}/runs`,
+      { signal },
     )
+    if (signal?.aborted) return
 
     const workflowId = activeIdRef.current
     const persistedId =
@@ -794,10 +1177,66 @@ export function useWorkflowStudio({
         : rows
     })
 
-    setRun(current =>
-      rows.find(item => item.id === current?.id) ?? current,
+    const liveRun = workflowId === null
+      ? null
+      : rows.find(item =>
+          workflowIdOfRun(item) === workflowId &&
+          ['queued', 'running', 'waiting_input', 'cancelling'].includes(item.state),
+        ) ?? null
+
+    const current = runRef.current
+    const shouldFollowLiveRun = Boolean(
+      liveRun &&
+      liveRun.id !== current?.id &&
+      (
+        !current ||
+        workflowIdOfRun(current) !== workflowId ||
+        !['queued', 'running', 'waiting_input', 'cancelling'].includes(current.state) ||
+        liveRun.id > current.id
+      ),
     )
+
+    if (liveRun && shouldFollowLiveRun) {
+      runRef.current = liveRun
+      setStepDisplayBaseline(null)
+      setRun(liveRun)
+      setMessage(`Live workflow run #${liveRun.id} detected.`)
+      setError(null)
+      return
+    }
+
+    const refreshed = rows.find(item => item.id === current?.id)
+    if (refreshed) {
+      runRef.current = refreshed
+      setRun(refreshed)
+    }
   }, [projectId])
+
+  useEffect(() => {
+    runRef.current = run
+  }, [run])
+
+  useEffect(() => {
+    if (!pollingEnabled) return
+    const controller = new AbortController()
+    let pending = false
+    const timer = window.setInterval(async () => {
+      if (pending || document.hidden) return
+      pending = true
+      try {
+        await refreshRuns(controller.signal)
+      } catch {
+        // Keep the current canvas state during a transient sync failure.
+      } finally {
+        pending = false
+      }
+    }, 2000)
+
+    return () => {
+      controller.abort()
+      window.clearInterval(timer)
+    }
+  }, [refreshRuns, pollingEnabled])
 
   const getRunDetails = useCallback(
     (id: number) =>
@@ -850,8 +1289,8 @@ export function useWorkflowStudio({
 
   useEffect(() => {
     if (
-      !run ||
-      !['queued', 'running', 'cancelling'].includes(run.state)
+      !pollingEnabled || !run ||
+      !['queued', 'running', 'waiting_input', 'cancelling'].includes(run.state)
     ) {
       return
     }
@@ -906,7 +1345,7 @@ export function useWorkflowStudio({
       live = false
       window.clearInterval(timer)
     }
-  }, [run?.id, run?.state, projectId])
+  }, [run?.id, run?.state, projectId, pollingEnabled])
 
   const groups = useMemo(
     () => [...new Set(catalog.map(item => item.group))],
@@ -1229,177 +1668,8 @@ export function useWorkflowStudio({
 
   const flowNodes = useMemo<StudioFlowNode[]>(
     () =>
-      nodes.map((node, index) => {
-        const result = displayedResults[node.id]
-
-        const status: StudioFlowNode['data']['status'] =
-          result?.state === 'completed'
-            ? 'done'
-            : result?.state === 'failed' ||
-              (run?.state === 'failed' &&
-                (
-                  run.current_node === node.id ||
-                  (
-                    effectiveStepDisplayBaseline?.stepRunId === run.id &&
-                    effectiveStepDisplayBaseline.targetNodeId === node.id
-                  )
-                ))
-              ? 'failed'
-              : run?.state === 'running' &&
-                run.current_node === node.id
-                ? 'running'
-                : 'waiting'
-
-        const resultRunId = displayedResultRunId(node.id)
-        const key = resultRunId ? `${resultRunId}:${node.id}` : ''
-        const artifactCount = artifactItemCounts[key] ?? null
-
-        const output = outputPresentation(
-          result,
-          node.type,
-          artifactCount,
-        )
-
-        const count = output.count
-
-        const executionLabel = output.execution
-          ? `${output.execution}${
-              output.executionTotal !== null
-                ? ` (${output.executionTotal})`
-                : ''
-            }`
-          : null
-
-        const outputMode = executionLabel
-          ? `${output.shape} · ${executionLabel}`
-          : output.shape
-
-        const customLabel =
-          typeof node.settings.__cliptora_ui_label === 'string' &&
-          node.settings.__cliptora_ui_label.trim()
-            ? node.settings.__cliptora_ui_label
-            : catalog.find(item => item.type === node.type)?.label ??
-              node.type
-
-        const subtitle =
-          node.type === 'core.video_source'
-            ? sources.find(
-                item => item.id === node.settings.source_id,
-              )?.filename ?? 'Select a video'
-            : node.type === 'pickle.load' && typeof node.settings.platform === 'string' && node.settings.platform.trim()
-              ? node.settings.platform.trim()
-            : node.type === 'browser.commands' && Array.isArray(node.settings.actions)
-              ? `${node.settings.actions.length} action${node.settings.actions.length === 1 ? '' : 's'}`
-            : node.type === 'browser.live_preview'
-              ? 'Managed pages'
-            : node.type === 'browser.error_handler'
-              ? `${Number(node.settings.retries ?? 0)} retr${Number(node.settings.retries ?? 0) === 1 ? 'y' : 'ies'}`
-            : node.depends_on.length
-              ? `${node.depends_on.length} connected input${
-                  node.depends_on.length === 1 ? '' : 's'
-                }`
-              : 'Start workflow here'
-
-        const meta =
-          result?.state === 'completed'
-            ? count !== null
-              ? `${count} ${count === 1 ? 'item' : 'items'}`
-              : 'Result ready'
-            : node.when === 'always'
-              ? 'Ready'
-              : `If ${node.when}`
-
-        const browserProvider = (
-          node.type === 'browser.playwright' ||
-          node.type === 'browser.extension'
-        ) ? (() => {
-          const connected = node.depends_on
-            .map(id => nodes.find(item => item.id === id))
-            .filter((item): item is WorkflowNode => Boolean(item))
-          const connectedActions = connected.flatMap(item =>
-            item.type === 'browser.commands' && Array.isArray(item.settings.actions)
-              ? item.settings.actions as Array<Record<string, unknown>>
-              : [],
-          )
-          const ownActions = Array.isArray(node.settings.actions)
-            ? node.settings.actions as Array<Record<string, unknown>>
-            : []
-          const actions = [...ownActions, ...connectedActions]
-          const openedTabs = actions.filter(action => action.command === 'new_tab').length
-          const selectedTabs = actions.reduce((maximum, action) => {
-            const tab = typeof action.tab === 'number' ? action.tab : Number(action.tab)
-            return Number.isFinite(tab) ? Math.max(maximum, tab + 1) : maximum
-          }, 1)
-          const resultTabs = Number(result?.tab_count ?? result?.tabs_count)
-          const tabCount = Number.isFinite(resultTabs) && resultTabs > 0
-            ? resultTabs
-            : Math.max(1 + openedTabs, selectedTabs)
-          const sessionNode = connected.find(item => item.type === 'pickle.load')
-          const sessionPlatform = typeof sessionNode?.settings.platform === 'string'
-            ? sessionNode.settings.platform.trim()
-            : ''
-          const recoveryNode = connected.find(item => item.type === 'browser.error_handler')
-          const retries = typeof recoveryNode?.settings.retries === 'number'
-            ? recoveryNode.settings.retries
-            : Number(recoveryNode?.settings.retries ?? 0)
-          const browser = typeof node.settings.browser_channel === 'string' && node.settings.browser_channel
-            ? node.settings.browser_channel
-            : typeof node.settings.browser === 'string'
-              ? node.settings.browser
-              : 'Chrome'
-          const providerLabel = node.type === 'browser.extension'
-            ? 'Browser Agent · Chrome / Edge'
-            : `Playwright · ${browser === 'chromium' ? 'Chromium' : browser}`
-          const stateLabel = status === 'failed'
-            ? 'Needs attention'
-            : status === 'running'
-              ? `Running · ${tabCount} tab${tabCount === 1 ? '' : 's'}`
-              : `Ready · ${tabCount} tab${tabCount === 1 ? '' : 's'}`
-
-          return {
-            providerLabel,
-            session: sessionNode ? sessionPlatform || 'Pickle loaded' : 'Fresh session',
-            tabs: `${tabCount} page${tabCount === 1 ? '' : 's'}`,
-            commands: `${actions.length} action${actions.length === 1 ? '' : 's'}`,
-            recovery: recoveryNode
-              ? retries > 0 ? `${retries} retr${retries === 1 ? 'y' : 'ies'}` : 'Enabled'
-              : 'Dynamic',
-            status: stateLabel,
-          }
-        })() : undefined
-
-        return {
-          id: node.id,
-          type: 'studio',
-          draggable:
-            node.settings.__cliptora_ui_pinned !== true,
-          position: node.position ?? {
-            x: 80 + (index % 3) * 260,
-            y: 60 + Math.floor(index / 3) * 150,
-          },
-          data: {
-            label: customLabel,
-            pinned:
-              node.settings.__cliptora_ui_pinned === true,
-            note:
-              node.settings.__cliptora_ui_note_visible === true &&
-              typeof node.settings.__cliptora_ui_notes === 'string'
-                ? node.settings.__cliptora_ui_notes
-                : undefined,
-            nodeType: node.type,
-            subtitle,
-            meta,
-            settings: node.settings,
-            outputMode:
-              result?.state === 'completed'
-                ? outputMode
-                : undefined,
-            status,
-            run,
-            browserProvider,
-          },
-          selected: selectedId === node.id,
-        }
+      buildWorkflowPresentation({ nodes, catalog, sources, run, selectedId, displayedResults, displayedResultRunId, artifactItemCounts,
+        failedStepNodeId: effectiveStepDisplayBaseline?.stepRunId === run?.id ? effectiveStepDisplayBaseline?.targetNodeId : undefined,
       }),
     [
       nodes,
@@ -1489,7 +1759,10 @@ export function useWorkflowStudio({
 
     failedAutoSaveSnapshot.current = ''
     setActiveId(definition.id)
-    setName(definition.name)
+    setEditHistory([])
+    setHistoryCanUndo(false)
+    setHistoryCanRedo(false)
+    replaceName(definition.name)
     replaceNodes(definition.nodes)
     setSelectedId(preferredNode(definition.nodes))
     setSourceId(sourceIdFromNodes(definition.nodes))
@@ -1505,6 +1778,11 @@ export function useWorkflowStudio({
     )
       .then(setVersions)
       .catch(err => setError(errorMessage(err)))
+    void api<WorkflowEditHistory>(
+      `/workflows/${projectId}/definitions/${definition.id}/edits`,
+    )
+      .then(applyHistoryPayload)
+      .catch(err => setError(errorMessage(err)))
   }
 
   const openTemplate = (template: WorkflowTemplate) => {
@@ -1514,7 +1792,10 @@ export function useWorkflowStudio({
     setActiveId(null)
     setRun(null)
     setVersions([])
-    setName(template.name)
+    setEditHistory([])
+    setHistoryCanUndo(false)
+    setHistoryCanRedo(false)
+    replaceName(template.name)
     replaceNodes(template.nodes)
     setSelectedId(preferredNode(template.nodes))
     setSourceId(sourceIdFromNodes(template.nodes))
@@ -1537,6 +1818,11 @@ export function useWorkflowStudio({
       return null
     }
 
+    if (activeIdRef.current !== null) {
+      await flushPendingNameEdit()
+      await editQueue.current
+    }
+
     const submittedName = name.trim()
     const submittedNodes = clone(nodesRef.current)
     const submittedSnapshot = workflowSnapshot(
@@ -1554,6 +1840,7 @@ export function useWorkflowStudio({
       const data = {
         name: submittedName,
         nodes: submittedNodes,
+        action_label: automatic ? 'Autosaved workflow' : 'Saved workflow',
       }
 
       const result = savedId
@@ -1581,6 +1868,11 @@ export function useWorkflowStudio({
         result,
         ...previous.filter(item => item.id !== result.id),
       ])
+
+      const history = await api<WorkflowEditHistory>(
+        `/workflows/${projectId}/definitions/${result.id}/edits`,
+      )
+      applyHistoryPayload(history)
 
       await onSaved?.(result)
 
@@ -1615,6 +1907,7 @@ export function useWorkflowStudio({
       !name.trim() ||
       working ||
       canvasDragging ||
+      editPersisting.current > 0 ||
       currentSnapshot === lastSavedSnapshot.current ||
       currentSnapshot === failedAutoSaveSnapshot.current
     ) {
@@ -1631,6 +1924,7 @@ export function useWorkflowStudio({
     currentSnapshot,
     working,
     canvasDragging,
+    persistenceVersion,
   ])
 
   useEffect(() => {
@@ -1919,8 +2213,113 @@ export function useWorkflowStudio({
       )
     } catch (err) {
       setError(errorMessage(err))
+
+      if (formValues !== undefined) {
+        throw err
+      }
     } finally {
       setWorking(false)
+    }
+  }
+
+  const start = async () => {
+    if (
+      activeWorkflowRun ||
+      working ||
+      startInProgress.current ||
+      formSubmittingRef.current
+    ) {
+      return
+    }
+
+    if (requestForm()) {
+      return
+    }
+
+    await startExecution()
+  }
+
+  const testStep = async (nodeId: string) => {
+    if (
+      working ||
+      startInProgress.current ||
+      formSubmittingRef.current
+    ) {
+      return
+    }
+
+    if (requestForm(nodeId)) {
+      return
+    }
+
+    await executeStepInternal(nodeId)
+  }
+
+  // Inline editor submissions use the same step executor, without a modal request.
+  const executeFormStep = async (nodeId: string, values: FormValues): Promise<void> => {
+    if (working || startInProgress.current || formSubmittingRef.current || pendingFormRef.current) {
+      throw new Error('Another workflow operation is running.')
+    }
+    const form = nodesRef.current.find(node => node.id === nodeId && node.type === 'core.form_trigger')
+    if (!form || form.settings.enabled === false || form.depends_on.length) {
+      throw new Error('Form Trigger must be enabled and must be a root node.')
+    }
+    formSubmittingRef.current = true
+    try { await executeStepInternal(nodeId, values) }
+    finally { formSubmittingRef.current = false }
+  }
+
+  const submitForm = async (
+    values: FormValues,
+  ): Promise<void> => {
+    const pending = pendingFormRef.current
+
+    if (!pending) {
+      throw new Error('No pending form submission.')
+    }
+
+    if (
+      formSubmittingRef.current ||
+      startInProgress.current ||
+      working
+    ) {
+      throw new Error(
+        'Another workflow operation is running.',
+      )
+    }
+
+    const current = nodesRef.current.find(
+      node => node.id === pending.nodeId &&
+        node.type === 'core.form_trigger',
+    )
+
+    if (
+      !current ||
+      current.settings.enabled === false ||
+      JSON.stringify(current.settings) !==
+        JSON.stringify(pending.settings)
+    ) {
+      throw new Error(
+        'Form settings changed. Close the form and run again.',
+      )
+    }
+
+    formSubmittingRef.current = true
+
+    try {
+      if (pending.targetNodeId) {
+        await executeStepInternal(
+          pending.targetNodeId,
+          values,
+        )
+      } else {
+        await startExecution(values)
+      }
+
+      pendingFormRef.current = null
+      setPendingForm(null)
+    } finally {
+      formSubmittingRef.current = false
     }
   }
 
@@ -1979,98 +2378,8 @@ export function useWorkflowStudio({
       )
     } catch (err) {
       setError(errorMessage(err))
-
-      if (formValues !== undefined) {
-        throw err
-      }
     } finally {
       setWorking(false)
-    }
-  }
-
-  const start = async () => {
-    if (
-      working ||
-      startInProgress.current ||
-      formSubmittingRef.current
-    ) {
-      return
-    }
-
-    if (requestForm()) {
-      return
-    }
-
-    await startExecution()
-  }
-
-  const testStep = async (nodeId: string) => {
-    if (
-      working ||
-      startInProgress.current ||
-      formSubmittingRef.current
-    ) {
-      return
-    }
-
-    if (requestForm(nodeId)) {
-      return
-    }
-
-    await executeStepInternal(nodeId)
-  }
-
-  const submitForm = async (
-    values: FormValues,
-  ): Promise<void> => {
-    const pending = pendingFormRef.current
-
-    if (!pending) {
-      throw new Error('No pending form submission.')
-    }
-
-    if (
-      formSubmittingRef.current ||
-      startInProgress.current ||
-      working
-    ) {
-      throw new Error(
-        'Another workflow operation is running.',
-      )
-    }
-
-    const current = nodesRef.current.find(
-      node => node.id === pending.nodeId &&
-        node.type === 'core.form_trigger',
-    )
-
-    if (
-      !current ||
-      current.settings.enabled === false ||
-      JSON.stringify(current.settings) !==
-        JSON.stringify(pending.settings)
-    ) {
-      throw new Error(
-        'Form settings changed. Close the form and run again.',
-      )
-    }
-
-    formSubmittingRef.current = true
-
-    try {
-      if (pending.targetNodeId) {
-        await executeStepInternal(
-          pending.targetNodeId,
-          values,
-        )
-      } else {
-        await startExecution(values)
-      }
-
-      pendingFormRef.current = null
-      setPendingForm(null)
-    } finally {
-      formSubmittingRef.current = false
     }
   }
 
@@ -2376,6 +2685,28 @@ export function useWorkflowStudio({
     }
   }
 
+  const skipWaitingInput = async (
+    runId: number = run?.id ?? 0,
+  ) => {
+    if (!runId) return
+    try {
+      const next = await api<WorkflowRun>(
+        `/workflows/${projectId}/runs/${runId}/skip-input`,
+        { method: 'POST' },
+      )
+      runRef.current = next
+      setRun(next)
+      setRuns(previous => [
+        next,
+        ...previous.filter(item => item.id !== next.id),
+      ].sort((left, right) => right.id - left.id))
+      setMessage(`Skipped pending Telegram input for Run #${next.id}.`)
+      setError(null)
+    } catch (err) {
+      setError(errorMessage(err))
+    }
+  }
+
   const chooseRun = (item: WorkflowRun) => {
     setRun(item)
     setPage('nodes')
@@ -2468,7 +2799,7 @@ export function useWorkflowStudio({
       activeIdRef.current = null
       setActiveId(null)
 
-      setName(
+      replaceName(
         typeof imported.name === 'string'
           ? imported.name.slice(0, 160)
           : file.name.replace(/\.json$/i, ''),
@@ -2646,6 +2977,8 @@ export function useWorkflowStudio({
     redo,
     canUndo,
     canRedo,
+    editHistory,
+    moveToEdit,
     selectedId,
     setSelectedId,
     jsonEditor,
@@ -2655,6 +2988,7 @@ export function useWorkflowStudio({
     sourceId,
     setSourceId: setWorkflowSourceId,
     run,
+    activeWorkflowRun,
     displayedResults,
     setRun,
     working,
@@ -2666,6 +3000,8 @@ export function useWorkflowStudio({
     setMessage,
     page,
     setPage,
+    autoRefresh,
+    setAutoRefresh,
     liveLoopView,
     setLiveLoopView,
     nodeSearch,
@@ -2701,6 +3037,7 @@ export function useWorkflowStudio({
     save,
     start,
     testStep,
+    executeFormStep,
     pendingForm,
     closeForm,
     submitForm,
@@ -2711,6 +3048,7 @@ export function useWorkflowStudio({
     applyCutPlan,
     cancel,
     retry,
+    skipWaitingInput,
     chooseRun,
     dropNode,
     exportWorkflow,

@@ -6,6 +6,7 @@ Old node contracts remain untouched: a node runs once unless execution_mode is
 from __future__ import annotations
 
 import hashlib
+import os
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from contextvars import copy_context
 import json
@@ -17,6 +18,13 @@ from pathlib import Path
 from typing import Any, Callable
 
 from app.workflows.engine.InputResolver import resolve_input_path
+from app.workflows.engine.NarrativeContext import (
+    CONTEXT_VERSION,
+    advance_narrative_context,
+    context_from_result,
+    narrative_context_for_item,
+    narrative_movie_title,
+)
 
 class LiveItemTracker:
     """Bounded, public per-task state. No input payloads or credentials are emitted.
@@ -146,6 +154,28 @@ _PARALLEL_SAFE = {"ai.gemini", "ai.openai", "ai.ollama", "audio.edge_tts"}
 _NON_REPEATABLE = {"ai.agent", "ai.chat_model", "core.manual_trigger"}
 
 
+def _narrative_continuity_enabled(
+    settings: dict[str, Any],
+    node_type: str,
+    mode: str,
+) -> bool:
+    if node_type != "ai.qwen_local" or mode == "once":
+        return False
+    configured = settings.get("cross_chunk_continuity")
+    if configured is False:
+        return False
+    if configured is True:
+        return True
+    legacy_prompt = " ".join(
+        str(settings.get(key) or "")
+        for key in ("system_prompt", "prompt")
+    ).lower()
+    return any(term in legacy_prompt for term in (
+        "narration", "movie recap", "film recap", "voiceover",
+        "voice-over", "تعليق صوتي", "السرد", "الراوي",
+    ))
+
+
 def execution_settings(settings: dict[str, Any], node_type: str, deps: list[str]) -> dict[str, Any]:
     mode = settings.get("execution_mode", "once")
     if mode not in {"once", "for_each", "batch"}:
@@ -184,6 +214,9 @@ def execution_settings(settings: dict[str, Any], node_type: str, deps: list[str]
         raise ValueError("Execution Parallelism must be between 1 and 4")
     if mode == "once" and parallelism != 1:
         raise ValueError("Parallel execution requires For Each or Batch")
+    continuity = _narrative_continuity_enabled(settings, node_type, mode)
+    if continuity and parallelism != 1:
+        raise ValueError("Cross-chunk narrative continuity requires 1 worker")
     if mode != "once" and parallelism > 1 and node_type not in _PARALLEL_SAFE:
         raise ValueError(f"Parallel execution not supported by {node_type}; use 1 worker")
     flatten = settings.get("execution_flatten", False)
@@ -192,7 +225,8 @@ def execution_settings(settings: dict[str, Any], node_type: str, deps: list[str]
     return {"mode": mode, "path": path, "source": source, "shape": shape,
             "batch_size": batch_size, "max_items": max_items,
             "error_policy": fail_policy, "empty_policy": empty_policy,
-            "flatten": flatten, "parallelism": parallelism}
+            "flatten": flatten, "parallelism": parallelism,
+            "narrative_continuity": continuity}
 
 
 def _flatten(values: list[Any], *, depth: int = 0) -> list[Any]:
@@ -321,9 +355,12 @@ def _digest(value: Any) -> str:
 
 
 def _write_json(target: Path, data: dict[str, Any]) -> None:
-    temporary = target.with_name(target.name + ".tmp")
-    temporary.write_text(json.dumps(data, ensure_ascii=False, allow_nan=False), encoding="utf8")
-    temporary.replace(target)
+    temporary = target.with_name(target.name + f".{os.urandom(6).hex()}.tmp")
+    try:
+        temporary.write_text(json.dumps(data, ensure_ascii=False, allow_nan=False), encoding="utf8")
+        temporary.replace(target)
+    finally:
+        temporary.unlink(missing_ok=True)
 
 
 def run_item_execution(
@@ -346,8 +383,14 @@ def run_item_execution(
     sets = [records[i:i + size] for i in range(0, len(records), size)]
     cache_dir = workspace / f".{node['id']}.item_cache"
     cache_enabled = bool(node.get("cache", True))
+    shared_cache_dir = (
+        workspace.parent
+        / ".item_cache"
+        / hashlib.sha256(str(node["id"]).encode("utf-8")).hexdigest()[:20]
+    )
     if cache_enabled:
         cache_dir.mkdir(parents=True, exist_ok=True)
+        shared_cache_dir.mkdir(parents=True, exist_ok=True)
 
     source_fingerprint = None
     if source is not None and source.is_file():
@@ -355,25 +398,56 @@ def run_item_execution(
         source_fingerprint = {"path": str(source), "size": stat.st_size,
                               "mtime_ns": stat.st_mtime_ns}
 
+    narrative_state: dict[str, Any] | None = None
+    movie_title = (
+        str((node.get("settings") or {}).get("movie_title") or "").strip()
+        or narrative_movie_title(deps)
+        or (source.stem if source is not None else "")
+    )
+
     def work(index: int, current: list[dict[str, Any]]) -> dict[str, Any]:
+        nonlocal narrative_state
         if cancelled():
             raise RuntimeError("Item execution cancelled")
         input_data = iteration_deps(deps, options, current, index)
-        digest = _digest({"node": {k: v for k, v in node.items() if not k.startswith("_")},
-                          "items": current, "deps": input_data, "source": source_fingerprint})
+        narrative_context = None
+        if options["narrative_continuity"]:
+            narrative_context = narrative_context_for_item(
+                narrative_state,
+                current[0]["data"] if len(current) == 1 else [row["data"] for row in current],
+                index,
+                len(sets),
+                movie_title=movie_title,
+            )
+        fingerprint_payload = {
+            "node": {k: v for k, v in node.items() if not k.startswith("_")},
+            "items": current,
+            "deps": input_data,
+            "source": source_fingerprint,
+        }
+        if narrative_context is not None:
+            fingerprint_payload["narrative_context"] = narrative_context
+        digest = _digest(fingerprint_payload)
         target = cache_dir / f"{index:06d}-{digest[:20]}.json"
+        shared_target = shared_cache_dir / f"{index:06d}-{digest[:20]}.json"
         candidate: dict[str, Any] | None = None
-        if cache_enabled and target.is_file():
-            try:
-                restored = json.loads(target.read_text(encoding="utf8"))
-                if isinstance(restored, dict):
-                    candidate = restored
-            except (ValueError, OSError):
-                pass
+        if cache_enabled:
+            for cache_target in (target, shared_target):
+                if not cache_target.is_file():
+                    continue
+                try:
+                    restored = json.loads(cache_target.read_text(encoding="utf8"))
+                    if isinstance(restored, dict):
+                        candidate = restored
+                        break
+                except (ValueError, OSError):
+                    pass
         if candidate is None:
             subnode = {**node, "id": f"{node['id'][:25]}_i{index:05d}_{digest[:8]}",
                        "settings": dict(node.get("settings") or {}),
                        "_progress_callback": None if options["parallelism"] > 1 else node.get("_progress_callback")}
+            if narrative_context is not None:
+                subnode["settings"]["__cliptora_narrative_context"] = narrative_context
             for key in ("input_path", "input_field"):
                 if options["shape"] == "item" and subnode["settings"].get(key) == options["path"]:
                     subnode["settings"][key] = options["source"]
@@ -381,8 +455,19 @@ def run_item_execution(
             if not isinstance(candidate, dict):
                 raise ValueError("Each item execution must return a JSON object")
             json.dumps(candidate, ensure_ascii=False, allow_nan=False)
-            if cache_enabled:
+        if narrative_context is not None:
+            next_context = context_from_result(candidate) or advance_narrative_context(
+                narrative_context,
+                current[0]["data"] if len(current) == 1 else [row["data"] for row in current],
+                candidate,
+            )
+            candidate = {**candidate, "narrative_context": next_context}
+            narrative_state = next_context
+        if cache_enabled:
+            if not target.is_file():
                 _write_json(target, candidate)
+            if not shared_target.is_file():
+                _write_json(shared_target, candidate)
         return candidate
 
     tracker = LiveItemTracker(options["mode"], [
@@ -472,7 +557,9 @@ def run_item_execution(
                                "completed": len(completed), "failed": len(failed),
                                "output_items": len(completed), "batch_size": size,
                                "input_shape": options["shape"],
-                               "parallelism": options["parallelism"]}}
+                               "parallelism": options["parallelism"],
+                               "cross_chunk_continuity": options["narrative_continuity"],
+                               "narrative_context_version": CONTEXT_VERSION if options["narrative_continuity"] else None}}
 
 
 def describe_collections(value: dict[str, Any]) -> list[dict[str, Any]]:

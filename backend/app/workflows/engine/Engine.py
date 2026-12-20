@@ -9,6 +9,7 @@ import logging
 import math
 import re
 import time
+import os
 
 from datetime import datetime, timezone
 from pathlib import Path
@@ -18,6 +19,10 @@ from app.core.AppLogging import configure_logging
 from app.workflows.storage.WorkflowArtifactStore import (
     load_record,
     save_artifact,
+)
+from app.services.telegram.ConversationManager import (
+    ConversationCancelled,
+    ConversationPending,
 )
 
 logger = logging.getLogger("cliptora.workflows.engine")
@@ -137,6 +142,44 @@ def _fingerprint(
     return hashlib.sha256(encoded).hexdigest()
 
 
+def _local_record(workspace: Path, node_id: str) -> tuple[dict, str | None] | None:
+    payload_path = workspace / f"{node_id}.json"
+    metadata_path = workspace / f".{node_id}.artifact.json"
+    try:
+        if payload_path.is_symlink() or metadata_path.is_symlink():
+            return None
+        if not payload_path.is_file() or not metadata_path.is_file():
+            return None
+        if payload_path.stat().st_size > 10_000_000 or metadata_path.stat().st_size > 4096:
+            return None
+        value = json.loads(payload_path.read_text(encoding="utf-8"))
+        metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
+        if not isinstance(value, dict) or not isinstance(metadata, dict):
+            return None
+        fingerprint = metadata.get("fingerprint")
+        if fingerprint is not None and not isinstance(fingerprint, str):
+            return None
+        return value, fingerprint
+    except (OSError, ValueError, TypeError):
+        return None
+
+
+def _save_local_record(workspace: Path, node_id: str, result: dict, fingerprint: str | None) -> None:
+    payload_path = workspace / f"{node_id}.json"
+    metadata_path = workspace / f".{node_id}.artifact.json"
+    token = os.urandom(8).hex()
+    payload_tmp = workspace / f".{node_id}.{token}.json.tmp"
+    metadata_tmp = workspace / f".{node_id}.{token}.meta.tmp"
+    try:
+        payload_tmp.write_text(json.dumps(result, ensure_ascii=False, allow_nan=False), encoding="utf-8")
+        metadata_tmp.write_text(json.dumps({"fingerprint": fingerprint}), encoding="utf-8")
+        os.replace(payload_tmp, payload_path)
+        os.replace(metadata_tmp, metadata_path)
+    finally:
+        payload_tmp.unlink(missing_ok=True)
+        metadata_tmp.unlink(missing_ok=True)
+
+
 def _result_health(value: dict) -> dict:
     status = value.get("status", "completed")
 
@@ -242,6 +285,9 @@ def _condition_satisfied(
     if condition == "input_ready":
         return get_input(deps, "ready") is True
 
+    if condition == "telegram_active":
+        return get_input(deps, "active_trigger") == "telegram"
+
     if condition.startswith("route_"):
         route = get_input(deps, "route")
 
@@ -285,10 +331,7 @@ def run_graph(
     workspace = Path(workspace).resolve()
     workspace.mkdir(parents=True, exist_ok=True)
 
-    if not workspace.name.isdecimal():
-        raise ValueError("Run workspace must end in a numeric run ID")
-
-    run_id = int(workspace.name)
+    run_id = int(workspace.name) if workspace.name.isdecimal() else None
 
     outputs: dict[str, dict] = {}
     summary: dict[str, dict] = {}
@@ -362,12 +405,15 @@ def run_graph(
                     f"Missing loop body output: {node_id}"
                 )
 
-            save_artifact(
-                run_id=run_id,
-                node_id=node_id,
-                node_type=node_type,
-                result=result,
-            )
+            if run_id is None:
+                _save_local_record(workspace, node_id, result, None)
+            else:
+                save_artifact(
+                    run_id=run_id,
+                    node_id=node_id,
+                    node_type=node_type,
+                    result=result,
+                )
 
             outputs[node_id] = result
 
@@ -480,9 +526,10 @@ def run_graph(
                 cached = True
 
         if result is None and allow_cache:
-            existing = load_record(
-                run_id=run_id,
-                node_id=node_id,
+            existing = (
+                _local_record(workspace, node_id)
+                if run_id is None
+                else load_record(run_id=run_id, node_id=node_id)
             )
 
             if existing is not None:
@@ -701,6 +748,8 @@ def run_graph(
                 result = candidate
 
             except Exception as exc:
+                if isinstance(exc, (ConversationPending, ConversationCancelled)):
+                    raise
                 last_error = exc
 
                 logger.exception(
@@ -759,13 +808,16 @@ def run_graph(
 
             raise RuntimeError(error) from last_error
 
-        save_artifact(
-            run_id=run_id,
-            node_id=node_id,
-            node_type=node_type,
-            result=result,
-            fingerprint=fingerprint,
-        )
+        if run_id is None:
+            _save_local_record(workspace, node_id, result, fingerprint)
+        else:
+            save_artifact(
+                run_id=run_id,
+                node_id=node_id,
+                node_type=node_type,
+                result=result,
+                fingerprint=fingerprint,
+            )
 
         outputs[node_id] = result
 

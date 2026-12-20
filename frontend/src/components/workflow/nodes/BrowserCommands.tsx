@@ -1,3 +1,4 @@
+import { lazy } from 'react'
 import { ListChecks } from 'lucide-react'
 
 import type {
@@ -9,13 +10,12 @@ import {
   useBrowserDev,
 } from '../editor/BrowserDevControls'
 
-import {
-  BrowserCommandsEditor,
-} from '../editor/browser-commands/BrowserCommandsEditor'
-
 import type {
   BrowserAction,
 } from '../editor/browser-commands/BrowserCommandsEditor'
+
+const BrowserCommandsEditor = lazy(() => import('../editor/browser-commands/BrowserCommandsEditor')
+  .then(module => ({ default: module.BrowserCommandsEditor })))
 
 function Parameters(props: WorkflowNodeParametersProps) {
 

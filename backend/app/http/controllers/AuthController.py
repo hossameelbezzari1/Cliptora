@@ -1,14 +1,24 @@
 """Class-based HTTP controller. Router is separate from business logic."""
 from __future__ import annotations
-from fastapi import APIRouter, Depends
-from app.services.AuthService import *
+from fastapi import APIRouter, BackgroundTasks, Cookie, Depends, Response
+from sqlalchemy.orm import Session
+
+from app.core.Database import get_db
+from app.core.Security import CSRF_COOKIE, SESSION_COOKIE, current_user, valid_csrf
+from app.http.requests.AuthRequest import ForgotIn, LoginIn, RegisterIn, ResetIn
+from app.http.resources.UserResource import UserOut
+from app.models import User
 from app.services.AuthService import AuthService
 
 class AuthController:
     def __init__(self):
         self.service = AuthService()
 
-    def csrf(self, response: Response):
+    def csrf(self, response: Response, cookie: str | None = Cookie(default=None, alias=CSRF_COOKIE)):
+        response.headers["Cache-Control"] = "no-store"
+        # Opening another form tab must not invalidate pending saves in this browser.
+        if cookie and valid_csrf(cookie):
+            return {"csrf_token": cookie}
         return self.service.csrf(response=response)
 
     def register(self, data: RegisterIn, response: Response, db: Session=Depends(get_db)):
@@ -23,8 +33,8 @@ class AuthController:
     def logout(self, response: Response, session: str | None=Cookie(default=None, alias=SESSION_COOKIE), db: Session=Depends(get_db)):
         return self.service.logout(response=response, session=session, db=db)
 
-    def forgot(self, data: ForgotIn, db: Session=Depends(get_db)):
-        return self.service.forgot(data=data, db=db)
+    def forgot(self, data: ForgotIn, tasks: BackgroundTasks, db: Session=Depends(get_db)):
+        return self.service.forgot(data=data, tasks=tasks, db=db)
 
     def reset(self, data: ResetIn, db: Session=Depends(get_db)):
         return self.service.reset(data=data, db=db)
