@@ -1,4 +1,4 @@
-import type { Scene,Track,Timeline,MediaAsset,Clip } from '../../types'
+import type { Scene,Track,Timeline,MediaAsset,Clip } from '../../types/index'
 import { uid } from '../../lib/api'
 export const DEFAULT_INSTRUCTIONS='Select only the most meaningful scenes from the timestamped transcript. Use transcript text and timestamps ONLY. Do not assume visual information. Return accurate, non-overlapping chronological moments.'
 export function buildPrompt(instructions:string,transcript:string){return `${instructions.trim()}

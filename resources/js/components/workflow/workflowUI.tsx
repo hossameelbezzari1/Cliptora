@@ -1,4 +1,4 @@
-import { GeminiBrandIcon } from './GeminiBrandIcon'
+import { GeminiBrandIcon } from './icons/GeminiBrandIcon'
 import { AudioLines, Captions, Film, GitBranch, Move3D, Scissors, Sparkles } from 'lucide-react'
 import type { WorkflowNode } from './workflowTypes'
 

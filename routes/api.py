@@ -290,6 +290,7 @@ def register(route: RouteRegistrar) -> None:
 
             workflows.post("/{project_id}/runs", WorkflowController.start_run).status_code(202).name("start_run")
             workflows.get("/{project_id}/runs", WorkflowController.runs).name("runs")
+            workflows.websocket("/{project_id}/ws", WorkflowController.websocket_runs).name("websocket_runs")
             workflows.get("/{project_id}/runs/{run_id}", WorkflowController.run_detail).name("run_detail")
             workflows.post("/{project_id}/runs/{run_id}/cancel", WorkflowController.cancel_run).name("cancel_run")
             workflows.post("/{project_id}/runs/{run_id}/retry", WorkflowController.retry_run).status_code(202).name(

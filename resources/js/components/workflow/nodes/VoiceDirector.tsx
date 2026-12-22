@@ -4,8 +4,8 @@ import { Activity, AudioWaveform, CheckCircle2, Copy, Download, Equal, Gauge, Mi
 import { api } from '../../../lib/api'
 import { CodeEditor } from '../../ui/CodeEditor'
 import type { WorkflowNodeOutputProps, WorkflowNodeParametersProps, WorkflowNodeUI } from '../nodeTypes'
-import type { StudioFlowNode } from '../WorkflowNodeCard'
-import { WorkflowQuickAddContext } from '../WorkflowNodeContexts'
+import type { StudioFlowNode } from '../canvas/WorkflowNodeCard'
+import { WorkflowQuickAddContext } from '../canvas/WorkflowNodeContexts'
 
 type ProviderValues = { rate: number; pitch: number; volume: number; pause_after_ms: number }
 type VoicePreset = ProviderValues & { id: string; name: string; emotion: string; enabled: boolean; built_in: boolean; provider_overrides: Record<string, ProviderValues> }

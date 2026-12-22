@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { liveWorkflowRun, selectRunHistory } from '../../resources/js/components/workflow/runHistory.ts'
+import { liveWorkflowRun, selectRunHistory } from '../../resources/js/components/workflow/runs/runHistory.ts'
 
 const active = { id: 3, workflow_id: 8, state: 'waiting_input' }
 const failed = { id: 2, workflow_id: 8, state: 'error' }

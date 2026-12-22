@@ -3,7 +3,7 @@ import { api } from '../../../lib/api'
 import { shapes } from '../../../lib/catalog'
 import type { VariableType } from '../../../lib/variables'
 import { useEditor } from '../../../stores/editorStore'
-import type { ClipProperties } from '../../../types'
+import type { ClipProperties } from '../../../types/index'
 
 export type LibraryItemKind = 'component' | 'group' | 'folder' | 'effect' | 'animation' | 'variable'
 export type LibraryItem = {

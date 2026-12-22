@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { AudioLines, Check, Clipboard, Film, Folder, Image as ImageIcon, Plus, Tag, X } from 'lucide-react'
-import type { MediaAsset } from '../../../types'
+import type { MediaAsset } from '../../../types/index'
 import type { MediaFolder } from './useMediaOrganization'
 import { formatDuration, mediaDate, mediaDimensions, mediaDuration, mediaFormat, mediaName, mediaSize, mediaSource } from './mediaLibraryUtils'
 

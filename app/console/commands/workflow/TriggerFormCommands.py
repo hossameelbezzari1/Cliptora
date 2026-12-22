@@ -22,6 +22,7 @@ from app.console.Command import (
 )
 from app.console.commands.workflow.NodeExecutionCommands import _load_json_or_file, _sanitize
 from app.models import WorkflowDefinition, WorkflowFormDraft, WorkflowRun
+from app.services.WorkflowFormOptions import validate_run_form
 from app.workflows.WorkflowFacade import ExecutionOptions, Workflow
 from app.workflows.nodes.FormTrigger import FORM_TYPE, validate_submission
 
@@ -283,8 +284,10 @@ class FormValidateCommand(Command):
         with ctx.db_session() as db:
             wf = Workflow.find(int(args["workflow_id"]), db=db, user=user)
             node = _find_form_node(wf)
-            fields = (node.get("settings") or {}).get("fields") or []
-        validated = validate_submission(fields, values)
+            fields = deepcopy((node.get("settings") or {}).get("fields") or [])
+            validated = validate_run_form(
+                fields, values, db, user.id, project_id=wf.definition.project_id
+            )
         return CommandResult(data={"valid": True, "values": validated}, message="Form submission is valid.")
 
 
@@ -302,13 +305,16 @@ class FormSubmitCommand(Command):
         values = _load_json_or_file(args["values"])
         with ctx.db_session() as db:
             wf = Workflow.find(int(args["workflow_id"]), db=db, user=user)
+            wf_id = wf.id
             node = _find_form_node(wf)
-            fields = (node.get("settings") or {}).get("fields") or []
-            validated = validate_submission(fields, values)
+            fields = deepcopy((node.get("settings") or {}).get("fields") or [])
+            validated = validate_run_form(
+                fields, values, db, user.id, project_id=wf.definition.project_id
+            )
             result = wf.run(options=ExecutionOptions(dry_run=ctx.flags.dry_run, inputs=validated))
         return CommandResult(
             data=_sanitize(result),
-            message=f"Submitted form for workflow #{wf.id}.",
+            message=f"Submitted form for workflow #{wf_id}.",
             dry_run=ctx.flags.dry_run,
         )
 

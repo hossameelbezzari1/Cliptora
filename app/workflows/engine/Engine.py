@@ -711,28 +711,32 @@ def run_graph(
                         )
                     }
 
-                with bind_for_node(execution_node):
-                    if node_type in CONTROLLERS:
-                        candidate, body_outputs = run_loop_controller(
-                            execution_node,
-                            ordered,
-                            outputs,
-                            source,
-                            workspace,
-                            cancelled,
-                            node_progress_callback,
-                        )
+                pinned_output = settings.get("__pinned_output")
+                if isinstance(pinned_output, dict):
+                    candidate = json.loads(json.dumps(pinned_output))
+                else:
+                    with bind_for_node(execution_node):
+                        if node_type in CONTROLLERS:
+                            candidate, body_outputs = run_loop_controller(
+                                execution_node,
+                                ordered,
+                                outputs,
+                                source,
+                                workspace,
+                                cancelled,
+                                node_progress_callback,
+                            )
 
-                        prepared_body_outputs.update(
-                            body_outputs
-                        )
-                    else:
-                        candidate = node_executor(node_type)(
-                            execution_node,
-                            deps,
-                            source,
-                            workspace,
-                        )
+                            prepared_body_outputs.update(
+                                body_outputs
+                            )
+                        else:
+                            candidate = node_executor(node_type)(
+                                execution_node,
+                                deps,
+                                source,
+                                workspace,
+                            )
 
                 if not isinstance(candidate, dict):
                     raise ValueError(

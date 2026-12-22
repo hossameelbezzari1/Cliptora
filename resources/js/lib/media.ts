@@ -1,4 +1,4 @@
-import type { MediaAsset } from '../types'
+import type { MediaAsset } from '../types/index'
 import { fileUrl } from './api'
 
 const cache = new Map<number, Promise<{ duration: number; measured: boolean }>>()

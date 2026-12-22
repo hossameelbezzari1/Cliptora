@@ -26,10 +26,7 @@ import type {
 import { shapeCategory } from '../library/ComponentThumbnail'
 import { shapes } from '../../../lib/catalog'
 
-import { AllComponentsTab } from '../library/AllComponentsTab'
-import { TextComponentsTab } from '../library/TextComponentsTab'
-import { ShapesComponentsTab } from '../library/ShapesComponentsTab'
-import { BlurComponentsTab } from '../library/BlurComponentsTab'
+import { ComponentCatalogSection } from '../library/ComponentCatalogSection'
 import { MyComponentsTab } from '../library/MyComponentsTab'
 
 import type {
@@ -267,26 +264,16 @@ export function ComponentsTab({
         "
       >
         {activeCategory === 'All' && (
-          <AllComponentsTab
-            library={builtinLibrary}
-            includeSaved={false}
-          />
+          <>
+            <ComponentCatalogSection category="Text" library={builtinLibrary}/>
+            <ComponentCatalogSection category="Shapes" library={builtinLibrary}/>
+            <ComponentCatalogSection category="Blur" library={builtinLibrary}/>
+          </>
         )}
 
-        {activeCategory === 'Text' && (
-          <TextComponentsTab
-            library={builtinLibrary}
-          />
-        )}
-
-        {activeCategory === 'Shapes' && (
-          <ShapesComponentsTab
-            library={builtinLibrary}
-          />
-        )}
-
-        {activeCategory === 'Blur' && (
-          <BlurComponentsTab
+        {(activeCategory === 'Text' || activeCategory === 'Shapes' || activeCategory === 'Blur') && (
+          <ComponentCatalogSection
+            category={activeCategory}
             library={builtinLibrary}
           />
         )}

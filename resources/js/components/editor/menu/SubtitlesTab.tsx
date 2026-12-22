@@ -22,7 +22,7 @@ import {
 import { fileUrl } from '../../../lib/api'
 import { useEditor } from '../../../stores/editorStore'
 
-import type { MediaAsset } from '../../../types'
+import type { MediaAsset } from '../../../types/index'
 
 import { Drawer } from '../../ui/Drawer'
 

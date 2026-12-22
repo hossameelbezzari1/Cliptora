@@ -13,7 +13,7 @@ import { api } from '../../lib/api'
 import { useEditor } from '../../stores/editorStore'
 import { effectiveTimelineEnd } from '../../lib/repeat'
 import { probeMediaDuration } from '../../lib/media'
-import type { Project, Timeline, MediaAsset } from '../../types'
+import type { Project, Timeline, MediaAsset } from '../../types/index'
 
 /**
  * This page keeps the existing editor state, hydration, autosave and playback.

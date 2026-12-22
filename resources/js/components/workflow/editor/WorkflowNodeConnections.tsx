@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { ArrowDownLeft, ArrowUpRight, ChevronDown, Link2, Plus, Search, X } from 'lucide-react'
 import type { WorkflowStudioState } from '../useWorkflowStudio'
 import type { WorkflowCatalogItem, WorkflowNode } from '../workflowTypes'
-import { WorkflowToolIcon } from '../WorkflowToolIcon'
+import { WorkflowToolIcon } from '../icons/WorkflowToolIcon'
 import { defaultRetryLimit, uid } from '../workflowUtils'
 
 type Side = 'input' | 'output'

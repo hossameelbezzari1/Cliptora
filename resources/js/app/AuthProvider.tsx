@@ -21,7 +21,7 @@ import {
 } from '../lib/api'
 import { useAppConfig } from '../lib/appConfig'
 import { usePage } from '../lib/inertia'
-import type { User } from '../types'
+import type { User } from '../types/index'
 
 type AuthProps = {
   auth?: {

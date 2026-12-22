@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import { Header } from '../components/common/Header'
 import { ResizableEditorWorkspace } from '../components/editor/workspace/ResizableEditorWorkspace'
-import type { Project } from '../types'
+import type { Project } from '../types/index'
 
 /**
  * Provide `panels` from EditorPage to enable draggable dividers between

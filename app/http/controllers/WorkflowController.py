@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from fastapi import Depends, HTTPException, Request, Response
+from fastapi import Depends, HTTPException, Request, Response, WebSocket
 
 from app.http.controllers.Controller import Controller
 from app.services.WorkflowService import (
@@ -511,3 +511,32 @@ class WorkflowController(Controller):
                 status_code=422,
                 detail=str(exc),
             ) from exc
+
+    async def websocket_runs(
+        self,
+        project_id: int,
+        websocket: WebSocket,
+    ):
+        from app.core.Database import SessionLocal
+        from app.core.Security import SESSION_COOKIE, user_from_session
+        from app.services.WorkflowRealtime import stream_project_runs
+        from app.services.WorkflowService import authorize
+
+        token = websocket.cookies.get(SESSION_COOKIE)
+        with SessionLocal() as db:
+            user = user_from_session(db, token)
+            if user is None:
+                await websocket.close(code=4401, reason="Unauthorized")
+                return
+            try:
+                authorize(db, project_id, user.id)
+            except HTTPException:
+                await websocket.close(code=4403, reason="Forbidden")
+                return
+            user_id = user.id
+
+        await stream_project_runs(
+            websocket,
+            user_id=user_id,
+            project_id=project_id,
+        )

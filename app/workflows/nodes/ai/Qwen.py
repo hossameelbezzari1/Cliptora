@@ -239,6 +239,9 @@ def _arabic_narration_required(settings: dict) -> bool:
         for key in ("prompt", "system_prompt")
     ).lower()
 
+    if '"highlights"' in prompt and '"narration"' not in prompt:
+        return False
+
     terms = (
         "narration",
         "voiceover",

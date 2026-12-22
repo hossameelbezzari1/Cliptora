@@ -6,7 +6,7 @@ import { Aperture, ArrowLeftToLine, ArrowRightToLine, Copy, Crop, FlipHorizontal
 import { useEditor, MIN_CLIP } from '../../../stores/editorStore'
 import { formatTime } from '../../../lib/api'
 import { ContextMenu, type ContextAction, type MenuState } from '../../ui/ContextMenu'
-import type { Clip, Project, Track } from '../../../types'
+import type { Clip, Project, Track } from '../../../types/index'
 import { AudioSource, PreviewObject } from './PreviewObject'
 import { clamp, getObjectTransform, resetTransform, round } from './previewGeometry'
 

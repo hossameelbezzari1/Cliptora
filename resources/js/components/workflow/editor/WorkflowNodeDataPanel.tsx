@@ -23,7 +23,7 @@ import {
 } from 'lucide-react'
 
 import { api, fileUrl } from '../../../lib/api'
-import { WorkflowToolIcon } from '../WorkflowToolIcon'
+import { WorkflowToolIcon } from '../icons/WorkflowToolIcon'
 import type { WorkflowStudioState } from '../useWorkflowStudio'
 import type { WorkflowRun } from '../workflowTypes'
 import { getNodeUI } from '../nodeRegistry'
@@ -34,8 +34,8 @@ import {
 } from './WorkflowNodeFields'
 import { WorkflowVariablesContext } from './WorkflowNodeInputTree'
 import NodeProgress from './NodeProgress'
-import { WorkflowAudioPreview } from '../WorkflowAudioPreview'
-import { WorkflowBrowserPreview } from '../WorkflowBrowserPreview'
+import { WorkflowAudioPreview } from '../preview/WorkflowAudioPreview'
+import { WorkflowBrowserPreview } from '../preview/WorkflowBrowserPreview'
 
 type JsonObject = Record<string, unknown>
 type DataView = 'schema' | 'table' | 'json'

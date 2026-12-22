@@ -1,4 +1,4 @@
-import type { MediaAsset, Project } from '../types'
+import type { MediaAsset, Project } from '../types/index'
 import type { HomeData, HomeRun, WorkflowSummary } from '../types/home'
 import type { WorkflowDefinition, WorkflowTemplate } from '../components/workflow/workflowTypes'
 

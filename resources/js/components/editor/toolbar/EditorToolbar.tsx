@@ -4,7 +4,7 @@ import {
   RotateCw, Save, Scaling, Scissors, Undo2, ChevronDown,
 } from 'lucide-react'
 import { useEditor, MIN_CLIP } from '../../../stores/editorStore'
-import type { Project } from '../../../types'
+import type { Project } from '../../../types/index'
 import type { PreviewTool } from '../preview/previewGeometry'
 import { ProjectConfigActions } from './ProjectConfigActions'
 

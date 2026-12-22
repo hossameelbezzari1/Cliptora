@@ -25,7 +25,7 @@ import {
   fieldError,
 } from './form/formTypes'
 
-import { FormSubmissionDialog } from '../FormSubmissionDialog'
+import { FormSubmissionDialog } from '../runs/FormSubmissionDialog'
 import type { WorkflowStudioState } from '../useWorkflowStudio'
 import { getNodeUI } from '../nodeRegistry'
 import { WorkflowSchemaParameters } from './WorkflowSchemaParameters'

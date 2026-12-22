@@ -24,7 +24,7 @@ import { useAuth } from '../../app/AuthProvider'
 import { Logo } from './Logo'
 import { ThemeToggle } from './ThemeToggle'
 
-import type { Project } from '../../types'
+import type { Project } from '../../types/index'
 
 // ==================================================
 // Types

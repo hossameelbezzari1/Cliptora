@@ -3,8 +3,7 @@ import type { Tab } from '../sidebar/ToolRail'
 
 import { ComponentsTab } from '../menu/ComponentsTab'
 import { VariablesTab } from '../menu/VariablesTab'
-import { EffectsTab } from '../menu/EffectsTab'
-import { AnimationsTab } from '../menu/AnimationsTab'
+import { PresetCatalogTab } from '../menu/PresetCatalogTab'
 import { TransitionsTab } from '../menu/TransitionsTab'
 
 import {
@@ -108,11 +107,11 @@ export function SmartLibrary({
       )}
 
       {active === 'effects' && (
-        <EffectsTab library={library}/>
+        <PresetCatalogTab library={library} tab="effects"/>
       )}
 
       {active === 'animations' && (
-        <AnimationsTab library={library}/>
+        <PresetCatalogTab library={library} tab="animations"/>
       )}
 
       {active === 'transitions' && (

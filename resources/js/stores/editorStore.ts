@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import type { Track, Clip, ClipProperties, MediaAsset, Timeline } from '../types'
+import type { Track, Clip, ClipProperties, MediaAsset, Timeline } from '../types/index'
 import { uid } from '../lib/api'
 import type { PreviewTool } from '../components/editor/preview/previewGeometry'
 

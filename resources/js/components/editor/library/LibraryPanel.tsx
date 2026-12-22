@@ -21,7 +21,7 @@ import {
   type Tab,
 } from '../sidebar/ToolRail'
 
-import type { MediaAsset } from '../../../types'
+import type { MediaAsset } from '../../../types/index'
 
 export function LibraryPanel({
   active,

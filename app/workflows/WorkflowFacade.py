@@ -168,6 +168,11 @@ class Workflow:
                     cfg["cli_inputs"] = opts.inputs
                     if node.get("type") == "core.form_trigger":
                         cfg["submitted_values"] = opts.inputs
+                        cfg["__cliptora_form_submission"] = {"values": opts.inputs}
+                        for field in cfg.get("fields") or []:
+                            if isinstance(field, dict) and field.get("type") == "select" and field.get("option_source"):
+                                selected = opts.inputs.get(field.get("name"))
+                                field["options"] = [selected] if selected is not None else []
                     node["settings"] = cfg
 
         if opts.dry_run:

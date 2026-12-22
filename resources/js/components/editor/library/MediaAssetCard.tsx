@@ -1,6 +1,6 @@
 import type { DragEvent } from 'react'
 import { AudioLines, Film, Image as ImageIcon, Plus } from 'lucide-react'
-import type { MediaAsset } from '../../../types'
+import type { MediaAsset } from '../../../types/index'
 import { formatDuration, mediaDimensions, mediaDuration, mediaName, mediaSize, mediaSource } from './mediaLibraryUtils'
 
 type Props = {

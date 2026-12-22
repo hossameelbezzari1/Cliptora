@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { summarizeHome } from '../lib/homeData'
 import { api } from '../lib/api'
-import type { MediaAsset, Project } from '../types'
+import type { MediaAsset, Project } from '../types/index'
 import type { WorkflowDefinition, WorkflowRun, WorkflowTemplate } from '../components/workflow/workflowTypes'
 import type { HomeData, HomeRun, ProjectDraft, WorkflowDraft, WorkflowSummary } from '../types/home'
 

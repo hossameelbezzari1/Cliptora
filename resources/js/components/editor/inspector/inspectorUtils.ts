@@ -14,7 +14,7 @@ import {
   WandSparkles,
 } from 'lucide-react'
 
-import type { Clip } from '../../../types'
+import type { Clip } from '../../../types/index'
 import type { Kind, Tab } from './inspectorTypes'
 
 export const clamp = (

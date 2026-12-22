@@ -12,7 +12,7 @@ import {
 
 import type {
   ClipProperties,
-} from '../../../../types'
+} from '../../../../types/index'
 
 import {
   ClipCommandsSection,

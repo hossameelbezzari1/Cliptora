@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react'
-import type { Project } from '../../../types'
+import type { Project } from '../../../types/index'
 import type { ProjectDraft, WorkflowSummary } from '../../../types/home'
 import { Modal } from '../../ui/Modal'
 import { Alert, Field, SelectField } from '../../ui/Field'

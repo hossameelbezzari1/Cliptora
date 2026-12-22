@@ -3,7 +3,7 @@ import { Eye, EyeOff, Lock, Unlock, Volume2, VolumeX, Plus, Trash2, Music2, Type
 import { useEditor, canPlace, snapTime, MAX_LAYERS, MIN_CLIP, MAX_TIME, type DragItem } from '../../../stores/editorStore'
 import { api, formatTime } from '../../../lib/api'
 import { probeMediaDuration } from '../../../lib/media'
-import type { Track, Clip, Timeline } from '../../../types'
+import type { Track, Clip, Timeline } from '../../../types/index'
 import { ContextMenu, type MenuState, type ContextAction } from '../../ui/ContextMenu'
 import { effectiveTimelineEnd, repeatOccurrences, type Timing } from '../../../lib/repeat'
 

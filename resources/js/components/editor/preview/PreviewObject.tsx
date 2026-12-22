@@ -13,7 +13,7 @@ import {
   type PreviewTool,
   type ResizeHandle,
 } from './previewGeometry'
-import type { Clip, ClipProperties } from '../../../types'
+import type { Clip, ClipProperties } from '../../../types/index'
 
 type Props = {
   clip: Clip

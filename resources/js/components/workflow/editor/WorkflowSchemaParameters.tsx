@@ -23,9 +23,9 @@ import {
 } from 'lucide-react'
 import { api } from '../../../lib/api'
 import { mediaName } from '../../editor/library/mediaLibraryUtils'
-import { InspectVideoSourceParameters } from '../InspectVideoPanels'
-import { modelsForGeminiAction } from '../geminiModels'
-import { modelsForOpenAIAction } from '../openAIModels'
+import { InspectVideoSourceParameters } from '../panels/InspectVideoPanels'
+import { modelsForGeminiAction } from '../icons/geminiModels'
+import { modelsForOpenAIAction } from '../icons/openAIModels'
 import type { WorkflowNodeParametersProps } from '../nodeTypes'
 import {
   DynamicField,

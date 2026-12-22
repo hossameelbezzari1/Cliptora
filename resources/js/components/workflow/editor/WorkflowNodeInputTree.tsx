@@ -6,7 +6,7 @@ import {
 import { api } from '../../../lib/api'
 import type { WorkflowStudioState } from '../useWorkflowStudio'
 import type { WorkflowNode } from '../workflowTypes'
-import { WorkflowToolIcon } from '../WorkflowToolIcon'
+import { WorkflowToolIcon } from '../icons/WorkflowToolIcon'
 import { getObject } from './WorkflowNodeFields'
 
 export function upstreamOf(selected: WorkflowNode | null, nodes: WorkflowNode[]): WorkflowNode[] {

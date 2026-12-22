@@ -4,15 +4,15 @@ import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../app/AuthProvider'
 import { useAppConfig } from '../lib/appConfig'
 import { formDraftPath } from '../components/workflow/editor/form/formDraft'
-import { WorkflowTopbar } from '../components/workflow/WorkflowTopbar'
-import { ToolLibrary } from '../components/workflow/ToolLibrary'
+import { WorkflowTopbar } from '../components/workflow/panels/WorkflowTopbar'
+import { ToolLibrary } from '../components/workflow/panels/ToolLibrary'
 import type { WorkflowStudioState } from '../components/workflow/useWorkflowStudio'
 import { Toast, ToastViewport, type ToastVariant } from '../components/ui/Toast'
 
-const WorkflowCanvas = lazy(() => import('../components/workflow/WorkflowCanvas').then(module => ({ default: module.WorkflowCanvas })))
-const WorkflowRuns = lazy(() => import('../components/workflow/WorkflowRuns').then(module => ({ default: module.WorkflowRuns })))
-const WorkflowNodeEditor = lazy(() => import('../components/workflow/WorkflowNodeEditor').then(module => ({ default: module.WorkflowNodeEditor })))
-const FormSubmissionDialog = lazy(() => import('../components/workflow/FormSubmissionDialog').then(module => ({ default: module.FormSubmissionDialog })))
+const WorkflowCanvas = lazy(() => import('../components/workflow/canvas/WorkflowCanvas').then(module => ({ default: module.WorkflowCanvas })))
+const WorkflowRuns = lazy(() => import('../components/workflow/runs/WorkflowRuns').then(module => ({ default: module.WorkflowRuns })))
+const WorkflowNodeEditor = lazy(() => import('../components/workflow/panels/WorkflowNodeEditor').then(module => ({ default: module.WorkflowNodeEditor })))
+const FormSubmissionDialog = lazy(() => import('../components/workflow/runs/FormSubmissionDialog').then(module => ({ default: module.FormSubmissionDialog })))
 
 function LoadingPanel() {
   return (

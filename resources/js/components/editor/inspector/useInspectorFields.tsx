@@ -1,5 +1,5 @@
 import { useEditor } from '../../../stores/editorStore'
-import type { ClipProperties } from '../../../types'
+import type { ClipProperties } from '../../../types/index'
 
 import type {
   InspectorTabProps,

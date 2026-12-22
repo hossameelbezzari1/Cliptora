@@ -34,10 +34,9 @@ import { TransformTab } from './tabs/TransformTab'
 import { MediaTab } from './tabs/MediaTab'
 import { AudioTab } from './tabs/AudioTab'
 import { AppearanceTab } from './tabs/AppearanceTab'
-import { EffectsTab } from './tabs/EffectsTab'
-import { AnimationsTab } from './tabs/AnimationsTab'
+import { PresetStackTab } from './tabs/PresetStackTab'
 import { RepeatTab } from './tabs/RepeatTab'
-import { CommandsTab } from './tabs/CommandsTab'
+import { ClipCommandsSection } from './ClipCommandsSection'
 
 // ==================================================
 // Tab renderer
@@ -65,16 +64,16 @@ function renderTab(
       return <AppearanceTab {...props}/>
 
     case 'effects':
-      return <EffectsTab {...props}/>
+      return <PresetStackTab {...props} isEffect={true}/>
 
     case 'animations':
-      return <AnimationsTab {...props}/>
+      return <PresetStackTab {...props} isEffect={false}/>
 
     case 'repeat':
       return <RepeatTab {...props}/>
 
     case 'commands':
-      return <CommandsTab {...props}/>
+      return <ClipCommandsSection clipId={props.clip.client_id}/>
 
     default:
       return null

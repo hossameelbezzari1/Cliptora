@@ -4,7 +4,7 @@ import {
   Gauge, Info, SlidersHorizontal, Volume2, WandSparkles,
 } from 'lucide-react'
 import type { WorkflowNodeParametersProps, WorkflowNodeUI } from '../nodeTypes'
-import { InspectVideoSourceParameters } from '../InspectVideoPanels'
+import { InspectVideoSourceParameters } from '../panels/InspectVideoPanels'
 import { mediaName } from '../../editor/library/mediaLibraryUtils'
 
 const inputClass = 'min-h-10 w-full rounded-lg border border-[#dedee3] dark:border-[#374151] bg-white dark:bg-cl-dark-panel px-3 py-2.5 text-[13px] text-[#292929] dark:text-[#f3f4f6] outline-none focus:border-violet-500 focus:ring-2 focus:ring-violet-100 dark:focus:ring-violet-900/70'

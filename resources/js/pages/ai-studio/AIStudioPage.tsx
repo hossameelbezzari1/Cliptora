@@ -6,7 +6,7 @@ import { Alert,Field,TextField } from '../../components/ui/Field'
 import { Button } from '../../components/ui/Button'
 import { api } from '../../lib/api'
 import { buildPrompt,parseScenes,applyScenes,DEFAULT_INSTRUCTIONS } from '../../components/ai-scripts/PlanTools'
-import type { AIScript,MediaAsset,Project,Scene,Timeline } from '../../types'
+import type { AIScript,MediaAsset,Project,Scene,Timeline } from '../../types/index'
 export function AIStudioPage(){const {id}=useParams();const navigate=useNavigate();const [project,setProject]=useState<Project|null>(null);const [scripts,setScripts]=useState<AIScript[]>([]);const [media,setMedia]=useState<MediaAsset[]>([]);const [selected,setSelected]=useState<number|null>(null);const [name,setName]=useState('Film highlight summary');const [instructions,setInstructions]=useState(DEFAULT_INSTRUCTIONS);const [transcript,setTranscript]=useState('');const [plan,setPlan]=useState('');const [videoId,setVideoId]=useState<number>(0);const [scenes,setScenes]=useState<Scene[]>([]);const [error,setError]=useState<unknown>(null);const [info,setInfo]=useState('');const [busy,setBusy]=useState(false)
  const load=useCallback(async()=>{try{const [p,s,m]=await Promise.all([api<Project>(`/projects/${id}`),api<AIScript[]>(`/projects/${id}/ai-scripts`),api<MediaAsset[]>(`/projects/${id}/media`)]);setProject(p);setScripts(s);setMedia(m);setVideoId(v=>v||m.find(x=>x.kind==='video')?.id||0)}catch(err){setError(err)}},[id])
  useEffect(()=>{void load()},[load])

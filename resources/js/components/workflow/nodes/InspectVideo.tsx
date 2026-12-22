@@ -1,7 +1,7 @@
 import { useRef } from 'react'
 import { ScanSearch } from 'lucide-react'
 import type { WorkflowNodeParametersProps, WorkflowNodeUI } from '../nodeTypes'
-import { InspectVideoInput, InspectVideoOutput, InspectVideoParameters, InspectVideoSourceParameters } from '../InspectVideoPanels'
+import { InspectVideoInput, InspectVideoOutput, InspectVideoParameters, InspectVideoSourceParameters } from '../panels/InspectVideoPanels'
 import { mediaName } from '../../editor/library/mediaLibraryUtils'
 
 function Parameters({ node, onChange, studio }: WorkflowNodeParametersProps) {

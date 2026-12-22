@@ -1,7 +1,7 @@
 import type {
   Clip,
   ClipProperties,
-} from '../../../types'
+} from '../../../types/index'
 
 export type PreviewTool =
   | 'select'

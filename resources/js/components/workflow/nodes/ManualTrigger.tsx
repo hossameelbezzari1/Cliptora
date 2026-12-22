@@ -1,8 +1,8 @@
 import { useContext } from 'react'
 import { Check, FlaskConical, LoaderCircle, LockKeyhole, Plus } from 'lucide-react'
 import { Handle, Position, type NodeProps } from '@xyflow/react'
-import type { StudioFlowNode } from '../WorkflowNodeCard'
-import { WorkflowQuickAddContext, WorkflowManualTriggerExecuteContext } from '../WorkflowNodeContexts'
+import type { StudioFlowNode } from '../canvas/WorkflowNodeCard'
+import { WorkflowQuickAddContext, WorkflowManualTriggerExecuteContext } from '../canvas/WorkflowNodeContexts'
 import type { WorkflowNodeParametersProps, WorkflowNodeUI } from '../nodeTypes'
 
 function StatusIcon({ status }: { status: StudioFlowNode['data']['status'] }) {

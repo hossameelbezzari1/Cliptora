@@ -11,7 +11,7 @@ import {
 } from 'lucide-react'
 
 import { useEditor } from '../../../stores/editorStore'
-import type { Project } from '../../../types'
+import type { Project } from '../../../types/index'
 
 import { Drawer } from '../../ui/Drawer'
 import { CodeEditor } from '../../ui/CodeEditor'

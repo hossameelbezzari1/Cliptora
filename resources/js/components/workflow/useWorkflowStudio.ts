@@ -11,8 +11,9 @@ import type {
   WorkflowCatalogItem, WorkflowDefinition, WorkflowNode, WorkflowRun,
   WorkflowEditHistory, WorkflowSource, WorkflowTemplate, WorkflowVersion,
 } from './workflowTypes'
-import type { StudioFlowNode } from './WorkflowNodeCard'
-import { liveWorkflowRun } from './runHistory'
+import type { StudioFlowNode } from './canvas/WorkflowNodeCard'
+import { liveWorkflowRun } from './runs/runHistory'
+import { useWorkflowRealtime } from './useWorkflowRealtime'
 import { clone, defaultRetryLimit, errorMessage, preferredNode, uid } from './workflowUtils'
 import type { DteSchema } from './types/dteContracts'
 import { previewTypedLink } from './types/workflowConnectionTypes'
@@ -1152,13 +1153,7 @@ export function useWorkflowStudio({
     }
   }, [reload])
 
-  const refreshRuns = useCallback(async (signal?: AbortSignal) => {
-    const rows = await api<WorkflowRun[]>(
-      `/workflows/${projectId}/runs`,
-      { signal },
-    )
-    if (signal?.aborted) return
-
+  const applyRunsSnapshot = useCallback((rows: WorkflowRun[]) => {
     const workflowId = activeIdRef.current
     const persistedId =
       workflowId !== null
@@ -1212,12 +1207,89 @@ export function useWorkflowStudio({
     }
   }, [projectId])
 
+  const applyRealtimeRunUpdate = useCallback((next: WorkflowRun, isNew: boolean) => {
+    setRuns(previous =>
+      [
+        next,
+        ...previous.filter(item => item.id !== next.id),
+      ]
+        .sort((left, right) => right.id - left.id)
+        .slice(0, 40),
+    )
+
+    const workflowId = activeIdRef.current
+    const current = runRef.current
+    const isActiveState = ['queued', 'running', 'waiting_input', 'cancelling'].includes(next.state)
+    const matchesWorkflow = workflowId !== null && workflowIdOfRun(next) === workflowId
+
+    const shouldFollow = Boolean(
+      matchesWorkflow &&
+      isActiveState &&
+      next.id !== current?.id &&
+      (
+        !current ||
+        workflowIdOfRun(current) !== workflowId ||
+        !['queued', 'running', 'waiting_input', 'cancelling'].includes(current.state) ||
+        next.id > current.id
+      ),
+    )
+
+    if (shouldFollow) {
+      runRef.current = next
+      setStepDisplayBaseline(null)
+      setRun(next)
+      setMessage(`Live workflow run #${next.id} ${isNew ? 'started' : 'detected'}.`)
+      setError(null)
+      return
+    }
+
+    if (current && current.id === next.id) {
+      const wasActive = ['queued', 'running', 'waiting_input', 'cancelling'].includes(current.state)
+      runRef.current = next
+      setRun(next)
+
+      if (wasActive && ['completed', 'failed', 'cancelled'].includes(next.state)) {
+        if (next.state === 'failed') {
+          setMessage('')
+          setError(
+            next.error?.trim()
+              ? `Run failed: ${next.error}`
+              : 'Run failed without a technical error message.',
+          )
+        } else {
+          setMessage(
+            next.state === 'completed'
+              ? 'Workflow finished. Inspect node artifacts before applying edits.'
+              : 'Run cancelled',
+          )
+        }
+      }
+    }
+  }, [])
+
+  const realtimeState = useWorkflowRealtime({
+    projectId,
+    enabled: pollingEnabled,
+    onSnapshot: applyRunsSnapshot,
+    onRunUpdate: applyRealtimeRunUpdate,
+  })
+
+  const refreshRuns = useCallback(async (signal?: AbortSignal) => {
+    const rows = await api<WorkflowRun[]>(
+      `/workflows/${projectId}/runs`,
+      { signal },
+    )
+    if (signal?.aborted) return
+    applyRunsSnapshot(rows)
+  }, [projectId, applyRunsSnapshot])
+
   useEffect(() => {
     runRef.current = run
   }, [run])
 
   useEffect(() => {
-    if (!pollingEnabled) return
+    // Fallback HTTP polling only when WebSocket is not connected.
+    if (!pollingEnabled || realtimeState === 'connected') return
     const controller = new AbortController()
     let pending = false
     const timer = window.setInterval(async () => {
@@ -1236,7 +1308,7 @@ export function useWorkflowStudio({
       controller.abort()
       window.clearInterval(timer)
     }
-  }, [refreshRuns, pollingEnabled])
+  }, [refreshRuns, pollingEnabled, realtimeState])
 
   const getRunDetails = useCallback(
     (id: number) =>
@@ -1289,7 +1361,7 @@ export function useWorkflowStudio({
 
   useEffect(() => {
     if (
-      !pollingEnabled || !run ||
+      !pollingEnabled || realtimeState === 'connected' || !run ||
       !['queued', 'running', 'waiting_input', 'cancelling'].includes(run.state)
     ) {
       return
@@ -1345,7 +1417,7 @@ export function useWorkflowStudio({
       live = false
       window.clearInterval(timer)
     }
-  }, [run?.id, run?.state, projectId, pollingEnabled])
+  }, [run?.id, run?.state, projectId, pollingEnabled, realtimeState])
 
   const groups = useMemo(
     () => [...new Set(catalog.map(item => item.group))],
@@ -3057,6 +3129,7 @@ export function useWorkflowStudio({
     restoreVersion,
     deleteDefinition,
     refreshRuns,
+    realtimeState,
     getRunDetails,
     previewMedia,
     completedNodes,

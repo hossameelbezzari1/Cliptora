@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import type { LucideIcon } from 'lucide-react'
-import type { Clip } from '../../../types'
+import type { Clip } from '../../../types/index'
 import type { useEditor } from '../../../stores/editorStore'
 
 export type TabKey =

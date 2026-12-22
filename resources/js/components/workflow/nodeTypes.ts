@@ -1,6 +1,6 @@
 import type { ComponentType } from 'react'
 import type { NodeProps } from '@xyflow/react'
-import type { StudioFlowNode } from './WorkflowNodeCard'
+import type { StudioFlowNode } from './canvas/WorkflowNodeCard'
 import type { WorkflowCatalogItem, WorkflowNode, WorkflowSource } from './workflowTypes'
 import type { WorkflowStudioState } from './useWorkflowStudio'
 

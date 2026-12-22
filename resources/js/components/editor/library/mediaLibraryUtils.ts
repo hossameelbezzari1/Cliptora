@@ -1,5 +1,5 @@
 import { fileUrl } from '../../../lib/api'
-import type { MediaAsset } from '../../../types'
+import type { MediaAsset } from '../../../types/index'
 
 const raw = (media: MediaAsset): Record<string, unknown> => media as unknown as Record<string, unknown>
 

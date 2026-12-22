@@ -38,7 +38,7 @@ import type {
   SearchFilterOption,
 } from '../../ui/SearchFilter'
 
-import type { MediaAsset } from '../../../types'
+import type { MediaAsset } from '../../../types/index'
 
 import { useEditor } from '../../../stores/editorStore'
 

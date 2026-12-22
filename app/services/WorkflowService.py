@@ -62,6 +62,7 @@ from app.workflows.engine.Engine import run_graph
 from app.workflows.storage.Reuse import STEP_TARGET_KEY, collect_reusable_outputs
 from app.workflows.utils.Credentials import execution_owner
 from app.workflows.runtime.browser.BrowserDevSession import browser_dev_sessions
+from app.services.WorkflowRealtime import workflow_realtime
 
 _schema_lock = Lock()
 
@@ -383,6 +384,7 @@ def process_run(run_id: int) -> None:
             return
         row.state = "running"
         session.commit()
+        workflow_realtime.notify(row.project_id, row.id)
         source = None
         if row.source_id is not None:
             item = owner(session, WorkflowSource, row.source_id, row.user_id, row.project_id)
@@ -420,6 +422,7 @@ def process_run(run_id: int) -> None:
             row.current_node = current
             row.results_json = json.dumps(results, ensure_ascii=False)
             session.commit()
+            workflow_realtime.notify(row.project_id, row.id)
 
         def cancelled() -> bool:
             session.refresh(row)
@@ -440,6 +443,7 @@ def process_run(run_id: int) -> None:
                 row.state = "waiting_input"
                 row.error = None
                 session.commit()
+                workflow_realtime.notify(row.project_id, row.id)
             return
         except ConversationCancelled:
             session.rollback()
@@ -449,6 +453,7 @@ def process_run(run_id: int) -> None:
                 row.error = None
                 row.finished_at = now()
                 session.commit()
+                workflow_realtime.notify(row.project_id, row.id)
             return
         session.refresh(row)
         row.state = output["status"]
@@ -456,6 +461,7 @@ def process_run(run_id: int) -> None:
         row.results_json = json.dumps(output["nodes"], ensure_ascii=False)
         row.finished_at = now()
         session.commit()
+        workflow_realtime.notify(row.project_id, row.id)
 
         try:
             register_run_media(
@@ -479,6 +485,7 @@ def process_run(run_id: int) -> None:
             row.error = str(exc)[:1500]
             row.finished_at = now()
             session.commit()
+            workflow_realtime.notify(row.project_id, row.id)
     finally:
         session.close()
 
@@ -1606,6 +1613,7 @@ class WorkflowService:
         db.add(row)
         db.commit()
         db.refresh(row)
+        workflow_realtime.notify(row.project_id, row.id)
         enqueue_run(row, background, db)
         return view_run(row)
 
@@ -1625,9 +1633,11 @@ class WorkflowService:
             row.state = "cancelled"
             row.finished_at = now()
             db.commit()
+            workflow_realtime.notify(row.project_id, row.id)
         elif row.state == "running":
             row.state = "cancelling"
             db.commit()
+            workflow_realtime.notify(row.project_id, row.id)
         return view_run(row)
 
     def retry_run(self, project_id: int, run_id: int, background: BackgroundTasks, db: Session = Depends(wf_db), user: User = Depends(current_user)):

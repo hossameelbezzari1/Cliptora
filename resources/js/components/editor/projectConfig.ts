@@ -1,4 +1,4 @@
-import type { Project, Track } from '../../types'
+import type { Project, Track } from '../../types/index'
 
 export const PROJECT_CONFIG_SCHEMA = 'cliptora.project-editor-config.v1'
 

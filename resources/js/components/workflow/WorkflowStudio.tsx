@@ -1,7 +1,7 @@
 
 import { useMemo } from 'react'
 import { WorkflowLayout } from '../../layouts/WorkflowLayout'
-import { NodeIconCatalogProvider } from './NodeIcon'
+import { NodeIconCatalogProvider } from './icons/NodeIcon'
 import {
   useWorkflowStudio,
   type WorkflowStudioProps,

@@ -1,6 +1,6 @@
 import { Globe2 } from 'lucide-react'
 
-import { BrowserProviderCard } from '../BrowserProviderCard'
+import { BrowserProviderCard } from '../canvas/BrowserProviderCard'
 import { WorkflowSchemaParameters } from '../editor/LazyWorkflowSchemaParameters'
 import type { WorkflowNodeParametersProps, WorkflowNodeUI } from '../nodeTypes'
 

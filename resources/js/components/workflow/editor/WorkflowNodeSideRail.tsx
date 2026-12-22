@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Plus } from 'lucide-react'
 import type { WorkflowStudioState } from '../useWorkflowStudio'
 import type { WorkflowCatalogItem, WorkflowNode } from '../workflowTypes'
-import { WorkflowToolIcon } from '../WorkflowToolIcon'
+import { WorkflowToolIcon } from '../icons/WorkflowToolIcon'
 import { WorkflowNodeConnections } from './WorkflowNodeConnections'
 
 type Side = 'input' | 'output'

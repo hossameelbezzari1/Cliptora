@@ -6,7 +6,7 @@ import type { WorkflowDefinition } from '../../components/workflow/workflowTypes
 import { api } from '../../lib/api'
 import { useAppConfig } from '../../lib/appConfig'
 import { useEditor } from '../../stores/editorStore'
-import type { Clip, Project, Timeline } from '../../types'
+import type { Clip, Project, Timeline } from '../../types/index'
 
 const errorMessage = (reason: unknown) => reason instanceof Error ? reason.message : String(reason)
 

@@ -2,7 +2,7 @@ import { useMemo } from 'react'
 import { Link2, Repeat2, RotateCcw } from 'lucide-react'
 import { repeatOccurrences, type RepeatRules } from '../../../lib/repeat'
 import { useEditor, MAX_TIME } from '../../../stores/editorStore'
-import type { Clip, Track } from '../../../types'
+import type { Clip, Track } from '../../../types/index'
 import { formatTime } from '../../../lib/api'
 
 const input = 'w-full min-w-0 rounded-lg border border-white dark:border-cl-dark-line/10 bg-[#f8fafc] dark:bg-[#272a2e] px-2.5 py-2 text-xs text-gray-900 dark:text-white focus:border-[#aa77f4]'

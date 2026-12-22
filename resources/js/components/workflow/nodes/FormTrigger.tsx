@@ -1,135 +1,691 @@
-import { useContext } from 'react'
-import { Check, Clock3, LoaderCircle, LockKeyhole, Plus, Zap } from 'lucide-react'
-import { Handle, Position, type NodeProps } from '@xyflow/react'
+import { useContext, useId } from 'react'
+import {
+  Check,
+  Clock3,
+  LoaderCircle,
+  LockKeyhole,
+  Plus,
+  Zap,
+} from 'lucide-react'
 
-import type { StudioFlowNode } from '../WorkflowNodeCard'
-import { WorkflowQuickAddContext } from '../WorkflowNodeContexts'
+import {
+  Handle,
+  Position,
+  type NodeProps,
+} from '@xyflow/react'
+
+import type { StudioFlowNode } from '../canvas/WorkflowNodeCard'
+import { WorkflowQuickAddContext } from '../canvas/WorkflowNodeContexts'
 import type { WorkflowNodeUI } from '../nodeTypes'
 
 function statusIcon(status: StudioFlowNode['data']['status']) {
-  if (status === 'done') return <Check size={13} strokeWidth={3} />
-  if (status === 'running') return <LoaderCircle size={13} strokeWidth={2.5} className="animate-spin" />
-  if (status === 'failed') return <span className="text-[15px] font-bold leading-none">×</span>
+  if (status === 'done') {
+    return <Check size={13} strokeWidth={3} />
+  }
+
+  if (status === 'running') {
+    return (
+      <LoaderCircle
+        size={13}
+        strokeWidth={2.5}
+        className="animate-spin"
+      />
+    )
+  }
+
+  if (status === 'failed') {
+    return (
+      <span className="text-[15px] font-bold leading-none">
+        ×
+      </span>
+    )
+  }
+
   return <Clock3 size={12} strokeWidth={2.4} />
 }
 
 function fieldCount(data: StudioFlowNode['data']) {
-  const settings = data.settings as Record<string, unknown> | undefined
-  const fields = settings?.fields
-  return Array.isArray(fields) ? fields.length : 3
+  const settings = data.settings as
+    | Record<string, unknown>
+    | undefined
+
+  return Array.isArray(settings?.fields)
+    ? settings.fields.length
+    : 3
 }
 
 function executionLabel(data: StudioFlowNode['data']) {
-  const settings = data.settings as Record<string, unknown> | undefined
+  const settings = data.settings as
+    | Record<string, unknown>
+    | undefined
+
   const mode = settings?.execution_mode
+
   if (typeof mode === 'string' && mode.trim()) {
-    return mode.trim().replace(/_/g, ' ').replace(/\b\w/g, value => value.toUpperCase())
+    return mode
+      .trim()
+      .replace(/_/g, ' ')
+      .replace(/\b\w/g, value => value.toUpperCase())
   }
+
   return 'On submission'
 }
 
-function FormPaper({ data, selected }: Pick<NodeProps<StudioFlowNode>, 'data' | 'selected'>) {
-  const stateClass = data.status === 'done'
-    ? 'border-emerald-400 ring-emerald-200/60 dark:border-emerald-400 dark:ring-emerald-900/40'
-    : data.status === 'failed'
-      ? 'border-red-400 ring-red-200/60 dark:border-red-400 dark:ring-red-900/40'
-      : data.status === 'waiting'
-        ? 'border-amber-400 ring-amber-200/50 dark:border-amber-400 dark:ring-amber-900/40'
+function statusLabel(status: StudioFlowNode['data']['status']) {
+  switch (status) {
+    case 'done':
+      return 'Completed'
+
+    case 'running':
+      return 'Running'
+
+    case 'waiting':
+      return 'Waiting for submission'
+
+    case 'failed':
+      return 'Failed'
+
+    default:
+      return 'Ready'
+  }
+}
+
+function statusColor(status: StudioFlowNode['data']['status']) {
+  switch (status) {
+    case 'done':
+      return 'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-400'
+
+    case 'running':
+      return 'border-violet-200 bg-violet-50 text-violet-700 dark:border-violet-800 dark:bg-violet-950/40 dark:text-violet-400'
+
+    case 'failed':
+      return 'border-red-200 bg-red-50 text-red-700 dark:border-red-800 dark:bg-red-950/40 dark:text-red-400'
+
+    case 'waiting':
+      return 'border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-400'
+
+    default:
+      return 'border-neutral-200 bg-neutral-50 text-neutral-600 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-300'
+  }
+}
+
+function FormPaper({
+  data,
+  selected,
+}: Pick<NodeProps<StudioFlowNode>, 'data' | 'selected'>) {
+
+  // Unique SVG IDs for every node.
+  const id = `form-${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`
+
+  const outline = selected
+    ? '#8b5cf6'
+    : data.status === 'done'
+      ? '#10b981'
+      : data.status === 'failed'
+        ? '#ef4444'
         : data.status === 'running'
-          ? 'border-violet-400 ring-violet-200/50 dark:border-violet-400 dark:ring-violet-900/40 motion-safe:animate-[form-trigger-pulse_2.2s_ease-in-out_infinite]'
-          : 'border-[#e7d9bd] dark:border-[#6b5b45]'
+          ? '#8b5cf6'
+          : data.status === 'waiting'
+            ? '#f59e0b'
+            : '#b6bfca'
 
   return (
     <div
-      className={`relative h-[144px] w-[204px] overflow-hidden rounded-[17px] border-[2px] bg-[#fffdf8] shadow-[0_8px_20px_rgba(112,78,28,0.18),inset_0_1px_0_rgba(255,255,255,0.9)] transition-all duration-200 group-hover/form:-translate-y-1 group-hover/form:shadow-[0_12px_26px_rgba(112,78,28,0.24)] dark:bg-[#292a2d] dark:shadow-[0_8px_20px_rgba(0,0,0,0.32)] ${stateClass} ${selected ? 'ring-[5px] ring-violet-300/70 dark:ring-violet-800/70' : 'ring-0'}`}
+      className={[
+        'pointer-events-none relative',
+        'flex h-[144px] w-[204px]',
+        'items-center justify-center',
+        'transition-transform duration-200',
+        'group-hover/form:-translate-y-1',
+      ].join(' ')}
     >
-      <svg viewBox="0 0 204 144" className="pointer-events-none absolute inset-0 h-full w-full" aria-hidden="true">
+      <svg
+        viewBox="0 0 204 144"
+        className="h-full w-full overflow-visible"
+        fill="none"
+        aria-hidden="true"
+      >
         <defs>
-          <linearGradient id="form-paper-header" x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0" stopColor="#ffe889" />
-            <stop offset="0.58" stopColor="#f9c94f" />
-            <stop offset="1" stopColor="#efa52e" />
+          {/* Back document */}
+
+          <linearGradient
+            id={`${id}-back`}
+            x1="0"
+            y1="0"
+            x2="1"
+            y2="1"
+          >
+            <stop offset="0%" stopColor="#dbeafe" />
+            <stop offset="55%" stopColor="#a9ccf2" />
+            <stop offset="100%" stopColor="#79a8da" />
           </linearGradient>
-          <linearGradient id="form-paper-fold" x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0" stopColor="#fff7dc" />
-            <stop offset="1" stopColor="#e9d49f" />
+
+          {/* Front document */}
+
+          <linearGradient
+            id={`${id}-paper`}
+            x1="0"
+            y1="0"
+            x2="1"
+            y2="1"
+          >
+            <stop offset="0%" stopColor="#ffffff" />
+            <stop offset="65%" stopColor="#f8fafc" />
+            <stop offset="100%" stopColor="#e4e8ed" />
           </linearGradient>
-          <linearGradient id="form-paper-button" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0" stopColor="#ffb64c" />
-            <stop offset="1" stopColor="#ee762d" />
+
+          {/* Paper fold */}
+
+          <linearGradient
+            id={`${id}-fold`}
+            x1="0"
+            y1="0"
+            x2="1"
+            y2="1"
+          >
+            <stop offset="0%" stopColor="#ffffff" />
+            <stop offset="100%" stopColor="#bfc8d3" />
           </linearGradient>
-          <filter id="form-paper-soft-shadow" x="-20%" y="-20%" width="140%" height="150%">
-            <feDropShadow dx="0" dy="2" stdDeviation="2" floodColor="#9b6b24" floodOpacity="0.18" />
+
+          {/* Input fields */}
+
+          <linearGradient
+            id={`${id}-input`}
+            x1="0"
+            y1="0"
+            x2="0"
+            y2="1"
+          >
+            <stop offset="0%" stopColor="#dbeafe" />
+            <stop offset="100%" stopColor="#bdd6ef" />
+          </linearGradient>
+
+          {/* Submit button */}
+
+          <linearGradient
+            id={`${id}-button`}
+            x1="0"
+            y1="0"
+            x2="0"
+            y2="1"
+          >
+            {data.status === 'done' ? (
+              <>
+                <stop offset="0%" stopColor="#34d399" />
+                <stop offset="100%" stopColor="#059669" />
+              </>
+            ) : (
+              <>
+                <stop offset="0%" stopColor="#ffb547" />
+                <stop offset="55%" stopColor="#fb923c" />
+                <stop offset="100%" stopColor="#ea760c" />
+              </>
+            )}
+          </linearGradient>
+
+          {/* Subtle icon shadows */}
+
+          <filter
+            id={`${id}-shadow`}
+            x="-25%"
+            y="-25%"
+            width="150%"
+            height="165%"
+          >
+            <feDropShadow
+              dx="0"
+              dy="3"
+              stdDeviation="3"
+              floodColor="#334155"
+              floodOpacity="0.18"
+            />
+          </filter>
+
+          <filter
+            id={`${id}-button-shadow`}
+            x="-20%"
+            y="-30%"
+            width="140%"
+            height="170%"
+          >
+            <feDropShadow
+              dx="0"
+              dy="2"
+              stdDeviation="1.2"
+              floodColor="#64748b"
+              floodOpacity="0.2"
+            />
           </filter>
         </defs>
-        <path d="M0 17C0 7.6 7.6 0 17 0h170c9.4 0 17 7.6 17 17v20H0V17Z" fill="url(#form-paper-header)" />
-        <path d="M0 38h204" stroke="#d89023" strokeOpacity="0.28" />
-        <path d="M14 56h175M14 72h175M14 88h175M14 104h175" stroke="#d9c9a7" strokeOpacity="0.46" strokeWidth="1" />
-        <path d="M164 144h40v-40Z" fill="url(#form-paper-fold)" />
-        <path d="M164 144v-40h40" fill="none" stroke="#d5bb7e" strokeOpacity="0.7" />
-        <path d="M139 116h44c3.3 0 6 2.7 6 6v8h-50v-14Z" fill="url(#form-paper-button)" filter="url(#form-paper-soft-shadow)" />
-        <path d="m159 123 6 4 8-8" fill="none" stroke="#fff" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round" />
-      </svg>
 
-      <div className="pointer-events-none absolute left-[14px] top-[9px] flex items-center gap-2 text-[#6c4b13]">
-        <span className="grid size-[19px] place-items-center rounded-[6px] bg-white/45 shadow-[inset_0_1px_2px_#fff8]">
-          <span className="h-[2px] w-[10px] rounded-full bg-[#7a5316]" />
-        </span>
-        <span className="text-[11px] font-extrabold tracking-[0.08em]">FORM</span>
-      </div>
+        {/* ======================================
+            BACK FORM SHEET
+        ====================================== */}
 
-      <div className="pointer-events-none absolute left-[29px] top-[49px] flex items-center gap-[7px]">
-        <span className="grid size-[16px] place-items-center rounded-full bg-[#4a91e8] text-white shadow-sm">
-          <svg viewBox="0 0 16 16" className="size-[11px]" fill="none"><circle cx="8" cy="5" r="2.2" fill="currentColor" /><path d="M3.8 13c.4-2.2 1.8-3.3 4.2-3.3s3.8 1.1 4.2 3.3" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" /></svg>
-        </span>
-        <span className="h-[6px] w-[76px] rounded-full bg-[#b8c9e0] dark:bg-[#65738a]" />
-      </div>
-      <div className="pointer-events-none absolute left-[29px] top-[65px] flex items-center gap-[7px]">
-        <span className="grid size-[16px] place-items-center rounded-[5px] bg-[#4a91e8] text-white shadow-sm">
-          <svg viewBox="0 0 16 16" className="size-[11px]" fill="none"><path d="M2.5 4.5 8 8.5l5.5-4" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" /><rect x="2.2" y="3" width="11.6" height="10" rx="2" stroke="currentColor" strokeWidth="1.4" /></svg>
-        </span>
-        <span className="h-[6px] w-[92px] rounded-full bg-[#b8c9e0] dark:bg-[#65738a]" />
-      </div>
-      <div className="pointer-events-none absolute left-[29px] top-[81px] flex items-center gap-[7px]">
-        <span className="size-[16px] rounded-[5px] bg-[#4a91e8] shadow-sm" />
-        <span className="h-[6px] w-[63px] rounded-full bg-[#b8c9e0] dark:bg-[#65738a]" />
-        <span className="ml-1 border-x-[4px] border-t-[5px] border-x-transparent border-t-[#4a91e8]" />
-      </div>
+        <g transform="rotate(-11 74 70)">
+          <rect
+            x="29"
+            y="12"
+            width="105"
+            height="120"
+            rx="13"
+            fill={`url(#${id}-back)`}
+            stroke="#91b7df"
+            strokeWidth="1.2"
+            filter={`url(#${id}-shadow)`}
+          />
 
-      <svg viewBox="0 0 58 125" className="pointer-events-none absolute -left-[5px] top-[30px] h-[115px] w-[52px] origin-bottom-left transition-transform duration-300 group-hover/form:rotate-[-6deg]" aria-hidden="true">
-        <defs><linearGradient id="form-pen-body" x1="0" y1="0" x2="1" y2="1"><stop stopColor="#fff" /><stop offset="0.5" stopColor="#d8e0e9" /><stop offset="1" stopColor="#8b98a8" /></linearGradient></defs>
-        <path d="M27 5 47 15 19 96 5 91Z" fill="url(#form-pen-body)" stroke="#8995a4" strokeWidth="1.5" />
-        <path d="m5 91 14 5-10 19-7 3 1-8Z" fill="#d8dee6" stroke="#7e8997" strokeWidth="1.3" />
-        <path d="m35 10 9 4-4 13-9-4Z" fill="#f2b829" stroke="#cf8f0e" strokeWidth="1.2" />
-        <path d="M31 8c7 2 11 5 15 10" stroke="#fff" strokeWidth="2" strokeLinecap="round" strokeOpacity="0.9" />
+          <rect
+            x="31.5"
+            y="14.5"
+            width="100"
+            height="115"
+            rx="11"
+            stroke="#eaf4ff"
+            strokeOpacity="0.6"
+          />
+
+          <rect
+            x="43"
+            y="35"
+            width="72"
+            height="8"
+            rx="4"
+            fill="#7ba6d1"
+            fillOpacity="0.75"
+          />
+
+          <rect
+            x="43"
+            y="51"
+            width="56"
+            height="8"
+            rx="4"
+            fill="#7ba6d1"
+            fillOpacity="0.75"
+          />
+
+          <rect
+            x="43"
+            y="67"
+            width="65"
+            height="8"
+            rx="4"
+            fill="#7ba6d1"
+            fillOpacity="0.75"
+          />
+        </g>
+
+        {/* ======================================
+            FRONT FORM SHEET
+        ====================================== */}
+
+        <g transform="rotate(4 122 79)">
+
+          {/* Main document silhouette */}
+
+          <path
+            d="
+              M79 13
+              H147
+              L175 40
+              V122
+              Q175 135 162 135
+              H79
+              Q66 135 66 122
+              V26
+              Q66 13 79 13
+              Z
+            "
+            fill={`url(#${id}-paper)`}
+            stroke={outline}
+            strokeWidth={selected || data.status === 'done' ? 2.2 : 1.3}
+            filter={`url(#${id}-shadow)`}
+          />
+
+          {/* Inner paper highlight */}
+
+          <path
+            d="
+              M79 16
+              H145
+              L172 42
+              V122
+              Q172 132 162 132
+              H79
+              Q69 132 69 122
+              V27
+              Q69 16 79 16
+            "
+            stroke="#ffffff"
+            strokeOpacity="0.85"
+            strokeWidth="1"
+          />
+
+          {/* Folded corner */}
+
+          <path
+            d="
+              M147 13
+              V30
+              Q147 40 157 40
+              H175
+              Z
+            "
+            fill={`url(#${id}-fold)`}
+            stroke="#c6ced8"
+            strokeWidth="0.8"
+            strokeLinejoin="round"
+          />
+
+          {/* Fold highlight */}
+
+          <path
+            d="M149 17V30Q149 37 157 37H170"
+            stroke="#ffffff"
+            strokeOpacity="0.8"
+            strokeLinecap="round"
+          />
+
+          {/* ======================================
+              FORM INPUT 01
+          ====================================== */}
+
+          <rect
+            x="80"
+            y="49"
+            width="81"
+            height="17"
+            rx="5"
+            fill={`url(#${id}-input)`}
+            stroke="#7496bd"
+            strokeWidth="1.8"
+          />
+
+          <rect
+            x="86"
+            y="54"
+            width="46"
+            height="5"
+            rx="2.5"
+            fill="#9dbbdd"
+            fillOpacity="0.7"
+          />
+
+          {/* ======================================
+              FORM INPUT 02
+          ====================================== */}
+
+          <rect
+            x="80"
+            y="74"
+            width="81"
+            height="17"
+            rx="5"
+            fill={`url(#${id}-input)`}
+            stroke="#7496bd"
+            strokeWidth="1.8"
+          />
+
+          <rect
+            x="86"
+            y="79"
+            width="35"
+            height="5"
+            rx="2.5"
+            fill="#9dbbdd"
+            fillOpacity="0.7"
+          />
+
+          {/* ======================================
+              SUBMIT BUTTON
+          ====================================== */}
+
+          <g filter={`url(#${id}-button-shadow)`}>
+            <rect
+              x="80"
+              y="100"
+              width="81"
+              height="23"
+              rx="7"
+              fill={`url(#${id}-button)`}
+              stroke={
+                data.status === 'done'
+                  ? '#059669'
+                  : '#e98017'
+              }
+              strokeWidth="0.8"
+            />
+
+            <path
+              d="M86 102H155"
+              stroke="#ffffff"
+              strokeOpacity="0.35"
+              strokeLinecap="round"
+            />
+          </g>
+
+          {/* Submit / Completed symbol */}
+
+          {data.status === 'done' ? (
+            <path
+              d="M111 110L118 117L130 105"
+              stroke="#ffffff"
+              strokeWidth="3"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          ) : (
+            <path
+              d="
+                M108 111.5H132
+                M124 104L132 111.5L124 119
+              "
+              stroke="#ffffff"
+              strokeWidth="2.8"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          )}
+
+        </g>
       </svg>
     </div>
   )
 }
 
-function FormTriggerCard({ id, data, selected }: NodeProps<StudioFlowNode>) {
+function FormTriggerCard({
+  id,
+  data,
+  selected,
+}: NodeProps<StudioFlowNode>) {
+
   const quickAdd = useContext(WorkflowQuickAddContext)
+
   const fields = fieldCount(data)
+
   const execution = executionLabel(data)
-  const triggerColor = data.status === 'failed' ? 'text-red-500' : data.status === 'done' ? 'text-emerald-500' : data.status === 'waiting' ? 'text-amber-500' : 'text-[#2b2b2b] dark:text-[#f8fafc]'
+
+  const triggerColor =
+    data.status === 'failed'
+      ? 'text-red-500'
+      : data.status === 'done'
+        ? 'text-emerald-500'
+        : data.status === 'waiting'
+          ? 'text-amber-500'
+          : data.status === 'running'
+            ? 'text-violet-500'
+            : 'text-neutral-700 dark:text-neutral-200'
 
   return (
-    <div className="group/form relative flex w-[244px] cursor-grab select-none flex-col items-center overflow-visible text-center active:cursor-grabbing">
-      <Zap size={21} strokeWidth={2.4} className={`pointer-events-none absolute left-0 top-[58px] ${triggerColor}`} aria-hidden="true" />
-      <Handle id="main" type="source" position={Position.Right} className="!z-30 !size-[17px] !border-[2px] !border-[#8c98a8] !bg-white dark:!border-[#aab4c3] dark:!bg-cl-dark-panel !shadow-[0_0_0_3px_#ffffffcc] dark:!shadow-none" style={{ right: -8, top: 70 }} />
+    <div
+      className={[
+        'group/form relative',
+        'flex w-[244px] flex-col items-center',
+        'cursor-grab select-none overflow-visible',
+        'text-center active:cursor-grabbing',
+      ].join(' ')}
+    >
+      {/* Trigger indicator */}
+
+      <Zap
+        size={21}
+        strokeWidth={2.4}
+        className={[
+          'pointer-events-none absolute',
+          'left-0 top-[58px]',
+          triggerColor,
+        ].join(' ')}
+        aria-hidden="true"
+      />
+
+      {/* Output handle */}
+
+      <Handle
+        id="main"
+        type="source"
+        position={Position.Right}
+        className={[
+          '!z-30 !size-[17px]',
+          '!border-[2px] !border-[#8c98a8]',
+          '!bg-white',
+          'dark:!border-[#aab4c3]',
+          'dark:!bg-cl-dark-panel',
+          '!shadow-[0_0_0_3px_#ffffffcc]',
+          'dark:!shadow-none',
+        ].join(' ')}
+        style={{
+          right: -8,
+          top: 70,
+        }}
+      />
+
+      {/* Quick add */}
+
       {quickAdd && (
-        <button type="button" aria-label="Add a node after form trigger" title="Add next node" onPointerDown={event => event.stopPropagation()} onClick={event => { event.stopPropagation(); quickAdd(id, 'main', event) }} className="nodrag nopan absolute -right-[43px] top-[56px] z-40 grid size-[28px] place-items-center rounded-[8px] bg-[#ededee] text-[#4d4d4d] opacity-0 shadow-sm transition-opacity hover:bg-[#dcdce0] group-hover/form:opacity-100 focus:opacity-100 dark:bg-[#343946] dark:text-[#eee] dark:hover:bg-[#454b59]"><Plus size={18} strokeWidth={2} /></button>
+        <button
+          type="button"
+          aria-label="Add a node after form trigger"
+          title="Add next node"
+          onPointerDown={event => event.stopPropagation()}
+          onClick={event => {
+            event.stopPropagation()
+            quickAdd(id, 'main', event)
+          }}
+          className={[
+            'nodrag nopan absolute',
+            '-right-[43px] top-[56px] z-40',
+            'grid size-[28px] place-items-center',
+            'rounded-lg bg-neutral-100 text-neutral-600',
+            'opacity-0 shadow-sm transition-opacity',
+            'hover:bg-neutral-200',
+            'group-hover/form:opacity-100',
+            'focus-visible:opacity-100',
+            'dark:bg-neutral-800 dark:text-neutral-200',
+            'dark:hover:bg-neutral-700',
+          ].join(' ')}
+        >
+          <Plus size={18} strokeWidth={2} />
+        </button>
       )}
-      {data.pinned && <span title="Pinned node" className="pointer-events-none absolute left-[27px] top-[-7px] z-40 grid size-5 place-items-center rounded-full bg-white text-[#777] shadow-sm dark:bg-cl-dark-panel dark:text-[#c1c6d0]"><LockKeyhole size={12} /></span>}
-      <FormPaper data={data} selected={selected} />
-      <span className="pointer-events-none mt-[9px] max-w-[244px] truncate text-[16px] font-semibold leading-tight text-[#232323] dark:text-[#f3f4f6]">{data.label || 'Form Trigger'}</span>
-      <span className="pointer-events-none mt-[5px] inline-flex items-center gap-1.5 text-[11px] font-medium text-[#80786c] dark:text-[#b9b3a9]">
-        <span>{fields} field{fields === 1 ? '' : 's'}</span><span className="text-[#c6a65f]">·</span><span>{execution}</span>
+
+      {/* Pinned indicator */}
+
+      {data.pinned && (
+        <span
+          title="Pinned node"
+          className={[
+            'pointer-events-none absolute',
+            'left-[27px] top-[-7px] z-40',
+            'grid size-5 place-items-center',
+            'rounded-full bg-white text-neutral-500',
+            'shadow-sm',
+            'dark:bg-cl-dark-panel',
+            'dark:text-neutral-300',
+          ].join(' ')}
+        >
+          <LockKeyhole size={12} />
+        </span>
+      )}
+
+      {/* Illustrated form node */}
+
+      <FormPaper
+        data={data}
+        selected={selected}
+      />
+
+      {/* Node title */}
+
+      <span
+        className={[
+          'pointer-events-none mt-[9px]',
+          'max-w-[244px] truncate',
+          'text-[16px] font-semibold leading-tight',
+          'text-neutral-800 dark:text-neutral-100',
+        ].join(' ')}
+      >
+        {data.label || 'Form Trigger'}
       </span>
-      <span className={`pointer-events-none mt-[5px] inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-semibold ${data.status === 'waiting' ? 'border-amber-300 bg-amber-50 text-amber-700 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-300' : 'border-[#ead9b3] bg-[#fff9e8] text-[#9b6d1d] dark:border-[#725b2d] dark:bg-[#332b1a] dark:text-[#e6bd60]'}`}>
-        {statusIcon(data.status)} {data.status === 'waiting' ? 'Waiting for submission' : data.status === 'running' ? 'Running' : data.status === 'done' ? 'Completed' : data.status === 'failed' ? 'Failed' : 'Ready'}
+
+      {/* Node description */}
+
+      <span
+        className={[
+          'pointer-events-none mt-[5px]',
+          'inline-flex items-center gap-1.5',
+          'text-[11px] font-medium',
+          'text-neutral-500 dark:text-neutral-400',
+        ].join(' ')}
+      >
+        <span>
+          {fields} field{fields === 1 ? '' : 's'}
+        </span>
+
+        <span className="text-neutral-400">
+          ·
+        </span>
+
+        <span>
+          {execution}
+        </span>
       </span>
-      {data.note && <div className="nodrag mt-2 max-w-[220px] whitespace-pre-wrap break-words rounded-md border border-[#e9e1b9] bg-[#fffbe6] px-2 py-1.5 text-left text-[11px] leading-4 text-[#675c37] dark:border-[#696553] dark:bg-[#1f2937] dark:text-[#bfbbab]">{data.note}</div>}
+
+      {/* Execution status */}
+
+      <span
+        className={[
+          'pointer-events-none mt-[6px]',
+          'inline-flex items-center gap-1',
+          'rounded-full border px-2 py-0.5',
+          'text-[10px] font-semibold',
+          statusColor(data.status),
+        ].join(' ')}
+      >
+        {statusIcon(data.status)}
+
+        {statusLabel(data.status)}
+      </span>
+
+      {/* Node note */}
+
+      {data.note && (
+        <div
+          className={[
+            'nodrag mt-2 max-w-[220px]',
+            'whitespace-pre-wrap break-words',
+            'rounded-md border',
+            'border-amber-200 bg-amber-50',
+            'px-2 py-1.5 text-left',
+            'text-[11px] leading-4 text-amber-900',
+            'dark:border-neutral-700',
+            'dark:bg-neutral-800',
+            'dark:text-neutral-300',
+          ].join(' ')}
+        >
+          {data.note}
+        </div>
+      )}
     </div>
   )
 }
@@ -138,4 +694,5 @@ const node: WorkflowNodeUI = {
   type: 'core.form_trigger',
   Card: FormTriggerCard,
 }
+
 export default node

@@ -26,9 +26,9 @@ import {
 
 } from 'lucide-react'
 
-import { modelsForGeminiAction } from '../geminiModels'
+import { modelsForGeminiAction } from '../icons/geminiModels'
 
-import { modelsForOpenAIAction } from '../openAIModels'
+import { modelsForOpenAIAction } from '../icons/openAIModels'
 
 import {
   matchesSchemaCondition,

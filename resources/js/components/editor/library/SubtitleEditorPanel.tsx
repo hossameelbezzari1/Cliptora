@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Captions, Download, FileJson, FileText, ListPlus, Play, Plus, Trash2 } from 'lucide-react'
 import { fileUrl } from '../../../lib/api'
-import type { MediaAsset } from '../../../types'
+import type { MediaAsset } from '../../../types/index'
 import { mediaName } from './mediaLibraryUtils'
 import type { SubtitleLibraryModel } from './useSubtitlesLibrary'
 import { saveSubtitleDownload, shortTime, type SubtitleCue, type SubtitleStyle } from './subtitleUtils'

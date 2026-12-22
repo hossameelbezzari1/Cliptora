@@ -1,7 +1,7 @@
 import { useRef } from 'react'
 import { Film } from 'lucide-react'
 import type { WorkflowNodeParametersProps, WorkflowNodeUI } from '../nodeTypes'
-import { InspectVideoSourceParameters } from '../InspectVideoPanels'
+import { InspectVideoSourceParameters } from '../panels/InspectVideoPanels'
 import { mediaName } from '../../editor/library/mediaLibraryUtils'
 
 function Parameters({ studio }: WorkflowNodeParametersProps) {
