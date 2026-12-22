@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { cn } from '@/lib/utils';
+import { cn } from '../../lib/utils';
 
 /* ======================================================
    TYPES
@@ -580,7 +580,7 @@ function SkeletonBlock({
             aria-hidden="true"
             data-slot="skeleton"
             className={cn(
-                'relative shrink-0 rounded-md bg-muted',
+                'relative shrink-0 rounded-md bg-[#e4e4e7] dark:bg-[#2a313d]',
                 animationClass(animation),
                 className,
             )}
@@ -758,7 +758,7 @@ function PresetSkeleton({
         case 'card':
 
             content = (
-                <div className="space-y-3 rounded-xl border p-3">
+                <div className="space-y-3 rounded-xl border border-[#e5e7eb] p-3 dark:border-[#374151]">
 
                     {block('aspect-video w-full rounded-lg')}
 
@@ -780,10 +780,10 @@ function PresetSkeleton({
         case 'table':
 
             content = (
-                <div className="overflow-hidden rounded-xl border">
+                <div className="overflow-hidden rounded-xl border border-[#e5e7eb] dark:border-[#374151]">
 
                     <div
-                        className="grid border-b bg-muted/30 p-3"
+                        className="grid border-b border-[#e5e7eb] bg-[#f4f4f5] p-3 dark:border-[#374151] dark:bg-[#1f2937]/60"
                         style={{
                             gridTemplateColumns:
                                 `repeat(${columnCount}, minmax(0, 1fr))`,
@@ -799,7 +799,7 @@ function PresetSkeleton({
 
                         <div
                             key={row}
-                            className="grid border-b p-3 last:border-b-0"
+                            className="grid border-b border-[#e5e7eb] p-3 last:border-b-0 dark:border-[#374151]"
                             style={{
                                 gridTemplateColumns:
                                     `repeat(${columnCount}, minmax(0, 1fr))`,
@@ -842,7 +842,7 @@ function PresetSkeleton({
 
                         <div
                             key={index}
-                            className="flex items-center gap-3 border-b pb-3 last:border-b-0"
+                            className="flex items-center gap-3 border-b border-[#e5e7eb] pb-3 last:border-b-0 dark:border-[#374151]"
                         >
 
                             {block('size-9 rounded-lg')}
@@ -1005,7 +1005,7 @@ function PresetSkeleton({
         case 'editor':
 
             content = (
-                <div className="space-y-3 rounded-xl border p-3">
+                <div className="space-y-3 rounded-xl border border-[#e5e7eb] p-3 dark:border-[#374151]">
 
                     {repeat(rowCount, index => (
 
@@ -1583,7 +1583,7 @@ function AutomaticSkeleton({
             role={loading ? 'status' : undefined}
             className={cn(
                 'z-50 overflow-hidden',
-                'rounded-[inherit] bg-background',
+                'rounded-[inherit] bg-[#fafafa] dark:bg-[#1f2937]',
                 className,
             )}
             style={{

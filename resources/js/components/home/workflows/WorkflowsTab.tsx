@@ -12,6 +12,7 @@ import type {
 } from '../../../types/home'
 import { matchesWorkflow } from '../../../lib/homeData'
 import { WorkflowCard } from './WorkflowCard'
+import { Skeleton } from '../../ui/Skeleton'
 
 type Props = {
   workflows: WorkflowSummary[]
@@ -151,9 +152,11 @@ export function WorkflowsTab(props: Props) {
       {props.loading ? (
         <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-3">
           {Array.from({ length: 6 }).map((_, index) => (
-            <div
+            <Skeleton
               key={index}
-              className="h-56 animate-pulse rounded-2xl bg-slate-200 dark:bg-white/5"
+              variant="card"
+              animation="shimmer"
+              className="rounded-2xl bg-white dark:bg-white/[.03]"
             />
           ))}
         </div>
@@ -176,6 +179,7 @@ export function WorkflowsTab(props: Props) {
               onOpen={() =>
                 navigate(
                   `/workflows/${workflow.id}`,
+                  { state: { from: '/dashboard?tab=workflows' } },
                 )
               }
               onRun={() =>

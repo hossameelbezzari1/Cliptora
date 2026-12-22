@@ -49,6 +49,8 @@ from sqlalchemy.dialects.mysql import LONGTEXT
 
 from sqlalchemy.orm import Mapped, Session, mapped_column
 
+from app.core.Config import settings as app_settings
+
 from app.core.Database import Base, SessionLocal, engine, get_db
 
 from app.core.Security import current_user

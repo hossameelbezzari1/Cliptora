@@ -8,6 +8,7 @@ import {
   Eye,
   EyeOff,
   History,
+  Home,
   LoaderCircle,
   MessageCircle,
   MoreHorizontal,
@@ -177,6 +178,7 @@ export function WorkflowTopbar({
 }) {
   const {
     onClose,
+    backTarget,
     name,
     setName,
     run,
@@ -306,12 +308,12 @@ export function WorkflowTopbar({
         sm:gap-2 lg:gap-3 lg:px-5
       "
     >
-      {/* Back to Timeline */}
+      {/* Back / Home navigation */}
       <button
         type="button"
         onClick={onClose}
-        title="Back to Timeline"
-        aria-label="Back to Timeline"
+        title={backTarget?.title ?? 'Go to Home'}
+        aria-label={backTarget?.title ?? 'Go to Home'}
         className="
           inline-flex h-9 shrink-0
           items-center gap-2 rounded-lg
@@ -322,10 +324,14 @@ export function WorkflowTopbar({
           dark:hover:bg-[#1f2937]
         "
       >
-        <ArrowLeft size={17} />
+        {backTarget?.icon === 'back' ? (
+          <ArrowLeft size={17} />
+        ) : (
+          <Home size={17} />
+        )}
 
         <span className="hidden lg:inline">
-          Timeline
+          {backTarget?.label ?? 'Home'}
         </span>
       </button>
 

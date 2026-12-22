@@ -30,6 +30,7 @@ from app.workflows.engine.InputResolver import resolve_input_path
 from app.workflows.engine.ItemExecution import LiveItemTracker
 from app.workflows.nodes.video.VideoRemix import _manifest as _validated_clip_manifest
 from app.workflows.utils.AudioTiming import audio_duration
+from app.workflows.utils.WordProsody import emphasis_keys, word_delivery, word_filter
 from app.helpers import Media as media
 
 DEFAULT_VOICE = "ar-BH-AliNeural"
@@ -2250,8 +2251,94 @@ class EdgeTTSNode(Node):
         report("completed", "Audio ready; open the workflow audio preview to listen", 100)
         return result
 
-# CLIPTORA - Per-Group Continuous Edge TTS
-# Append after the EdgeTTSNode class.
+# Relative speed (%), pitch (Hz) and target sentence break (ms). Keep the
+# narrator's identity and volume stable even when the scene changes.
+_SCENE_DELIVERY = {
+    "neutral": (0, 0, 280),
+    "calm": (-2, -1, 340),
+    "sadness": (-4, -2, 420),
+    "suspense": (-2, -2, 440),
+    "action": (4, 1, 180),
+    "surprise": (2, 2, 320),
+    "relief": (-1, 1, 310),
+}
+
+
+def _humanized_speech(
+    text: str, emotion: str, rate: int, pitch: int, chunk_size: int,
+) -> list[dict[str, Any]]:
+    """Direct sentence rhythm without rewriting words, punctuation or tashkeel."""
+    speed_delta, pitch_delta, pause = _SCENE_DELIVERY[emotion]
+    sentences = [
+        part for part in re.split(r"(?<=[.!?؟…])\s+|\n+", text) if part
+    ]
+    parts = []
+    for index, sentence in enumerate(sentences):
+        speed, tone, gap = rate + speed_delta, pitch + pitch_delta, pause
+        if sentence.endswith(("؟", "?")):
+            tone += 2
+            gap += 60
+        elif sentence.endswith("!"):
+            speed += 1
+            tone += 1
+        elif sentence.endswith(("…", "...")):
+            speed -= 2
+            gap += 100
+        elif index and index == len(sentences) - 1:
+            # Settle at the end of a thought.
+            speed -= 1
+            tone -= 1
+        elif index:
+            speed += 1
+
+        chunks = _split_text(sentence, chunk_size, "sentence", True)
+        for chunk_index, chunk in enumerate(chunks):
+            parts.append({
+                "text": chunk,
+                "rate": _clamp_int(speed, -99, 100)[0],
+                "pitch": _clamp_int(tone, -100, 100)[0],
+                "pause_after_ms": gap if chunk_index == len(chunks) - 1 else 120,
+            })
+        if len(parts) > MAX_PARTS:
+            raise ValueError(f"Humanization supports up to {MAX_PARTS} speech segments per group")
+    return parts
+
+
+def _join_humanized_speech(paths: list[Path], parts: list[dict[str, Any]], target: Path) -> None:
+    # Edge adds its own silence to both ends of each request. Only trim the
+    # outside edges, retaining 60 ms on each side and all internal pauses.
+    trim = (
+        "silenceremove=start_periods=1:start_threshold=-60dB:"
+        "start_silence=0.060:detection=peak:window=0.005"
+    )
+    filters, inputs = [], []
+    for idx, (path, part) in enumerate(zip(paths, parts, strict=True)):
+        inputs.extend(["-i", path.name])
+        prosody = word_filter(part["words"], target.parent, idx) if "words" in part else ""
+        kept_ms = 120 if idx + 1 < len(paths) else 60
+        pad_ms = max(0, part["pause_after_ms"] - kept_ms)
+        filters.append(
+            f"[{idx}:a]{prosody}{trim},areverse,{trim},areverse,asetpts=PTS-STARTPTS,"
+            f"apad=pad_dur={pad_ms / 1000:.3f}[s{idx}]"
+        )
+    labels = "".join(f"[s{i}]" for i in range(len(paths)))
+    filters.append(f"{labels}concat=n={len(paths)}:v=0:a=1[voice]")
+    # A script keeps long groups within the Windows command line limit.
+    graph = target.parent / "speech.ffgraph"
+    graph.write_text(";\n".join(filters), encoding="utf-8")
+    output = ["-map", "[voice]", "-c:a", "libmp3lame", "-b:a", "192k", target.name]
+    try:
+        _ffmpeg([*inputs, "-/filter_complex", graph.name, *output], cwd=target.parent)
+    except RuntimeError as exc:
+        if "rubberband" in str(exc).lower() and "no such filter" in str(exc).lower():
+            raise RuntimeError(
+                "Word humanization needs FFmpeg with the rubberband filter. "
+                "Use Sentence mode with this FFmpeg build."
+            ) from exc
+        if "Unrecognized option '/filter_complex'" not in str(exc):
+            raise
+        _ffmpeg([*inputs, "-filter_complex_script", graph.name, *output], cwd=target.parent)
+
 
 def _cliptora_group_tts(node, outputs, workdir):
     import hashlib
@@ -2274,6 +2361,10 @@ def _cliptora_group_tts(node, outputs, workdir):
     if not 1 <= len(groups) <= min(200, int(cfg.get("group_limit", 100))):
         raise ValueError("Invalid number of narration groups")
 
+    humanization = _flag(cfg.get("humanization"))
+    per_word = humanization and _choice(
+        cfg, "humanization_level", {"sentence", "word"}, "sentence"
+    ) == "word"
     narrations = None
 
     if cfg.get("narrations_path"):
@@ -2319,6 +2410,8 @@ def _cliptora_group_tts(node, outputs, workdir):
                         "end": entry.get("end"),
                         "item_id": item.get("id"),
                         "text": text.strip(),
+                        "emotion": entry.get("emotion"),
+                        "emphasis": entry.get("emphasis"),
                     })
 
             raw = normalized
@@ -2352,7 +2445,7 @@ def _cliptora_group_tts(node, outputs, workdir):
             )
             if gid in narrations:
                 raise ValueError("Repeated group_id in AI narration")
-            narrations[gid] = item["text"].strip()
+            narrations[gid] = item
 
         expected = {
             str(group.get("group_id")) for group in groups
@@ -2403,7 +2496,7 @@ def _cliptora_group_tts(node, outputs, workdir):
 
     boundary = (
         "WordBoundary"
-        if cfg.get("boundary_mode", "word") == "word"
+        if per_word or cfg.get("boundary_mode", "word") == "word"
         else "SentenceBoundary"
     )
 
@@ -2449,14 +2542,10 @@ def _cliptora_group_tts(node, outputs, workdir):
         if not re.fullmatch(r"[A-Za-z0-9_-]{1,120}", gid):
             raise ValueError("Unsafe group_id")
 
-        if narrations is not None:
-            text = narrations[gid]
-        else:
-            text = str(
-                group.get("narration_text")
-                or group.get("selected_text")
-                or ""
-            )
+        narration = narrations[gid] if narrations is not None else {}
+        text = narration.get("text", str(
+            group.get("narration_text") or group.get("selected_text") or ""
+        ))
 
         text = _normal_text(
             text,
@@ -2494,6 +2583,28 @@ def _cliptora_group_tts(node, outputs, workdir):
         destination = directory / f"{gid}.mp3"
         meta_file = directory / f"{gid}.group.json"
 
+        delivery = {}
+        if humanization:
+            emotion = str(narration.get("emotion") or group.get("emotion") or "").strip().lower()
+            if emotion not in _SCENE_DELIVERY:
+                emotion = "neutral"
+            parts = _humanized_speech(text, emotion, rate, pitch, chunk_size)
+            delivery["humanization"] = {
+                "emotion": emotion,
+                "segments": [
+                    {
+                        "characters": len(part["text"]),
+                        "rate": part["rate"],
+                        "pitch": part["pitch"],
+                        "pause_after_ms": part["pause_after_ms"],
+                    }
+                    for part in parts
+                ],
+            }
+            if per_word:
+                emphasis = emphasis_keys(narration.get("emphasis") or group.get("emphasis"))
+                delivery["humanization"].update(level="word", emphasis=emphasis)
+
         signature = hashlib.sha256(
             json.dumps(
                 {
@@ -2507,6 +2618,7 @@ def _cliptora_group_tts(node, outputs, workdir):
                     "max_speedup": max_speedup,
                     "fit": fit,
                     "boundary": boundary,
+                    **delivery,
                 },
                 sort_keys=True,
                 ensure_ascii=False,
@@ -2533,6 +2645,15 @@ def _cliptora_group_tts(node, outputs, workdir):
                         or length <= group_seconds + 0.12
                     )
                 )
+                if reusable and per_word:
+                    cached_words = metadata.get("word_delivery")
+                    reusable = (
+                        isinstance(cached_words, list) and len(cached_words) == len(parts)
+                        and all(isinstance(words, list) and words for words in cached_words)
+                    )
+                    if reusable:
+                        for part, words in zip(parts, cached_words):
+                            part["words"] = words
             except (ValueError, OSError):
                 reusable = False
 
@@ -2550,9 +2671,11 @@ def _cliptora_group_tts(node, outputs, workdir):
                     ),
                 })
 
-            parts = _split_text(
-                text, chunk_size, "sentence", True
-            )
+            if not humanization:
+                parts = [
+                    {"text": part, "rate": rate, "pitch": pitch}
+                    for part in _split_text(text, chunk_size, "sentence", True)
+                ]
 
             with tempfile.TemporaryDirectory(
                 prefix="edge-group-",
@@ -2561,7 +2684,7 @@ def _cliptora_group_tts(node, outputs, workdir):
                 temporary = Path(tmp)
                 mp3_parts = []
 
-                for part_index, part_text in enumerate(parts):
+                for part_index, part in enumerate(parts):
                     mp3 = (
                         temporary
                         / f"part_{part_index:04d}.mp3"
@@ -2585,14 +2708,14 @@ def _cliptora_group_tts(node, outputs, workdir):
                             error_type=type(error).__name__,
                         )
 
-                    _generate_with_connection_recovery(
+                    timings = _generate_with_connection_recovery(
                         lambda: _async_run(
                             lambda: _generate(
-                                part_text,
+                                part["text"],
                                 mp3,
                                 voice=voice,
-                                rate=rate,
-                                pitch=pitch,
+                                rate=part["rate"],
+                                pitch=part["pitch"],
                                 volume=volume,
                                 boundary=boundary,
                                 connect_timeout=connect_timeout,
@@ -2605,12 +2728,16 @@ def _cliptora_group_tts(node, outputs, workdir):
                         cancelled=cancelled,
                         on_connection_wait=connection_wait,
                     )
+                    if per_word:
+                        part["words"] = word_delivery(timings, part["text"], emphasis)
 
                     mp3_parts.append(mp3)
 
                 joined = temporary / "joined.mp3"
 
-                if len(mp3_parts) == 1:
+                if humanization:
+                    _join_humanized_speech(mp3_parts, parts, joined)
+                elif len(mp3_parts) == 1:
                     shutil.copyfile(
                         mp3_parts[0], joined
                     )
@@ -2712,10 +2839,15 @@ def _cliptora_group_tts(node, outputs, workdir):
                 json.dumps({
                     "signature": signature,
                     "duration": length,
+                    **({"word_delivery": [p["words"] for p in parts]} if per_word else {}),
                 }),
                 encoding="utf-8",
             )
             status = "generated"
+
+        if per_word:
+            for segment, part in zip(delivery["humanization"]["segments"], parts):
+                segment["words"] = part["words"]
 
         final_path = destination.resolve()
         file_id = hashlib.sha256(
@@ -2740,6 +2872,7 @@ def _cliptora_group_tts(node, outputs, workdir):
             ),
             "text": text,
             "status": status,
+            **delivery,
         }
 
         group["narration_text"] = text
@@ -2785,6 +2918,8 @@ EdgeTTSNode.operations["audio.edge_tts_groups"] = {
         "voice_mode": "selected",
         "voice": "ar-BH-AliNeural",
         "voice_profile": "natural",
+        "humanization": False,
+        "humanization_level": "sentence",
         "rate": 0,
         "pitch": 0,
         "volume": 100,
@@ -2831,6 +2966,22 @@ EdgeTTSNode.parameter_fields["audio.edge_tts_groups"] = {
         "type": "string",
         "title": "Voice Profile",
         "enum": list(VOICE_PROFILES),
+    },
+    "humanization": {
+        "type": "boolean",
+        "title": "Humanization",
+        "description": "Vary speed, pitch and pauses by scene. Optional narration emotion: "
+                       + ", ".join(_SCENE_DELIVERY) + ".",
+    },
+    "humanization_level": {
+        "type": "string",
+        "title": "Humanization Level",
+        "options": [
+            {"value": "sentence", "label": "Sentence"},
+            {"value": "word", "label": "Word by word"},
+        ],
+        "description": "With Humanization on, Word by word adjusts pitch and tempo using Edge word timings. "
+                       "Optional emphasis accepts up to two focus words per group.",
     },
     "audio_first": {
         "type": "boolean",

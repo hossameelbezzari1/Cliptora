@@ -6,6 +6,11 @@ import { useAppConfig } from '../lib/appConfig'
 import { formDraftPath } from '../components/workflow/editor/form/formDraft'
 import { WorkflowTopbar } from '../components/workflow/panels/WorkflowTopbar'
 import { ToolLibrary } from '../components/workflow/panels/ToolLibrary'
+import {
+  WorkflowCanvasSkeleton,
+  WorkflowOverlaySkeleton,
+  WorkflowRunsSkeleton,
+} from '../components/workflow/WorkflowSkeleton'
 import type { WorkflowStudioState } from '../components/workflow/useWorkflowStudio'
 import { Toast, ToastViewport, type ToastVariant } from '../components/ui/Toast'
 
@@ -13,14 +18,6 @@ const WorkflowCanvas = lazy(() => import('../components/workflow/canvas/Workflow
 const WorkflowRuns = lazy(() => import('../components/workflow/runs/WorkflowRuns').then(module => ({ default: module.WorkflowRuns })))
 const WorkflowNodeEditor = lazy(() => import('../components/workflow/panels/WorkflowNodeEditor').then(module => ({ default: module.WorkflowNodeEditor })))
 const FormSubmissionDialog = lazy(() => import('../components/workflow/runs/FormSubmissionDialog').then(module => ({ default: module.FormSubmissionDialog })))
-
-function LoadingPanel() {
-  return (
-    <div role="status" className="absolute inset-0 z-[101] grid place-items-center bg-white/80 text-sm dark:bg-slate-950/80">
-      Loading…
-    </div>
-  )
-}
 
 type WorkflowLayoutProps = {
   children?: ReactNode
@@ -82,7 +79,7 @@ export function WorkflowLayout({
         {libraryOpen && <ToolLibrary studio={studio} onOpenNode={() => setNodeEditorOpen(true)} />}
 
         <div className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
-          <Suspense fallback={<LoadingPanel />}>
+          <Suspense fallback={page === 'nodes' ? <WorkflowCanvasSkeleton /> : <WorkflowRunsSkeleton />}>
             {page === 'nodes' ? (
               <WorkflowCanvas studio={studio} onOpenNode={() => setNodeEditorOpen(true)} />
             ) : (
@@ -94,7 +91,7 @@ export function WorkflowLayout({
         </div>
       </div>
 
-      <Suspense fallback={<LoadingPanel />}>
+      <Suspense fallback={<WorkflowOverlaySkeleton />}>
         {studio.pendingForm && (
           <FormSubmissionDialog
             key={`${user?.id}:${draftPath ?? studio.pendingForm.nodeId}`}

@@ -33,6 +33,8 @@ const asContract = (value: unknown): DteSchema | undefined =>
   value && typeof value === 'object' && !Array.isArray(value) && Object.keys(value).length
     ? value as DteSchema : undefined
 
+import type { WorkflowBackTarget } from './workflowNavigation'
+
 export type WorkflowStudioProps = {
   projectId: number
   initialWorkflowId?: number | null
@@ -40,6 +42,7 @@ export type WorkflowStudioProps = {
   initialNodes?: WorkflowNode[]
   onSaved?: (workflow: WorkflowDefinition) => void | Promise<void>
   onClose: () => void
+  backTarget?: WorkflowBackTarget
 }
 
 type Mode = 'nodes' | 'runs'
@@ -480,6 +483,7 @@ export function useWorkflowStudio({
   initialNodes = [],
   onSaved,
   onClose,
+  backTarget,
 }: WorkflowStudioProps) {
   const [catalog, setCatalog] = useState<WorkflowCatalogItem[]>([])
   const [typeCatalog, setTypeCatalog] = useState<WorkflowTypeCatalogResponse | null>(null)
@@ -3024,6 +3028,7 @@ export function useWorkflowStudio({
   return {
     projectId,
     onClose,
+    backTarget,
     typeCatalog,
     typeCatalogError,
     refreshTypeCatalog,

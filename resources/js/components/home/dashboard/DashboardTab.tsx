@@ -137,6 +137,7 @@ export function DashboardTab(props: Props) {
                   onClick={() =>
                     navigate(
                       `/workflows/${workflow.id}`,
+                      { state: { from: '/dashboard' } },
                     )
                   }
                 >
